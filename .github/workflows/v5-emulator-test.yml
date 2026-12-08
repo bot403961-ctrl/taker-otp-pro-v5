@@ -1,12 +1,12 @@
-# TAKER OTP Pro 6.1.0 — emulator test (manual run only)
+# TAKER OTP Pro 6.0.2 — emulator test (manual run only)
 #
-# Builds 6.1.0 from source, boots a HARDWARE-ACCELERATED Android emulator
-# (API 33, x86_64), installs the APK, launches it, and opens EVERY screen:
-# Main, Tools hub, Console ("Ranges"), OTP History, FB Tools, TOTP
-# (2FA Codes, test secret JBSWY3DPEHPK3PXP), Signup Presets, Old Account,
-# Temp Mail (real GuerrillaMail address), Settings, Profile, the Facebook
-# floating window (drag / minimize to bubble / restore), and the •••
-# floating-menu bubble. Screenshots + UI dumps + logcat are uploaded.
+# Builds 6.0.2 from source, boots a HARDWARE-ACCELERATED Android emulator
+# (API 33, x86_64), installs the APK, launches it, screenshots the main
+# screen, taps the Facebook floating-window button (overlay pre-granted
+# via appops) and screenshots the floating window, then proves the new
+# window behavior: drag it to a new position, minimize it to a bubble,
+# and restore it from the bubble to the same position/size/page.
+# Uploads screenshots + UI dumps + logcat as artifacts.
 #
 # The takersms API key reaches the build ONLY as the GitHub Secret
 # TAKER_API_KEY_OBF (obfuscated value, never committed, never logged).
@@ -14,14 +14,11 @@
 # the release keystore is never used here.
 #
 # What this proves: install, launch, no splash hang, no crash on start,
-# every screen opens, TOTP code matches RFC 6238, Temp Mail returns a
-# real GuerrillaMail address. What it CANNOT prove: the keyed numbers
-# flow on the user's phone/carrier (runner DNS resolves takersms.eu.cc
-# fine). The job NEVER taps "Get Number Manually", "Change Number",
-# "Clear All Tabs" or "Delete Number" — those touch the user's live
-# takersms account. FB Tools "Save Cookies"/"Copy UID" are expected to
-# report "log in to Facebook first" with no login — honest behavior,
-# not a failure.
+# main screen renders in the new single-flow layout, and a floating
+# window actually opens. What it CANNOT prove: the keyed numbers flow on
+# the user's phone/carrier (runner DNS resolves takersms.eu.cc fine).
+# The job NEVER taps "Get Number" — that would generate a real number on
+# the live account.
 name: v6-emulator-test
 
 on:
@@ -80,7 +77,7 @@ jobs:
           ln -sfn "$JAVA_HOME" "$HOME/workspace/apk-build/jdk17"
           ls "$HOME/workspace/apk-build/android-sdk/build-tools/34.0.0" | head -5
 
-      - name: Build v6.1.0 (key from secret)
+      - name: Build v6.0.2 (key from secret)
         env:
           TAKER_API_KEY_OBF: ${{ secrets.TAKER_API_KEY_OBF }}
         run: bash build.sh
@@ -90,7 +87,7 @@ jobs:
           export PATH="$HOME/workspace/apk-build/jdk17/bin:$PATH"
           BT="$HOME/workspace/apk-build/android-sdk/build-tools/34.0.0"
           keytool -genkeypair -keystore /tmp/debug.keystore -storepass debug123 -alias debug -keypass debug123 -keyalg RSA -keysize 2048 -validity 1 -dname "CN=CI Debug, OU=CI, O=CI, L=CI, ST=CI, C=SD"
-          "$BT/apksigner" sign --ks /tmp/debug.keystore --ks-pass pass:debug123 --key-pass pass:debug123 --ks-key-alias debug --out app-debug.apk "$HOME/workspace/apk-build/pg-otp/pg-otp-6.1.0-aligned.apk"
+          "$BT/apksigner" sign --ks /tmp/debug.keystore --ks-pass pass:debug123 --key-pass pass:debug123 --ks-key-alias debug --out app-debug.apk "$HOME/workspace/apk-build/pg-otp/pg-otp-6.0.2-aligned.apk"
           "$BT/apksigner" verify --verbose app-debug.apk
 
       - name: Boot emulator and test the app
@@ -107,7 +104,6 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: |
             adb install -r app-debug.apk
-            adb shell appops set --uid com.unlimitade.sumonarif SYSTEM_ALERT_WINDOW allow
             adb shell am start -n com.unlimitade.sumonarif/.MainActivity
             sleep 20
             adb shell pidof com.unlimitade.sumonarif || { echo "::error::app process is not running after launch"; exit 1; }
@@ -126,7 +122,6 @@ jobs:
             adb shell uiautomator dump /sdcard/ui-main.xml || true
             adb pull /sdcard/screen-main.png ./screen-main.png || true
             adb pull /sdcard/ui-main.xml ./ui-main.xml || true
-            echo "OK Main" >> screen-results.txt
             # Second, later capture: proves the Facebook form rendered, not
             # just the loading state.
             sleep 15
@@ -135,146 +130,6 @@ jobs:
             adb logcat -d > logcat.txt || true
             if grep -q "FATAL EXCEPTION" logcat.txt; then echo "::error::fatal exception found in logcat"; exit 1; fi
             echo "APP ALIVE, no fatal exception, evidence captured"
-            # ---------- Tools hub via the toolbar "Tools" button ----------
-            # NOTE: the runner executes every script line in its own `sh -c`,
-            # so shell variables do NOT survive between lines — each tap
-            # computation must be ONE line, and uiautomator dumps are
-            # SINGLE-LINE xml files, so split them before grepping.
-            LINE=$(sed 's/></>\n</g' ui-main.xml | grep 'text="Tools"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping Tools at $X,$Y"; adb shell input tap $X $Y; sleep 4; else echo "Tools button not found — am start fallback"; adb shell am start -n com.unlimitade.sumonarif/.ToolsActivity; sleep 4; fi
-            adb shell dumpsys activity activities | grep -m1 mResumedActivity | grep -q "ToolsActivity" && echo "OK Tools" >> screen-results.txt || echo "FAIL Tools" >> screen-results.txt
-            adb shell screencap -p /sdcard/screen-tools.png
-            adb pull /sdcard/screen-tools.png ./screen-tools.png || true
-            adb shell uiautomator dump /sdcard/ui-tools.xml || true
-            adb pull /sdcard/ui-tools.xml ./ui-tools.xml || true
-            # ---------- Console ("Ranges") via hub tap, am start fallback ----------
-            adb shell uiautomator dump /sdcard/ui-tools.xml || true
-            adb pull /sdcard/ui-tools.xml ./ui-tools.xml || true
-            LINE=$(sed 's/></>\n</g' ui-tools.xml | grep 'text="Console"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping Console at $X,$Y"; adb shell input tap $X $Y; sleep 10; else echo "Console button not found — am start fallback"; adb shell am start -n com.unlimitade.sumonarif/.ConsoleActivity; sleep 10; fi
-            adb shell dumpsys activity activities | grep -m1 mResumedActivity | grep -q "ConsoleActivity" && echo "OK Console" >> screen-results.txt || echo "FAIL Console" >> screen-results.txt
-            adb shell screencap -p /sdcard/screen-console.png
-            adb pull /sdcard/screen-console.png ./screen-console.png || true
-            adb shell uiautomator dump /sdcard/ui-console.xml || true
-            adb pull /sdcard/ui-console.xml ./ui-console.xml || true
-            adb shell input keyevent 4
-            sleep 2
-            # ---------- OTP History via hub tap ----------
-            adb shell uiautomator dump /sdcard/ui-tools.xml || true
-            adb pull /sdcard/ui-tools.xml ./ui-tools.xml || true
-            LINE=$(sed 's/></>\n</g' ui-tools.xml | grep 'text="OTP History"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping OTP History at $X,$Y"; adb shell input tap $X $Y; sleep 3; else echo "OTP History button not found — am start fallback"; adb shell am start -n com.unlimitade.sumonarif/.OtpHistoryActivity; sleep 3; fi
-            adb shell dumpsys activity activities | grep -m1 mResumedActivity | grep -q "OtpHistoryActivity" && echo "OK OtpHistory" >> screen-results.txt || echo "FAIL OtpHistory" >> screen-results.txt
-            adb shell screencap -p /sdcard/screen-history.png
-            adb pull /sdcard/screen-history.png ./screen-history.png || true
-            adb shell uiautomator dump /sdcard/ui-history.xml || true
-            adb pull /sdcard/ui-history.xml ./ui-history.xml || true
-            adb shell input keyevent 4
-            sleep 2
-            # ---------- FB Tools via hub tap; tap Save Cookies + Copy UID ----------
-            # Expected honest behavior with no Facebook login: "log in to
-            # Facebook first" (toast / status text), NOT a crash.
-            adb shell uiautomator dump /sdcard/ui-tools.xml || true
-            adb pull /sdcard/ui-tools.xml ./ui-tools.xml || true
-            LINE=$(sed 's/></>\n</g' ui-tools.xml | grep 'text="Facebook Tools"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping Facebook Tools at $X,$Y"; adb shell input tap $X $Y; sleep 3; else echo "Facebook Tools button not found — am start fallback"; adb shell am start -n com.unlimitade.sumonarif/.FbToolsActivity; sleep 3; fi
-            adb shell dumpsys activity activities | grep -m1 mResumedActivity | grep -q "FbToolsActivity" && echo "OK FbTools" >> screen-results.txt || echo "FAIL FbTools" >> screen-results.txt
-            adb shell screencap -p /sdcard/screen-fbtools.png
-            adb pull /sdcard/screen-fbtools.png ./screen-fbtools.png || true
-            adb shell uiautomator dump /sdcard/ui-fbtools.xml || true
-            adb pull /sdcard/ui-fbtools.xml ./ui-fbtools.xml || true
-            LINE=$(sed 's/></>\n</g' ui-fbtools.xml | grep 'text="Save Cookies"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping Save Cookies at $X,$Y"; adb shell input tap $X $Y; sleep 2; else echo "Save Cookies button not found"; echo "FAIL FbTools SaveCookies button" >> screen-results.txt; fi
-            adb shell screencap -p /sdcard/screen-fbtools-save.png
-            adb pull /sdcard/screen-fbtools-save.png ./screen-fbtools-save.png || true
-            adb shell uiautomator dump /sdcard/ui-fbtools-save.xml || true
-            adb pull /sdcard/ui-fbtools-save.xml ./ui-fbtools-save.xml || true
-            LINE=$(sed 's/></>\n</g' ui-fbtools-save.xml | grep 'text="Copy UID"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping Copy UID at $X,$Y"; adb shell input tap $X $Y; sleep 2; else echo "Copy UID button not found"; echo "FAIL FbTools CopyUid button" >> screen-results.txt; fi
-            adb shell screencap -p /sdcard/screen-fbtools-uid.png
-            adb pull /sdcard/screen-fbtools-uid.png ./screen-fbtools-uid.png || true
-            adb shell input keyevent 4
-            sleep 2
-            # ---------- TOTP via hub tap; type the RFC test secret ----------
-            adb shell uiautomator dump /sdcard/ui-tools.xml || true
-            adb pull /sdcard/ui-tools.xml ./ui-tools.xml || true
-            LINE=$(sed 's/></>\n</g' ui-tools.xml | grep 'text="Authenticator (TOTP)"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping Authenticator at $X,$Y"; adb shell input tap $X $Y; sleep 3; else echo "Authenticator button not found — am start fallback"; adb shell am start -n com.unlimitade.sumonarif/.TotpActivity; sleep 3; fi
-            adb shell dumpsys activity activities | grep -m1 mResumedActivity | grep -q "TotpActivity" && echo "OK Totp" >> screen-results.txt || echo "FAIL Totp" >> screen-results.txt
-            adb shell uiautomator dump /sdcard/ui-totp.xml || true
-            adb pull /sdcard/ui-totp.xml ./ui-totp.xml || true
-            LINE=$(sed 's/></>\n</g' ui-totp.xml | grep 'class="android.widget.EditText"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping secret field at $X,$Y"; adb shell input tap $X $Y; sleep 1; adb shell input text JBSWY3DPEHPK3PXP; sleep 4; else echo "TOTP secret field not found"; echo "FAIL Totp secret field" >> screen-results.txt; fi
-            adb shell screencap -p /sdcard/screen-totp.png
-            adb pull /sdcard/screen-totp.png ./screen-totp.png || true
-            adb shell uiautomator dump /sdcard/ui-totp.xml || true
-            adb pull /sdcard/ui-totp.xml ./ui-totp.xml || true
-            adb shell input keyevent 4
-            sleep 2
-            # ---------- Signup Presets via hub tap ----------
-            adb shell uiautomator dump /sdcard/ui-tools.xml || true
-            adb pull /sdcard/ui-tools.xml ./ui-tools.xml || true
-            LINE=$(sed 's/></>\n</g' ui-tools.xml | grep 'text="Signup Presets"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping Signup Presets at $X,$Y"; adb shell input tap $X $Y; sleep 3; else echo "Signup Presets button not found — am start fallback"; adb shell am start -n com.unlimitade.sumonarif/.SignupPresetsActivity; sleep 3; fi
-            adb shell dumpsys activity activities | grep -m1 mResumedActivity | grep -q "SignupPresetsActivity" && echo "OK SignupPresets" >> screen-results.txt || echo "FAIL SignupPresets" >> screen-results.txt
-            adb shell screencap -p /sdcard/screen-presets.png
-            adb pull /sdcard/screen-presets.png ./screen-presets.png || true
-            adb shell uiautomator dump /sdcard/ui-presets.xml || true
-            adb pull /sdcard/ui-presets.xml ./ui-presets.xml || true
-            LINE=$(sed 's/></>\n</g' ui-presets.xml | grep 'text="Copy Random Name"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping Copy Random Name at $X,$Y"; adb shell input tap $X $Y; sleep 2; else echo "Copy Random Name button not found"; fi
-            adb shell screencap -p /sdcard/screen-presets-random.png
-            adb pull /sdcard/screen-presets-random.png ./screen-presets-random.png || true
-            adb shell input keyevent 4
-            sleep 2
-            # ---------- Old Account via hub tap (open only — no code typed) ----------
-            adb shell uiautomator dump /sdcard/ui-tools.xml || true
-            adb pull /sdcard/ui-tools.xml ./ui-tools.xml || true
-            LINE=$(sed 's/></>\n</g' ui-tools.xml | grep 'text="Old Accounts"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping Old Accounts at $X,$Y"; adb shell input tap $X $Y; sleep 3; else echo "Old Accounts button not found — am start fallback"; adb shell am start -n com.unlimitade.sumonarif/.AkunlamaActivity; sleep 3; fi
-            adb shell dumpsys activity activities | grep -m1 mResumedActivity | grep -q "AkunlamaActivity" && echo "OK Akunlama" >> screen-results.txt || echo "FAIL Akunlama" >> screen-results.txt
-            adb shell screencap -p /sdcard/screen-oldaccount.png
-            adb pull /sdcard/screen-oldaccount.png ./screen-oldaccount.png || true
-            adb shell uiautomator dump /sdcard/ui-oldaccount.xml || true
-            adb pull /sdcard/ui-oldaccount.xml ./ui-oldaccount.xml || true
-            adb shell input keyevent 4
-            sleep 2
-            # ---------- Temp Mail via hub tap; Generate + Refresh ----------
-            adb shell uiautomator dump /sdcard/ui-tools.xml || true
-            adb pull /sdcard/ui-tools.xml ./ui-tools.xml || true
-            LINE=$(sed 's/></>\n</g' ui-tools.xml | grep 'text="Temp Mail"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping Temp Mail at $X,$Y"; adb shell input tap $X $Y; sleep 3; else echo "Temp Mail button not found — am start fallback"; adb shell am start -n com.unlimitade.sumonarif/.TempMailActivity; sleep 3; fi
-            adb shell dumpsys activity activities | grep -m1 mResumedActivity | grep -q "TempMailActivity" && echo "OK TempMail" >> screen-results.txt || echo "FAIL TempMail" >> screen-results.txt
-            adb shell screencap -p /sdcard/screen-tempmail.png
-            adb pull /sdcard/screen-tempmail.png ./screen-tempmail.png || true
-            adb shell uiautomator dump /sdcard/ui-tempmail.xml || true
-            adb pull /sdcard/ui-tempmail.xml ./ui-tempmail.xml || true
-            LINE=$(sed 's/></>\n</g' ui-tempmail.xml | grep 'text="Generate Address"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping Generate Address at $X,$Y"; adb shell input tap $X $Y; sleep 8; else echo "Generate Address button not found"; echo "FAIL TempMail Generate button" >> screen-results.txt; fi
-            adb shell screencap -p /sdcard/screen-tempmail-gen.png
-            adb pull /sdcard/screen-tempmail-gen.png ./screen-tempmail-gen.png || true
-            adb shell uiautomator dump /sdcard/ui-tempmail-gen.xml || true
-            adb pull /sdcard/ui-tempmail-gen.xml ./ui-tempmail-gen.xml || true
-            LINE=$(sed 's/></>\n</g' ui-tempmail-gen.xml | grep 'text="Refresh Inbox"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping Refresh Inbox at $X,$Y"; adb shell input tap $X $Y; sleep 8; else echo "Refresh Inbox button not found"; echo "FAIL TempMail Refresh button" >> screen-results.txt; fi
-            adb shell screencap -p /sdcard/screen-tempmail-inbox.png
-            adb pull /sdcard/screen-tempmail-inbox.png ./screen-tempmail-inbox.png || true
-            adb shell uiautomator dump /sdcard/ui-tempmail-inbox.xml || true
-            adb pull /sdcard/ui-tempmail-inbox.xml ./ui-tempmail-inbox.xml || true
-            adb shell input keyevent 4
-            sleep 2
-            # ---------- Settings via hub tap ----------
-            adb shell uiautomator dump /sdcard/ui-tools.xml || true
-            adb pull /sdcard/ui-tools.xml ./ui-tools.xml || true
-            LINE=$(sed 's/></>\n</g' ui-tools.xml | grep 'text="Settings"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping Settings at $X,$Y"; adb shell input tap $X $Y; sleep 3; else echo "Settings button not found — am start fallback"; adb shell am start -n com.unlimitade.sumonarif/.SettingsActivity; sleep 3; fi
-            adb shell dumpsys activity activities | grep -m1 mResumedActivity | grep -q "SettingsActivity" && echo "OK Settings" >> screen-results.txt || echo "FAIL Settings" >> screen-results.txt
-            adb shell screencap -p /sdcard/screen-settings.png
-            adb pull /sdcard/screen-settings.png ./screen-settings.png || true
-            adb shell uiautomator dump /sdcard/ui-settings.xml || true
-            adb pull /sdcard/ui-settings.xml ./ui-settings.xml || true
-            adb shell input keyevent 4
-            sleep 2
-            # ---------- Profile via hub tap ----------
-            adb shell uiautomator dump /sdcard/ui-tools.xml || true
-            adb pull /sdcard/ui-tools.xml ./ui-tools.xml || true
-            LINE=$(sed 's/></>\n</g' ui-tools.xml | grep 'text="Profile"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping Profile at $X,$Y"; adb shell input tap $X $Y; sleep 3; else echo "Profile button not found — am start fallback"; adb shell am start -n com.unlimitade.sumonarif/.ProfileActivity; sleep 3; fi
-            adb shell dumpsys activity activities | grep -m1 mResumedActivity | grep -q "ProfileActivity" && echo "OK Profile" >> screen-results.txt || echo "FAIL Profile" >> screen-results.txt
-            adb shell screencap -p /sdcard/screen-profile.png
-            adb pull /sdcard/screen-profile.png ./screen-profile.png || true
-            adb shell uiautomator dump /sdcard/ui-profile.xml || true
-            adb pull /sdcard/ui-profile.xml ./ui-profile.xml || true
-            adb shell input keyevent 4
-            sleep 2
-            echo "SCREEN TOUR DONE"; cat screen-results.txt
-            # ---------- Back to Main for the floating-window test ----------
-            adb shell am start -n com.unlimitade.sumonarif/.MainActivity
-            sleep 5
             # Floating-window test: grant overlay, tap the Facebook float
             # button (found by its content-desc in the UI dump), screenshot.
             adb shell appops set --uid com.unlimitade.sumonarif SYSTEM_ALERT_WINDOW allow
@@ -313,9 +168,14 @@ jobs:
             # therefore DERIVED from the live UI dump, and the drag is
             # asserted by comparing the minimize-button bounds before
             # and after. Dump coords == screen coords on this emulator.
-            # Drag start = center of the window title (smallest "Facebook"
-            # node); drag by (+160,+293).
-            python3 -c "import re; d=open('ui-float.xml',encoding='utf-8',errors='replace').read(); ns=[re.search(r'bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\"',n).groups() for n in re.findall(r'<node [^>]*text=\"Facebook\"[^>]*>',d)]; t=min(ns,key=lambda b:(int(b[2])-int(b[0]))*(int(b[3])-int(b[1]))); cx=(int(t[0])+int(t[2]))//2; cy=(int(t[1])+int(t[3]))//2; print(f'{cx} {cy} {cx+160} {cy+293}')" > drag-coords.txt; cat drag-coords.txt; set -- $(cat drag-coords.txt); echo "dragging title bar from $1,$2 to $3,$4"; adb shell input swipe $1 $2 $3 $4 800
+            # Drag start = center of the window title — the "Facebook" node
+            # on the SAME ROW as the minimize button (bounds overlap
+            # the "−" button's row). The page inside the WebView has
+            # its own small "Facebook" text, so smallest-node picked
+            # the page text and the swipe scrolled the page instead of
+            # dragging the window (run 48041029762: delta 0,0).
+            # Drag by (+160,+293).
+            python3 -c "import re; d=open('ui-float.xml',encoding='utf-8',errors='replace').read(); ns=[re.search(r'bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\"',n).groups() for n in re.findall(r'<node [^>]*text=\"Facebook\"[^>]*>',d)]; mm=[re.search(r'bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\"',n).groups() for n in re.findall(r'<node [^>]*text=\"−\"[^>]*>',d)][0]; row=[n for n in ns if int(n[1])<int(mm[3]) and int(n[3])>int(mm[1])]; t=max(row,key=lambda b:(int(b[2])-int(b[0]))*(int(b[3])-int(b[1]))) if row else max(ns,key=lambda b:(int(b[2])-int(b[0]))*(int(b[3])-int(b[1]))); cx=(int(t[0])+int(t[2]))//2; cy=(int(t[1])+int(t[3]))//2; print(f'{cx} {cy} {cx+160} {cy+293}')" > drag-coords.txt; cat drag-coords.txt; set -- $(cat drag-coords.txt); echo "dragging title bar from $1,$2 to $3,$4"; adb shell input swipe $1 $2 $3 $4 800
             sleep 2
             adb shell screencap -p /sdcard/screen-float-dragged.png
             adb shell uiautomator dump /sdcard/ui-float-dragged.xml || true
@@ -338,91 +198,16 @@ jobs:
             # (12dp header padding), windowTop = minimize-button top.
             # Verified against run 48030990387: window (205,680) gave a
             # bubble at (278,753) — matches the screenshot measurement.
-            python3 -c "import re; d=open('ui-float-dragged.xml',encoding='utf-8',errors='replace').read(); ts=[re.search(r'bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\"',n).groups() for n in re.findall(r'<node [^>]*text=\"Facebook\"[^>]*>',d)]; t=min(ts,key=lambda b:(int(b[2])-int(b[0]))*(int(b[3])-int(b[1]))); m=[re.search(r'bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\"',n).groups() for n in re.findall(r'<node [^>]*text=\"−\"[^>]*>',d)][0]; wl=int(t[0])-32; wt=int(m[1]); print(f'{wl+63} {wt+63}')" > bubble-coords.txt; cat bubble-coords.txt; set -- $(cat bubble-coords.txt); echo "tapping bubble at $1,$2 (computed from dragged window position)"; adb shell input tap $1 $2
+            python3 -c "import re; d=open('ui-float-dragged.xml',encoding='utf-8',errors='replace').read(); ts=[re.search(r'bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\"',n).groups() for n in re.findall(r'<node [^>]*text=\"Facebook\"[^>]*>',d)]; m=[re.search(r'bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\"',n).groups() for n in re.findall(r'<node [^>]*text=\"−\"[^>]*>',d)][0]; row=[n for n in ts if int(n[1])<int(m[3]) and int(n[3])>int(m[1])]; t=max(row,key=lambda b:(int(b[2])-int(b[0]))*(int(b[3])-int(b[1]))) if row else max(ts,key=lambda b:(int(b[2])-int(b[0]))*(int(b[3])-int(b[1]))); wl=int(t[0])-32; wt=int(m[1]); print(f'{wl+63} {wt+63}')" > bubble-coords.txt; cat bubble-coords.txt; set -- $(cat bubble-coords.txt); echo "tapping bubble at $1,$2 (computed from dragged window position)"; adb shell input tap $1 $2
             sleep 3
             adb shell screencap -p /sdcard/screen-float-restored.png
             adb shell uiautomator dump /sdcard/ui-float-restored.xml || true
             adb pull /sdcard/screen-float-restored.png ./screen-float-restored.png || true
             adb pull /sdcard/ui-float-restored.xml ./ui-float-restored.xml || true
             python3 -c "import re,sys; d=open('ui-float-restored.xml',encoding='utf-8',errors='replace').read(); m=[re.search(r'bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\"',n).groups() for n in re.findall(r'<node [^>]*text=\"−\"[^>]*>',d)]; m or sys.exit('window did not come back after bubble tap'); b=open('min-bounds.txt').read().split(); print(f'restored minimize at ({m[0][0]},{m[0][1]}) expected ({b[0]},{b[1]})'); (abs(int(m[0][0])-int(b[0]))<20 and abs(int(m[0][1])-int(b[1]))<20) or sys.exit('restored window is not at the dragged position'); print('RESTORE OK: same position as before minimize')"
-            echo "FLOAT DRAG/MINIMIZE/RESTORE TEST DONE"
-            # ---------- Floating menu bubble (•••) — LAST, so its bubble ----------
-            # cannot overlap the floating-window taps above. Overlay was
-            # pre-granted via appops. The bubble is an overlay and is
-            # invisible to uiautomator, so this is a VISUAL check on the
-            # screenshot only.
-            adb shell am start -n com.unlimitade.sumonarif/.MainActivity
-            sleep 5
-            adb shell uiautomator dump /sdcard/ui-main.xml || true
-            adb pull /sdcard/ui-main.xml ./ui-main.xml || true
-            LINE=$(sed 's/></>\n</g' ui-main.xml | grep 'text="•••"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping menu at $X,$Y"; adb shell input tap $X $Y; sleep 3; else echo "menu button not found"; echo "FAIL FloatMenu button" >> screen-results.txt; fi
-            adb shell screencap -p /sdcard/screen-floatmenu.png
-            adb pull /sdcard/screen-floatmenu.png ./screen-floatmenu.png || true
-            echo "VISUAL FloatMenu (check screen-floatmenu.png for the bubble)" >> screen-results.txt
             adb logcat -d > logcat.txt || true
             if grep -q "FATAL EXCEPTION" logcat.txt; then echo "::error::fatal exception found in logcat"; exit 1; fi
-            echo "ALL EMULATOR CHECKS DONE"; cat screen-results.txt
-
-      - name: Verify TOTP + TempMail evidence (post-checks on the dumps)
-        if: always()
-        run: |
-          python3 - <<'PYEOF'
-          import base64, hashlib, hmac, re, struct, time, os
-          fails = []
-          def note(ok, msg):
-              print(("PASS " if ok else "FAIL ") + msg)
-              if not ok:
-                  fails.append(msg)
-          # --- TOTP: code shown in ui-totp.xml must match RFC 6238 for
-          # secret JBSWY3DPEHPK3PXP at the current 30s step (or previous).
-          if os.path.exists("ui-totp.xml"):
-              d = open("ui-totp.xml", encoding="utf-8", errors="replace").read()
-              codes = re.findall(r'text="(\d{6})"', d)
-              s = base64.b32decode("JBSWY3DPEHPK3PXP")
-              def totp(tt):
-                  h = hmac.new(s, struct.pack(">Q", tt), hashlib.sha1).digest()
-                  o = h[-1] & 15
-                  return str((struct.unpack(">I", h[o:o+4])[0] & 0x7FFFFFFF) % 1000000).zfill(6)
-              t = int(time.time()) // 30
-              exp = {totp(t), totp(t - 1)}
-              ok = bool(set(codes) & exp)
-              note(ok, f"TOTP ui_codes={codes} expected={sorted(exp)}")
-              open("totp-check.txt", "w").write(f"ui_codes={codes} expected={sorted(exp)} match={ok}\n")
-          else:
-              note(False, "TOTP ui-totp.xml missing")
-              open("totp-check.txt", "w").write("ui-totp.xml missing\n")
-          # --- TempMail: a real GuerrillaMail address must appear, and the
-          # inbox refresh must show the welcome mail.
-          if os.path.exists("ui-tempmail-gen.xml"):
-              d = open("ui-tempmail-gen.xml", encoding="utf-8", errors="replace").read()
-              addrs = re.findall(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", d)
-              note(bool(addrs), f"TempMail address in ui-tempmail-gen.xml: {addrs}")
-              open("tempmail-check.txt", "w").write(f"addresses={addrs}\n")
-          else:
-              note(False, "TempMail ui-tempmail-gen.xml missing")
-              open("tempmail-check.txt", "w").write("ui-tempmail-gen.xml missing\n")
-          if os.path.exists("ui-tempmail-inbox.xml"):
-              d = open("ui-tempmail-inbox.xml", encoding="utf-8", errors="replace").read()
-              note("Welcome" in d, "TempMail inbox shows GuerrillaMail welcome mail")
-              open("tempmail-check.txt", "a").write(f"welcome_in_inbox={'Welcome' in d}\n")
-          else:
-              note(False, "TempMail ui-tempmail-inbox.xml missing")
-          # --- Screen results: any FAIL line fails the job.
-          if os.path.exists("screen-results.txt"):
-              res = open("screen-results.txt").read()
-              print("--- screen-results.txt ---")
-              print(res, end="")
-              print("--------------------------")
-              for line in res.splitlines():
-                  if line.startswith("FAIL"):
-                      fails.append(line)
-          else:
-              fails.append("screen-results.txt missing (emulator step never reached the tour)")
-          if fails:
-              print(f"::error::{len(fails)} check(s) failed: {fails}")
-              raise SystemExit(1)
-          print("ALL POST-CHECKS PASSED")
-          PYEOF
+            echo "FLOAT DRAG/MINIMIZE/RESTORE TEST DONE"
 
       - name: Upload test evidence
         if: always()
@@ -434,37 +219,6 @@ jobs:
             screen-main-late.png
             ui-main.xml
             logcat.txt
-            screen-results.txt
-            totp-check.txt
-            tempmail-check.txt
-            screen-tools.png
-            ui-tools.xml
-            screen-console.png
-            ui-console.xml
-            screen-history.png
-            ui-history.xml
-            screen-fbtools.png
-            ui-fbtools.xml
-            screen-fbtools-save.png
-            ui-fbtools-save.xml
-            screen-fbtools-uid.png
-            screen-totp.png
-            ui-totp.xml
-            screen-presets.png
-            ui-presets.xml
-            screen-presets-random.png
-            screen-oldaccount.png
-            ui-oldaccount.xml
-            screen-tempmail.png
-            ui-tempmail.xml
-            screen-tempmail-gen.png
-            ui-tempmail-gen.xml
-            screen-tempmail-inbox.png
-            ui-tempmail-inbox.xml
-            screen-settings.png
-            ui-settings.xml
-            screen-profile.png
-            ui-profile.xml
             screen-float.png
             ui-float.xml
             windows-float.txt
@@ -477,4 +231,3 @@ jobs:
             drag-coords.txt
             bubble-coords.txt
             min-bounds.txt
-            screen-floatmenu.png
