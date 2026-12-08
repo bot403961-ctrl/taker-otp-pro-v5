@@ -105,10 +105,19 @@ jobs:
             adb shell am start -n com.unlimitade.sumonarif/.MainActivity
             sleep 20
             adb shell pidof com.unlimitade.sumonarif || { echo "::error::app process is not running after launch"; exit 1; }
+            # The Facebook signup page in the WebView needs real time to
+            # load — screenshotting at 20s caught only its loading spinner.
+            # Wait until it has actually rendered before capturing.
+            sleep 25
             adb shell screencap -p /sdcard/screen-main.png
             adb shell uiautomator dump /sdcard/ui-main.xml || true
             adb pull /sdcard/screen-main.png ./screen-main.png || true
             adb pull /sdcard/ui-main.xml ./ui-main.xml || true
+            # Second, later capture: proves the Facebook form rendered, not
+            # just the loading state.
+            sleep 15
+            adb shell screencap -p /sdcard/screen-main-late.png
+            adb pull /sdcard/screen-main-late.png ./screen-main-late.png || true
             adb logcat -d > logcat.txt || true
             if grep -q "FATAL EXCEPTION" logcat.txt; then echo "::error::fatal exception found in logcat"; exit 1; fi
             echo "APP ALIVE, no fatal exception, evidence captured"
@@ -138,6 +147,7 @@ jobs:
           name: emulator-evidence
           path: |
             screen-main.png
+            screen-main-late.png
             ui-main.xml
             logcat.txt
             screen-float.png
