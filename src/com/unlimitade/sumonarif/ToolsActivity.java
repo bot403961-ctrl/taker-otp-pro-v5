@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.os.Bundle;
+import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
@@ -38,40 +39,41 @@ public class ToolsActivity extends Activity {
         root.addView(titleView(Lang.get(this, "tools")));
         root.addView(sectionLabel(Lang.get(this, "numbers_section")));
         addRow(root,
-                btn(Lang.get(this, "console"), "ConsoleActivity"),
-                btn(Lang.get(this, "otp_history"), "OtpHistoryActivity"));
-        addRow(root, btn("Automation Agent", "AutomationActivity"), null);
+                btn(Lang.get(this, "console"), "ConsoleActivity", "console"),
+                btn(Lang.get(this, "otp_history"), "OtpHistoryActivity", "clock"));
+        addRow(root, btn("Automation Agent", "AutomationActivity", "robot"), null);
 
         root.addView(sectionLabel(Lang.get(this, "facebook_web_section")));
         addRow(root,
-                btn(Lang.get(this, "fb_tools"), "FbToolsActivity"),
-                btn(Lang.get(this, "totp"), "TotpActivity"));
+                btn(Lang.get(this, "fb_tools"), "FbToolsActivity", "brand:ic_float_facebook"),
+                btn(Lang.get(this, "totp"), "TotpActivity", "key"));
         addRow(root,
-                btn(Lang.get(this, "signup_presets"), "SignupPresetsActivity"),
-                btn(Lang.get(this, "old_accounts"), "AkunlamaActivity"));
+                btn(Lang.get(this, "signup_presets"), "SignupPresetsActivity", "list"),
+                btn(Lang.get(this, "old_accounts"), "AkunlamaActivity", "user"));
 
         root.addView(sectionLabel(Lang.get(this, "mail_section")));
         addRow(root,
-                btn(Lang.get(this, "temp_mail"), "TempMailActivity"),
+                btn(Lang.get(this, "temp_mail"), "TempMailActivity", "mail"),
                 null);
 
         root.addView(sectionLabel(Lang.get(this, "settings_section")));
         addRow(root,
-                btn(Lang.get(this, "settings"), "SettingsActivity"),
-                btn(Lang.get(this, "profile"), "ProfileActivity"));
+                btn(Lang.get(this, "settings"), "SettingsActivity", "gear"),
+                btn(Lang.get(this, "profile"), "ProfileActivity", "user"));
 
         root.addView(sectionLabel(Lang.get(this, "float_menu")));
-        Button startBtn = UiKit.pillButton(this,
-                Lang.get(this, "float_start"), UiKit.BLUE, 0xFFFFFFFF);
+        Button startBtn = UiKit.iconButton(this,
+                Lang.get(this, "float_start"), UiKit.BLUE, 0xFFFFFFFF,
+                "play", 0xFFFFFFFF);
         startBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 startFloatMenu();
             }
         });
-        Button stopBtn = UiKit.pillButton(this,
+        Button stopBtn = UiKit.iconButton(this,
                 Lang.get(this, "float_stop"), Theme.chipOff(this),
-                Theme.ink(this));
+                Theme.ink(this), "stop", Theme.ink(this));
         stopBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -80,9 +82,9 @@ public class ToolsActivity extends Activity {
         });
         addRow(root, startBtn, stopBtn);
 
-        Button backBtn = UiKit.pillButton(this,
+        Button backBtn = UiKit.iconButton(this,
                 Lang.get(this, "back"), Theme.chipOff(this),
-                Theme.ink(this));
+                Theme.ink(this), "back", Theme.ink(this));
         backBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -101,7 +103,7 @@ public class ToolsActivity extends Activity {
     private TextView titleView(String text) {
         TextView t = new TextView(this);
         t.setText(text);
-        t.setTextSize(18);
+        t.setTextSize(15);
         t.setTextColor(Theme.ink(this));
         t.setTypeface(null, android.graphics.Typeface.BOLD);
         return t;
@@ -110,24 +112,44 @@ public class ToolsActivity extends Activity {
     private TextView sectionLabel(String text) {
         TextView t = new TextView(this);
         t.setText(text);
-        t.setTextSize(14);
+        t.setTextSize(12);
         t.setTextColor(Theme.ink(this));
         t.setTypeface(null, android.graphics.Typeface.BOLD);
         t.setPadding(0, UiKit.dp(this, 12), 0, UiKit.dp(this, 4));
         return t;
     }
 
+    /** 6.1.0: small compact centered row — wrap-content buttons,
+     *  never two half-page pills. */
     private void addRow(LinearLayout root, View a, View b) {
         LinearLayout row = UiKit.row(this);
+        row.setGravity(Gravity.CENTER_HORIZONTAL);
         row.setPadding(0, 0, 0, UiKit.dp(this, 6));
-        if (a != null) UiKit.addWeighted(row, a, this);
-        if (b != null) UiKit.addWeighted(row, b, this);
+        if (a != null) addCompact(row, a);
+        if (b != null) addCompact(row, b);
         root.addView(row);
     }
 
-    private Button btn(String label, final String className) {
-        Button b = UiKit.pillButton(this, label, 0xFFFFFFFF,
-                Theme.ink(this));
+    private void addCompact(LinearLayout row, View v) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, 0, UiKit.dp(this, 4), 0);
+        v.setLayoutParams(lp);
+        row.addView(v);
+    }
+
+    /** iconKind is a drawn kind ("console", "mail", ...) or
+     *  "brand:<drawable>" for a real brand icon. */
+    private Button btn(String label, final String className, String iconKind) {
+        Button b;
+        if (iconKind != null && iconKind.startsWith("brand:")) {
+            b = UiKit.brandButton(this, label, 0xFFFFFFFF,
+                    Theme.ink(this), iconKind.substring(6));
+        } else {
+            b = UiKit.iconButton(this, label, 0xFFFFFFFF,
+                    Theme.ink(this), iconKind, Theme.ink(this));
+        }
         b.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
