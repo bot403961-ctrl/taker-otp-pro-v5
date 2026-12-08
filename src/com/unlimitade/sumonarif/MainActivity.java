@@ -629,6 +629,7 @@ public class MainActivity extends Activity {
         // Slot tabs — only slots that hold a number. No empty tabs.
         tabsRow = new LinearLayout(this);
         tabsRow.setOrientation(LinearLayout.HORIZONTAL);
+        tabsRow.setGravity(Gravity.CENTER_HORIZONTAL);
         tabsRow.setPadding(0, 0, 0, dp(4));
         tabsRow.setVisibility(View.GONE);
         root.addView(tabsRow);
@@ -646,13 +647,7 @@ public class MainActivity extends Activity {
 
         // Floating windows — the real sites, actually floating. Placed
         // ABOVE the WebView so they can never be pushed off-screen.
-        TextView floatLabel = new TextView(this);
-        floatLabel.setText("Floating windows — tap to open the site in a window over apps");
-        floatLabel.setTextSize(12);
-        floatLabel.setTextColor(GRAY);
-        floatLabel.setPadding(0, dp(6), 0, dp(4));
-        root.addView(floatLabel);
-
+        // 6.1.0: no label line - the site buttons are self-explanatory.
         LinearLayout floatRow = new LinearLayout(this);
         floatRow.setOrientation(LinearLayout.HORIZONTAL);
         floatRow.setPadding(0, 0, 0, dp(4));
@@ -1029,11 +1024,21 @@ public class MainActivity extends Activity {
                     if (!slots[i].hasNumber()) continue;
                     filled++;
                     final int idx = i;
+                    // 6.1.0: the tab says WHICH number it holds (last 4
+                    // digits), not a bare "Tab 1" - he can tell the
+                    // numbers apart at a glance.
+                    String num = slots[i].number;
+                    String last4 = num.length() >= 4
+                            ? num.substring(num.length() - 4) : num;
                     Button b = makePillButton(
-                            Lang.get(MainActivity.this, "tab") + " " + (i + 1)
+                            "…" + last4
                                     + (slots[i].otp.length() > 0 ? " ✓" : ""),
                             i == activeSlot ? BLUE : CHIP_OFF,
                             i == activeSlot ? 0xFFFFFFFF : INK);
+                    // 6.1.0: small compact tabs - 11sp, tight padding,
+                    // wrap-content in one tight strip, never full-width.
+                    b.setTextSize(11);
+                    b.setPadding(dp(6), dp(3), dp(6), dp(3));
                     b.setOnClickListener(new View.OnClickListener() {
                         @Override
                         public void onClick(View v) {
@@ -1041,12 +1046,14 @@ public class MainActivity extends Activity {
                             renderSlots();
                         }
                     });
-                    addWeighted(tabsRow, b);
+                    addCompact(tabsRow, b);
                 }
                 // Group 5: the Agent tab is ALWAYS visible, even with no
                 // numbers - it is how the user opens the agent. Slot tab
                 // buttons still only appear for slots holding a number.
                 Button agentBtn = makePillButton("Agent", CHIP_OFF, INK);
+                agentBtn.setTextSize(11);
+                agentBtn.setPadding(dp(6), dp(3), dp(6), dp(3));
                 agentBtn.setOnClickListener(new View.OnClickListener() {
                     @Override
                     public void onClick(View v) {
@@ -1054,7 +1061,7 @@ public class MainActivity extends Activity {
                                 AutomationActivity.class));
                     }
                 });
-                addWeighted(tabsRow, agentBtn);
+                addCompact(tabsRow, agentBtn);
                 // Group 5: snapshot for the Automation Agent screen.
                 agentLiveNumbers = filled;
                 agentPollActive = autoPoll && hasPendingSlot();
