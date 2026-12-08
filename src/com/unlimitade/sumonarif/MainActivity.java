@@ -123,14 +123,11 @@ public class MainActivity extends Activity {
     private int chosenService = 0;
 
     // Views.
-    private TextView statusView;
-    private TextView serviceLine;
     private LinearLayout chipsRow;
     private Button[] chipBtns = new Button[0];
     private Button[] serviceBtns = new Button[2];
     private TextView cardNumberView;
     private TextView cardMetaView;
-    private TextView cardStatusView;
     private TextView cardOtpView;
     private Button copyNumBtn;
     private Button copyOtpBtn;
@@ -362,21 +359,8 @@ public class MainActivity extends Activity {
         int pad = dp(16);
         root.setPadding(pad, dp(8), pad, dp(8));
 
-        // Header: title + status line (status carries the live info).
-        TextView title = new TextView(this);
-        title.setText(Lang.get(this, "app_title"));
-        title.setTextSize(18);
-        title.setTextColor(INK);
-        title.setTypeface(null, android.graphics.Typeface.BOLD);
-        root.addView(title);
-
-        statusView = new TextView(this);
-        statusView.setText(Lang.get(this, "status_loading"));
-        statusView.setTextSize(12);
-        statusView.setTextColor(GRAY);
-        statusView.setPadding(0, dp(2), 0, dp(6));
-        root.addView(statusView);
-
+        // 6.1.0: no title, no permanent status line - he knows what app
+        // he is in, and status is a transient toast only (see setStatus).
         // Toolbar: one small real action (clear the WebView's cookies +
         // cache to start a fresh signup), right-aligned. (No Facebook
         // button here — Facebook is already the service selector below.)
@@ -450,9 +434,11 @@ public class MainActivity extends Activity {
         toolbar.addView(clearBtn);
         root.addView(toolbar);
 
-        // Service segmented control.
+        // Service segmented control - compact centered pair, not
+        // two half-page bars.
         LinearLayout svcRow = new LinearLayout(this);
         svcRow.setOrientation(LinearLayout.HORIZONTAL);
+        svcRow.setGravity(Gravity.CENTER_HORIZONTAL);
         svcRow.setPadding(0, 0, 0, dp(6));
         for (int i = 0; i < 2; i++) {
             final int idx = i;
@@ -469,25 +455,35 @@ public class MainActivity extends Activity {
                 }
             });
             serviceBtns[i] = b;
-            addWeighted(svcRow, b);
+            LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT);
+            slp.setMargins(0, 0, dp(4), 0);
+            b.setLayoutParams(slp);
+            svcRow.addView(b);
         }
         root.addView(svcRow);
         paintServices();
 
-        // Strongest-range line (live).
-        serviceLine = new TextView(this);
-        serviceLine.setText("Finding the strongest range");
-        serviceLine.setTextSize(12);
-        serviceLine.setTextColor(GRAY);
-        serviceLine.setPadding(0, 0, 0, dp(6));
-        root.addView(serviceLine);
-
-        // Range chips (filled from live /api/services) — two rows of
-        // three, so every chip is fully visible and never cut at the edge.
+        // 6.1.0: no "Service: ... Strongest range" line - the selected
+        // service button and the highlighted first chip already show it.
+        // Range chips - ONE compact horizontally-swipeable strip
+        // (single row, swipe left/right for all ranges), not a grid
+        // filling the page. chipsRow is the single strip inside it.
+        android.widget.HorizontalScrollView chipsScroll =
+                new android.widget.HorizontalScrollView(this);
+        chipsScroll.setHorizontalScrollBarEnabled(false);
+        chipsScroll.setLayoutParams(new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
+        chipsScroll.setPadding(0, 0, 0, dp(6));
         chipsRow = new LinearLayout(this);
-        chipsRow.setOrientation(LinearLayout.VERTICAL);
-        chipsRow.setPadding(0, 0, 0, dp(6));
-        root.addView(chipsRow);
+        chipsRow.setOrientation(LinearLayout.HORIZONTAL);
+        chipsRow.setLayoutParams(new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
+        chipsScroll.addView(chipsRow);
+        root.addView(chipsScroll);
 
         // Manual range input: type a range prefix (digits) and use it
         // for "Get Number Manually" instead of a chip.
@@ -521,57 +517,67 @@ public class MainActivity extends Activity {
         });
         rangeRow.addView(rangeBtn);
         root.addView(rangeRow);
-        // Manual get-number — the only way to take a number.
+        // Manual get-number - compact, centered, wrap-content:
+        // NOT a giant full-width bar.
         Button getBtn = makePillButton(Lang.get(this, "get_number"), BLUE, 0xFFFFFFFF);
-        getBtn.setTextSize(14);
-        getBtn.setPadding(0, dp(8), 0, dp(8));
+        getBtn.setTextSize(12);
+        getBtn.setPadding(dp(10), dp(5), dp(10), dp(5));
         getBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 getNumberManual();
             }
         });
+        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        glp.gravity = Gravity.CENTER_HORIZONTAL;
+        getBtn.setLayoutParams(glp);
         root.addView(getBtn);
 
-        // ONE live-number card: number + country + operator + status + OTP.
+        // ONE live-number card - COMPACT: one line for number + OTP,
+        // one short detail line, small buttons. Minimal height.
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setBackground(cardBg());
-        card.setPadding(dp(12), dp(10), dp(12), dp(10));
+        card.setPadding(dp(8), dp(6), dp(8), dp(6));
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT);
         clp.setMargins(0, dp(8), 0, dp(4));
         card.setLayoutParams(clp);
 
+        // Top row: number (left, smaller) + OTP inline (right, small).
+        LinearLayout topRow = new LinearLayout(this);
+        topRow.setOrientation(LinearLayout.HORIZONTAL);
         cardNumberView = new TextView(this);
         cardNumberView.setText(Lang.get(this, "no_number_yet"));
-        cardNumberView.setTextSize(20);
+        cardNumberView.setTextSize(15);
         cardNumberView.setTextColor(INK);
         cardNumberView.setTypeface(null, android.graphics.Typeface.BOLD);
-        card.addView(cardNumberView);
-
-        cardMetaView = new TextView(this);
-        cardMetaView.setTextSize(13);
-        cardMetaView.setTextColor(GRAY);
-        card.addView(cardMetaView);
-
-        cardStatusView = new TextView(this);
-        cardStatusView.setText("Status: —");
-        cardStatusView.setTextSize(13);
-        cardStatusView.setTextColor(GRAY);
-        card.addView(cardStatusView);
+        LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        cardNumberView.setLayoutParams(nlp);
+        topRow.addView(cardNumberView);
 
         cardOtpView = new TextView(this);
         cardOtpView.setText("OTP: —");
-        cardOtpView.setTextSize(20);
+        cardOtpView.setTextSize(13);
         cardOtpView.setTextColor(BLUE_DARK);
         cardOtpView.setTypeface(null, android.graphics.Typeface.BOLD);
-        cardOtpView.setPadding(0, dp(4), 0, dp(6));
-        card.addView(cardOtpView);
+        topRow.addView(cardOtpView);
+        card.addView(topRow);
+
+        // ONE short detail line: country • operator • status.
+        cardMetaView = new TextView(this);
+        cardMetaView.setTextSize(12);
+        cardMetaView.setTextColor(GRAY);
+        cardMetaView.setPadding(0, dp(2), 0, dp(4));
+        card.addView(cardMetaView);
 
         LinearLayout cardActions = new LinearLayout(this);
         cardActions.setOrientation(LinearLayout.HORIZONTAL);
+        cardActions.setGravity(Gravity.CENTER_HORIZONTAL);
         copyNumBtn = makePillButton(Lang.get(this, "copy_number"), CHIP_OFF, INK);
         copyNumBtn.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -593,12 +599,13 @@ public class MainActivity extends Activity {
                 deleteNumber();
             }
         });
-        addWeighted(cardActions, copyNumBtn);
-        addWeighted(cardActions, copyOtpBtn);
-        addWeighted(cardActions, delNumBtn);
+        addCompact(cardActions, copyNumBtn);
+        addCompact(cardActions, copyOtpBtn);
+        addCompact(cardActions, delNumBtn);
         card.addView(cardActions);
         LinearLayout cardActions2 = new LinearLayout(this);
         cardActions2.setOrientation(LinearLayout.HORIZONTAL);
+        cardActions2.setGravity(Gravity.CENTER_HORIZONTAL);
         tabDetailsBtn = makePillButton("Tab Details", CHIP_OFF, INK);
         tabDetailsBtn.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -613,8 +620,8 @@ public class MainActivity extends Activity {
                 changeTabNumber();
             }
         });
-        addWeighted(cardActions2, tabDetailsBtn);
-        addWeighted(cardActions2, changeNumBtn);
+        addCompact(cardActions2, tabDetailsBtn);
+        addCompact(cardActions2, changeNumBtn);
         card.addView(cardActions2);
         root.addView(card);
 
@@ -803,6 +810,17 @@ public class MainActivity extends Activity {
         row.addView(v);
     }
 
+    /** Compact wrap-content button in a centered row (card actions):
+     *  small pills that never stretch across the page. */
+    private void addCompact(LinearLayout row, View v) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, 0, dp(4), 0);
+        v.setLayoutParams(lp);
+        row.addView(v);
+    }
+
     // ---------- Modern styling + shared helpers ----------
 
     private int dp(int v) {
@@ -861,13 +879,10 @@ public class MainActivity extends Activity {
         });
     }
 
+    // 6.1.0: status is a transient toast only - never a permanent
+    // text line. Loading/error states show when they happen, then go.
     private void setStatus(final String msg) {
-        runOnUiThread(new Runnable() {
-            @Override
-            public void run() {
-                statusView.setText(msg);
-            }
-        });
+        toast(msg);
     }
 
     private void toast(final String msg) {
@@ -1052,21 +1067,22 @@ public class MainActivity extends Activity {
                 Slot s = slots[activeSlot];
                 if (s.hasNumber()) {
                     cardNumberView.setText("+" + s.number);
+                    // ONE short detail line: country • operator • status.
                     String meta = "";
                     if (s.country.length() > 0 || s.operator.length() > 0) {
-                        meta = "Country: " + s.country
+                        meta = s.country
                                 + (s.operator.length() > 0
-                                        ? "  |  Network: " + s.operator : "");
+                                        ? " • " + s.operator : "");
                     } else {
                         String p = s.number.length() >= 5
                                 ? s.number.substring(0, 5) + "XXX" : s.number;
                         meta = "Range: " + p;
                     }
                     String tabName = NumTools.getSlotName(MainActivity.this, activeSlot);
-                    if (tabName.length() > 0) meta += "  |  Name: " + tabName;
+                    if (tabName.length() > 0) meta += " • " + tabName;
+                    if (s.status.length() > 0) meta += " • " + s.status;
                     cardMetaView.setText(meta);
-                    cardStatusView.setText("Status: " + s.status);
-                    cardStatusView.setTextColor(
+                    cardMetaView.setTextColor(
                             s.otp.length() > 0 ? GREEN : GRAY);
                     cardOtpView.setText("OTP: "
                             + (s.otp.length() > 0 ? s.otp : "—"));
@@ -1075,8 +1091,6 @@ public class MainActivity extends Activity {
                 } else {
                     cardNumberView.setText(Lang.get(MainActivity.this, "no_number_yet"));
                     cardMetaView.setText("");
-                    cardStatusView.setText("Status: —");
-                    cardStatusView.setTextColor(GRAY);
                     cardOtpView.setText("OTP: —");
                     cardOtpView.setTextColor(BLUE_DARK);
                 }
@@ -1126,28 +1140,23 @@ public class MainActivity extends Activity {
                 int n = Math.min(order.length, 6);
                 chipBtns = new Button[n];
                 final String[] chipPrefixes = new String[n];
-                // Two rows of three, equal widths — every chip fully
-                // visible, never cut at the screen edge.
-                LinearLayout rowA = new LinearLayout(MainActivity.this);
-                rowA.setOrientation(LinearLayout.HORIZONTAL);
-                rowA.setLayoutParams(new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT));
-                rowA.setPadding(0, 0, 0, dp(4));
-                LinearLayout rowB = new LinearLayout(MainActivity.this);
-                rowB.setOrientation(LinearLayout.HORIZONTAL);
-                rowB.setLayoutParams(new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT));
-                chipsRow.addView(rowA);
-                chipsRow.addView(rowB);
+                // ONE compact swipeable strip: all chips in a single
+                // row inside the HorizontalScrollView - swipe left/right
+                // to see them all, nothing fills the page.
                 for (int k = 0; k < n; k++) {
                     final int ri = order[k];
                     final String range = liveRanges[ri];
                     final String prefix = stripX(range);
                     chipPrefixes[k] = prefix;
                     Button b = makePillButton(range, CHIP_OFF, INK);
-                    b.setTextSize(12);
+                    b.setTextSize(11);
+                    b.setPadding(dp(6), dp(3), dp(6), dp(3));
+                    LinearLayout.LayoutParams clp =
+                            new LinearLayout.LayoutParams(
+                                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                                    LinearLayout.LayoutParams.WRAP_CONTENT);
+                    clp.setMargins(0, 0, dp(4), 0);
+                    b.setLayoutParams(clp);
                     final int kk = k;
                     b.setOnClickListener(new View.OnClickListener() {
                         @Override
@@ -1158,7 +1167,7 @@ public class MainActivity extends Activity {
                         }
                     });
                     chipBtns[k] = b;
-                    addWeighted(k < 3 ? rowA : rowB, b);
+                    chipsRow.addView(b);
                 }
                 if (selectedChipPrefix.length() == 0
                         && strongestPrefix.length() > 0) {
@@ -1256,7 +1265,7 @@ public class MainActivity extends Activity {
                 try {
                     ApiClient.Result rs = api.takerGet("/api/services", false);
                     if (rs.code != 200) {
-                        setService("Could not load services (error " + rs.code + ")");
+                        setStatus("Could not load services (error " + rs.code + ")");
                         return;
                     }
                     JSONObject j = new JSONObject(rs.body);
@@ -1278,7 +1287,7 @@ public class MainActivity extends Activity {
                         selectedChipPrefix = "";
                         liveRanges = new String[0];
                         liveHits = new int[0];
-                        setService("No ranges for "
+                        setStatus("No ranges for "
                                 + SERVICE_NAMES[chosenService]
                                 + " right now — try another service");
                         buildChips();
@@ -1320,23 +1329,10 @@ public class MainActivity extends Activity {
                     }
                     liveRanges = lr;
                     liveHits = hits;
-                    final String msg = "Service: " + SERVICE_NAMES[chosenService]
-                            + " — Strongest range now: " + strongestRange;
-                    setService(msg);
-                    setStatus("Ready — pick a range then “Get Number Manually”");
                     buildChips();
                 } catch (Exception e) {
-                    setService("Could not reach the server — " + diag(e));
+                    setStatus("Could not reach the server — " + diag(e));
                 }
-            }
-        });
-    }
-
-    private void setService(final String msg) {
-        runOnUiThread(new Runnable() {
-            @Override
-            public void run() {
-                serviceLine.setText(msg);
             }
         });
     }
