@@ -1,8 +1,10 @@
 package com.unlimitade.sumonarif;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.PixelFormat;
+import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.util.DisplayMetrics;
@@ -23,8 +25,18 @@ import android.widget.TextView;
 
 /**
  * One floating window: a WebView inside a system overlay window.
- * Draggable by the top bar, resizable by the corner handle, minimizable
- * to a small floating bubble (tap the bubble to restore), closable.
+ *
+ * Modern light design (white rounded window, light title bar) matching
+ * the app's light UI. Draggable by the title bar, resizable by the
+ * corner handle, minimizable to a small floating bubble (tap the bubble
+ * to restore), closable.
+ *
+ * Saves where the user stopped: position, size, current URL and scroll
+ * position are persisted in SharedPreferences (per service) and restored
+ * exactly when the window is reopened — from the bubble or from the
+ * service button. The WebView instance is kept alive across minimize,
+ * so the page, scroll and login state survive even without a reload.
+ *
  * Lives inside FloatingService; the service owns the WindowManager.
  */
 public class FloatWindow {
@@ -33,8 +45,20 @@ public class FloatWindow {
         void onClosed(FloatWindow w);
     }
 
-    private static final int MIN_W_DP = 240;
-    private static final int MIN_H_DP = 200;
+    private static final int MIN_W_DP = 260;
+    private static final int MIN_H_DP = 220;
+    private static final int CORNER_DP = 16;
+    private static final String PREFS = "taker_float_windows";
+
+    // Light modern palette (matches the app's light UI).
+    private static final int WHITE = 0xFFFFFFFF;
+    private static final int HEADER_BG = 0xFFF8FAFC;
+    private static final int INK = 0xFF111827;
+    private static final int MUTED = 0xFF6B7280;
+    private static final int FAINT = 0xFF9CA3AF;
+    private static final int BORDER = 0xFFE5E7EB;
+    private static final int CLOSE_RED = 0xFFEF4444;
+    private static final int ACCENT = 0xFF2563EB;
 
     private final Context ctx;
     private final WindowManager wm;
@@ -42,6 +66,7 @@ public class FloatWindow {
     private final int id;
     private final String title;
     private final String url;
+    private final String key; // SharedPreferences key prefix for this service
 
     private LinearLayout root;
     private WebView webView;
@@ -62,6 +87,12 @@ public class FloatWindow {
     private int screenW;
     private int screenH;
 
+    // Restored state (from SharedPreferences, or the passed URL).
+    private String startUrl;
+    private int savedScrollY;
+    private boolean scrollRestored;
+    private long lastScrollSaveMs;
+
     public FloatWindow(Context ctx, WindowManager wm, int id,
                        String title, String url, Listener listener) {
         this.ctx = ctx;
@@ -69,54 +100,138 @@ public class FloatWindow {
         this.id = id;
         this.title = title;
         this.url = url;
+        this.key = "w_" + title;
         this.listener = listener;
         DisplayMetrics dm = ctx.getResources().getDisplayMetrics();
         screenW = dm.widthPixels;
         screenH = dm.heightPixels;
+        loadSaved();
     }
 
     public int getId() { return id; }
 
+    public String getTitle() { return title; }
+
     /** True once the window was actually added to the WindowManager. */
     public boolean isShown() { return added; }
 
+    public boolean isBubbleShown() { return bubbleShown; }
+
     private int dp(int v) {
         return Math.round(v * ctx.getResources().getDisplayMetrics().density);
+    }
+
+    // ---- Persistence: saves where the user stopped ----
+
+    private SharedPreferences prefs() {
+        return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    }
+
+    private void loadSaved() {
+        SharedPreferences p = prefs();
+        startUrl = p.getString(key + "_url", null);
+        if (startUrl == null || startUrl.isEmpty()) startUrl = url;
+        savedScrollY = p.getInt(key + "_scroll", 0);
+        scrollRestored = false;
+        lastScrollSaveMs = 0;
+    }
+
+    /** Persist position, size, current URL and scroll position. */
+    private void saveState() {
+        SharedPreferences.Editor e = prefs().edit();
+        if (params != null) {
+            e.putInt(key + "_x", params.x);
+            e.putInt(key + "_y", params.y);
+            e.putInt(key + "_w", params.width);
+            e.putInt(key + "_h", params.height);
+        }
+        if (bubbleParams != null) {
+            e.putInt(key + "_bx", bubbleParams.x);
+            e.putInt(key + "_by", bubbleParams.y);
+        }
+        String cur = null;
+        if (webView != null && webView.getUrl() != null) {
+            cur = webView.getUrl();
+        }
+        if (cur == null || cur.isEmpty()) cur = startUrl;
+        if (cur != null && !cur.isEmpty()) e.putString(key + "_url", cur);
+        if (webView != null) e.putInt(key + "_scroll", webView.getScrollY());
+        e.putBoolean(key + "_min", bubbleShown);
+        e.apply();
+    }
+
+    private int overlayType() {
+        return (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+                ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                : WindowManager.LayoutParams.TYPE_PHONE;
     }
 
     /** Build the window and add it to the WindowManager. */
     public void show() {
         if (added) return;
 
-        int type = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
-                ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-                : WindowManager.LayoutParams.TYPE_PHONE;
+        // Re-adding an existing tree (after minimize): the SAME WebView
+        // comes back, so its page, scroll and login state are untouched.
+        if (root != null) {
+            // params still holds the last geometry (drag/resize kept it
+            // up to date), so just re-add with it.
+            try {
+                wm.addView(root, params);
+                added = true;
+            } catch (Exception e) {
+                added = false;
+            }
+            return;
+        }
+
+        // Fresh build: restore saved geometry when it exists, otherwise
+        // open at a moderate size (about half the screen), centered.
+        SharedPreferences p = prefs();
+        int defW = (int) (screenW * 0.62);
+        int defH = (int) (screenH * 0.50);
+        int w = p.getInt(key + "_w", defW);
+        int h = p.getInt(key + "_h", defH);
+        int x = p.getInt(key + "_x", (screenW - defW) / 2);
+        int y = p.getInt(key + "_y", (screenH - defH) / 2);
+        w = Math.max(dp(MIN_W_DP), Math.min(w, screenW));
+        h = Math.max(dp(MIN_H_DP), Math.min(h, screenH));
+        x = Math.max(0, Math.min(x, screenW - dp(120)));
+        y = Math.max(0, Math.min(y, screenH - dp(120)));
+
         params = new WindowManager.LayoutParams(
-                (int) (screenW * 0.9), (int) (screenH * 0.55),
-                type,
+                w, h, overlayType(),
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
                 PixelFormat.TRANSLUCENT);
         params.gravity = Gravity.TOP | Gravity.START;
-        params.x = (int) (screenW * 0.05);
-        params.y = (int) (screenH * 0.18);
+        params.x = x;
+        params.y = y;
 
+        // ---- Rounded white window (light modern look). ----
         root = new LinearLayout(ctx);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(0xFF14181F);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setShape(GradientDrawable.RECTANGLE);
+        bg.setColor(WHITE);
+        bg.setCornerRadius(dp(CORNER_DP));
+        bg.setStroke(dp(1), BORDER);
+        root.setBackground(bg);
+        root.setClipToOutline(true);
 
-        // ---- Header: title + minimize + close. Drag the window by it. ----
+        // ---- Header: light bar, dark title, small modern buttons.
+        // Drag the window by it. ----
         LinearLayout header = new LinearLayout(ctx);
         header.setOrientation(LinearLayout.HORIZONTAL);
-        header.setBackgroundColor(0xFF1F2A3A);
-        header.setPadding(dp(10), 0, dp(4), 0);
+        header.setBackgroundColor(HEADER_BG);
+        header.setPadding(dp(12), 0, dp(4), 0);
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setLayoutParams(new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(48)));
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(44)));
 
         TextView titleView = new TextView(ctx);
         titleView.setText(title);
-        titleView.setTextColor(0xFFE8EEF5);
+        titleView.setTextColor(INK);
         titleView.setTextSize(15);
+        titleView.setTypeface(Typeface.DEFAULT_BOLD);
         titleView.setSingleLine(true);
         LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
@@ -124,9 +239,9 @@ public class FloatWindow {
         header.addView(titleView);
 
         Button minBtn = new Button(ctx);
-        minBtn.setText("\u2014"); // em dash = minimize
-        minBtn.setTextSize(16);
-        minBtn.setTextColor(0xFFE8EEF5);
+        minBtn.setText("\u2212"); // minus = minimize
+        minBtn.setTextSize(18);
+        minBtn.setTextColor(MUTED);
         minBtn.setBackgroundColor(0x00000000);
         minBtn.setMinWidth(0);
         minBtn.setMinimumWidth(0);
@@ -137,9 +252,9 @@ public class FloatWindow {
         header.addView(minBtn);
 
         Button closeBtn = new Button(ctx);
-        closeBtn.setText("\u2715");
-        closeBtn.setTextSize(16);
-        closeBtn.setTextColor(0xFFFF8A80);
+        closeBtn.setText("\u00D7");
+        closeBtn.setTextSize(18);
+        closeBtn.setTextColor(CLOSE_RED);
         closeBtn.setBackgroundColor(0x00000000);
         closeBtn.setMinWidth(0);
         closeBtn.setMinimumWidth(0);
@@ -167,6 +282,9 @@ public class FloatWindow {
                         params.y = startY + (int) (e.getRawY() - startTouchY);
                         safeUpdate(root, params);
                         return true;
+                    case MotionEvent.ACTION_UP:
+                        saveState();
+                        return true;
                     default:
                         return false;
                 }
@@ -178,10 +296,10 @@ public class FloatWindow {
         // window is never a silent white box. ----
         loadingView = new TextView(ctx);
         loadingView.setText("جاري التحميل...");
-        loadingView.setTextColor(0xFF9FB3C8);
+        loadingView.setTextColor(MUTED);
         loadingView.setTextSize(13);
         loadingView.setGravity(Gravity.CENTER);
-        loadingView.setBackgroundColor(0xFF1F2A3A);
+        loadingView.setBackgroundColor(WHITE);
         loadingView.setPadding(0, dp(4), 0, dp(4));
         loadingView.setLayoutParams(new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(28)));
@@ -206,6 +324,7 @@ public class FloatWindow {
             @Override
             public void onPageStarted(WebView view, String u, Bitmap favicon) {
                 super.onPageStarted(view, u, favicon);
+                scrollRestored = false;
                 if (loadingView != null) {
                     loadingView.setVisibility(View.VISIBLE);
                 }
@@ -221,6 +340,18 @@ public class FloatWindow {
                 if (loadingView != null) {
                     loadingView.setVisibility(View.GONE);
                 }
+                // Return to where he stopped scrolling (same page only).
+                if (!scrollRestored && savedScrollY > 0
+                        && u != null && u.equals(startUrl)) {
+                    scrollRestored = true;
+                    final int sy = savedScrollY;
+                    view.postDelayed(new Runnable() {
+                        @Override public void run() {
+                            try { webView.scrollTo(0, sy); } catch (Exception ignored) {}
+                        }
+                    }, 300);
+                }
+                saveState();
             }
 
             // API < 23: main-frame errors only.
@@ -252,10 +383,22 @@ public class FloatWindow {
                 hideFullscreen();
             }
         });
+        // Save scroll position as he scrolls (throttled), so reopening
+        // returns to the same spot even if the app is killed.
+        webView.setOnScrollChangeListener(new View.OnScrollChangeListener() {
+            @Override
+            public void onScrollChange(View v, int sx, int sy, int ox, int oy) {
+                long now = System.currentTimeMillis();
+                if (now - lastScrollSaveMs > 2000) {
+                    lastScrollSaveMs = now;
+                    saveState();
+                }
+            }
+        });
         // Overlay windows can leave WebView content blank on some
         // devices without a hardware layer.
         webView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
-        webView.loadUrl(url);
+        webView.loadUrl(startUrl);
         root.addView(webView, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.MATCH_PARENT, 1f));
@@ -266,12 +409,12 @@ public class FloatWindow {
         errorView = new LinearLayout(ctx);
         errorView.setOrientation(LinearLayout.VERTICAL);
         errorView.setGravity(Gravity.CENTER);
-        errorView.setBackgroundColor(0xFF14181F);
+        errorView.setBackgroundColor(WHITE);
         errorView.setVisibility(View.GONE);
 
         TextView errMsg = new TextView(ctx);
         errMsg.setText("تعذّر تحميل الصفحة.\nتحقّق من الاتصال بالإنترنت ثم أعد المحاولة.");
-        errMsg.setTextColor(0xFFE8EEF5);
+        errMsg.setTextColor(INK);
         errMsg.setTextSize(14);
         errMsg.setGravity(Gravity.CENTER);
         errMsg.setPadding(dp(16), 0, dp(16), dp(14));
@@ -301,12 +444,13 @@ public class FloatWindow {
         // ---- Resize handle (bottom-right corner) ----
         TextView resize = new TextView(ctx);
         resize.setText("\u25E2");
-        resize.setTextColor(0xFF8FA3B8);
+        resize.setTextColor(FAINT);
         resize.setTextSize(14);
         resize.setGravity(Gravity.END | Gravity.BOTTOM);
-        resize.setPadding(0, 0, dp(4), dp(2));
+        resize.setBackgroundColor(WHITE);
+        resize.setPadding(0, 0, dp(6), dp(2));
         resize.setLayoutParams(new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(22)));
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(24)));
         resize.setOnTouchListener(new View.OnTouchListener() {
             private int startW, startH;
             private float startTouchX, startTouchY;
@@ -329,6 +473,9 @@ public class FloatWindow {
                                 Math.min(nh, screenH));
                         safeUpdate(root, params);
                         return true;
+                    case MotionEvent.ACTION_UP:
+                        saveState();
+                        return true;
                     default:
                         return false;
                 }
@@ -347,20 +494,22 @@ public class FloatWindow {
     /** Shrink to a small floating bubble; tap the bubble to restore. */
     public void minimize() {
         if (!added) return;
+        saveState();
         removeWindow();
         if (bubbleShown) return;
 
-        int type = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
-                ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-                : WindowManager.LayoutParams.TYPE_PHONE;
+        SharedPreferences p = prefs();
+        int bx = p.getInt(key + "_bx", Math.max(0, params.x));
+        int by = p.getInt(key + "_by", Math.max(0, params.y));
+
         bubbleParams = new WindowManager.LayoutParams(
-                dp(56), dp(56), type,
+                dp(56), dp(56), overlayType(),
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
                         | WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
                 PixelFormat.TRANSLUCENT);
         bubbleParams.gravity = Gravity.TOP | Gravity.START;
-        bubbleParams.x = Math.max(0, params.x);
-        bubbleParams.y = Math.max(0, params.y);
+        bubbleParams.x = Math.max(0, Math.min(bx, screenW - dp(56)));
+        bubbleParams.y = Math.max(0, Math.min(by, screenH - dp(56)));
 
         TextView b = new TextView(ctx);
         String letter = title.length() > 0 ? title.substring(0, 1) : "T";
@@ -370,7 +519,8 @@ public class FloatWindow {
         b.setGravity(Gravity.CENTER);
         GradientDrawable bg = new GradientDrawable();
         bg.setShape(GradientDrawable.OVAL);
-        bg.setColor(0xFF2563EB);
+        bg.setColor(ACCENT);
+        bg.setStroke(dp(2), WHITE);
         b.setBackground(bg);
 
         final int[] down = new int[2];
@@ -398,6 +548,7 @@ public class FloatWindow {
                         safeUpdate(bubble, bubbleParams);
                         return true;
                     case MotionEvent.ACTION_UP:
+                        saveState();
                         if (!moved[0]) restore();
                         return true;
                     default:
@@ -415,14 +566,16 @@ public class FloatWindow {
         }
     }
 
-    /** Restore the window from the bubble. */
+    /** Restore the window from the bubble (same position, size and page). */
     public void restore() {
         removeBubble();
         show();
     }
 
-    /** Close the window (and its bubble) for good. */
+    /** Close the window (and its bubble) for good. State is saved first,
+     *  so reopening the service returns to where he stopped. */
     public void close() {
+        saveState();
         removeBubble();
         hideFullscreen();
         removeWindow();
@@ -470,12 +623,9 @@ public class FloatWindow {
     // ---- Fullscreen video (e.g. YouTube fullscreen button) ----
     private void showFullscreen(View view, WebChromeClient.CustomViewCallback cb) {
         if (fullscreenView != null) return;
-        int type = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
-                ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-                : WindowManager.LayoutParams.TYPE_PHONE;
         fullscreenParams = new WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT,
-                WindowManager.LayoutParams.MATCH_PARENT, type,
+                WindowManager.LayoutParams.MATCH_PARENT, overlayType(),
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
                 PixelFormat.TRANSLUCENT);
         fullscreenParams.gravity = Gravity.TOP | Gravity.START;
