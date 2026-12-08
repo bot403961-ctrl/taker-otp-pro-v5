@@ -51,11 +51,11 @@ public class AkunlamaActivity extends Activity {
 
         numberField = new EditText(this);
         numberField.setHint("Number, e.g. 38267966485");
-        numberField.setTextSize(13);
+        numberField.setTextSize(12);
         root.addView(numberField);
 
-        Button checkBtn = UiKit.pillButton(this, "Check Code",
-                UiKit.BLUE, 0xFFFFFFFF);
+        Button checkBtn = UiKit.iconButton(this, "Check Code",
+                UiKit.BLUE, 0xFFFFFFFF, "search", 0xFFFFFFFF);
         checkBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -71,7 +71,7 @@ public class AkunlamaActivity extends Activity {
 
         resultView = new TextView(this);
         resultView.setText("Code: —");
-        resultView.setTextSize(20);
+        resultView.setTextSize(14);
         resultView.setTextColor(UiKit.BLUE_DARK);
         resultView.setTypeface(null, android.graphics.Typeface.BOLD);
         root.addView(resultView);
