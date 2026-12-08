@@ -35,7 +35,7 @@ public class CrashHandler implements Thread.UncaughtExceptionHandler {
         try {
             StringWriter sw = new StringWriter();
             e.printStackTrace(new PrintWriter(sw));
-            String text = "TAKER OTP Pro 6.0 crash\nthread: " + t.getName()
+            String text = "TAKER OTP Pro 6.0.1 crash\nthread: " + t.getName()
                     + "\ntime: " + System.currentTimeMillis()
                     + "\n" + sw.toString();
             File f = new File(CRASH_FILE);
