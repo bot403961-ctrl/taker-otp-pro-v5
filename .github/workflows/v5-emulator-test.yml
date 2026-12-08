@@ -23,6 +23,9 @@ jobs:
   emulator-test:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    env:
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+      ANDROID_HOME: /usr/local/lib/android/sdk
     steps:
       - uses: actions/checkout@v4
 
@@ -43,12 +46,11 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - uses: android-actions/setup-android@v3
-
       - name: Install Android SDK packages
         run: |
-          yes | sdkmanager --licenses || true
-          sdkmanager "platforms;android-34" "build-tools;34.0.0" "platform-tools" "emulator" "system-images;android-33;google_apis;x86_64"
+          SDKMGR="$ANDROID_SDK_ROOT/cmdline-tools/16.0/bin/sdkmanager"
+          yes | "$SDKMGR" --licenses || true
+          "$SDKMGR" "platforms;android-34" "build-tools;34.0.0" "platform-tools" "emulator" "system-images;android-33;google_apis;x86_64"
 
       - name: Wire local build paths (build.sh uses the workspace layout)
         run: |
