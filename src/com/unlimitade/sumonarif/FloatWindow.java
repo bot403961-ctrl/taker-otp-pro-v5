@@ -77,6 +77,9 @@ public class FloatWindow {
 
     public int getId() { return id; }
 
+    /** True once the window was actually added to the WindowManager. */
+    public boolean isShown() { return added; }
+
     private int dp(int v) {
         return Math.round(v * ctx.getResources().getDisplayMetrics().density);
     }
