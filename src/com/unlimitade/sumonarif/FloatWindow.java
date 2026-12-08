@@ -523,6 +523,17 @@ public class FloatWindow {
         }
     }
 
+    /** Park the bubble at the nearest screen edge (left or right).
+     *  The bubble must never rest in the middle of the screen over the
+     *  app's main controls. y is kept (clamped), x snaps to an edge. */
+    private void snapBubbleToEdge() {
+        if (bubbleParams == null) return;
+        int size = dp(48);
+        int cx = bubbleParams.x + size / 2;
+        bubbleParams.x = (cx < screenW / 2) ? 0 : screenW - size;
+        bubbleParams.y = Math.max(0, Math.min(bubbleParams.y, screenH - size));
+    }
+
     /** Shrink to a small floating bubble; tap the bubble to restore. */
     public void minimize() {
         if (!added) return;
@@ -543,6 +554,9 @@ public class FloatWindow {
         bubbleParams.gravity = Gravity.TOP | Gravity.START;
         bubbleParams.x = Math.max(0, Math.min(bx, screenW - dp(48)));
         bubbleParams.y = Math.max(0, Math.min(by, screenH - dp(48)));
+        // 6.1.0: park at the nearest screen edge on minimize - never
+        // in the middle of the screen over the main buttons.
+        snapBubbleToEdge();
 
         ImageView b = new ImageView(ctx);
         String iconName = bubbleIconName(title);
@@ -589,6 +603,12 @@ public class FloatWindow {
                         safeUpdate(bubble, bubbleParams);
                         return true;
                     case MotionEvent.ACTION_UP:
+                        if (moved[0]) {
+                            // Park at the nearest edge on release -
+                            // the bubble never rests mid-screen.
+                            snapBubbleToEdge();
+                            safeUpdate(bubble, bubbleParams);
+                        }
                         saveState();
                         if (!moved[0]) restore();
                         return true;
@@ -602,6 +622,7 @@ public class FloatWindow {
         try {
             wm.addView(bubble, bubbleParams);
             bubbleShown = true;
+            saveState();
         } catch (Exception e) {
             bubbleShown = false;
         }
