@@ -33,8 +33,8 @@ public class OtpHistoryActivity extends Activity {
         LinearLayout root = UiKit.screen(this);
         root.addView(UiKit.title(this, "OTP History"));
 
-        Button clearBtn = UiKit.pillButton(this, "Clear All",
-                UiKit.RED_BG, UiKit.RED);
+        Button clearBtn = UiKit.iconButton(this, "Clear All",
+                UiKit.RED_BG, UiKit.RED, "trash", UiKit.RED);
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -100,7 +100,7 @@ public class OtpHistoryActivity extends Activity {
 
             TextView codeView = new TextView(this);
             codeView.setText("Code: " + e.code);
-            codeView.setTextSize(20);
+            codeView.setTextSize(14);
             codeView.setTextColor(UiKit.BLUE_DARK);
             codeView.setTypeface(null, android.graphics.Typeface.BOLD);
             card.addView(codeView);
@@ -110,8 +110,8 @@ public class OtpHistoryActivity extends Activity {
 
             LinearLayout actions = UiKit.row(this);
             actions.setPadding(0, UiKit.dp(this, 6), 0, 0);
-            Button copyCodeBtn = UiKit.pillButton(this, "Copy Code",
-                    UiKit.CHIP_OFF, UiKit.INK);
+            Button copyCodeBtn = UiKit.iconButton(this, "Copy Code",
+                    UiKit.CHIP_OFF, UiKit.INK, "copy", UiKit.INK);
             copyCodeBtn.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -119,8 +119,8 @@ public class OtpHistoryActivity extends Activity {
                             "Code copied: " + e.code);
                 }
             });
-            Button copyNumBtn = UiKit.pillButton(this, "Copy Number",
-                    UiKit.CHIP_OFF, UiKit.INK);
+            Button copyNumBtn = UiKit.iconButton(this, "Copy Number",
+                    UiKit.CHIP_OFF, UiKit.INK, "copy", UiKit.INK);
             copyNumBtn.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
