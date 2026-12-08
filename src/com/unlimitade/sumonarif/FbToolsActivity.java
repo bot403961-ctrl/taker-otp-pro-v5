@@ -87,21 +87,21 @@ public class FbToolsActivity extends Activity {
 
         nameField = new EditText(this);
         nameField.setHint("Cookie set name (e.g. account 1)");
-        nameField.setTextSize(13);
+        nameField.setTextSize(12);
         root.addView(nameField);
 
         LinearLayout row1 = UiKit.row(this);
         row1.setPadding(0, UiKit.dp(this, 4), 0, UiKit.dp(this, 8));
-        Button saveBtn = UiKit.pillButton(this, "Save Cookies",
-                UiKit.BLUE, 0xFFFFFFFF);
+        Button saveBtn = UiKit.iconButton(this, "Save Cookies",
+                UiKit.BLUE, 0xFFFFFFFF, "cookie", 0xFFFFFFFF);
         saveBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 saveCookies();
             }
         });
-        Button readBtn = UiKit.pillButton(this, "Read Cookies",
-                UiKit.CHIP_OFF, UiKit.INK);
+        Button readBtn = UiKit.iconButton(this, "Read Cookies",
+                UiKit.CHIP_OFF, UiKit.INK, "eye", UiKit.INK);
         readBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -119,16 +119,16 @@ public class FbToolsActivity extends Activity {
         // ---------- (4) Copy UID + (20) Copy Dev ----------
         LinearLayout row2 = UiKit.row(this);
         row2.setPadding(0, UiKit.dp(this, 4), 0, UiKit.dp(this, 8));
-        Button uidBtn = UiKit.pillButton(this, "Copy UID",
-                UiKit.CHIP_OFF, UiKit.INK);
+        Button uidBtn = UiKit.iconButton(this, "Copy UID",
+                UiKit.CHIP_OFF, UiKit.INK, "link", UiKit.INK);
         uidBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 copyUid();
             }
         });
-        Button devBtn = UiKit.pillButton(this, "Copy Device Info",
-                UiKit.CHIP_OFF, UiKit.INK);
+        Button devBtn = UiKit.iconButton(this, "Copy Device Info",
+                UiKit.CHIP_OFF, UiKit.INK, "info", UiKit.INK);
         devBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -147,8 +147,9 @@ public class FbToolsActivity extends Activity {
         varRowB.setPadding(0, 0, 0, UiKit.dp(this, 8));
         for (int i = 0; i < VARIANT_URLS.length; i++) {
             final int idx = i;
-            Button b = UiKit.pillButton(this, VARIANT_NAMES[i],
-                    UiKit.CHIP_OFF, UiKit.INK);
+            String brand = i == 3 ? "ic_float_instagram" : "ic_float_facebook";
+            Button b = UiKit.brandButton(this, VARIANT_NAMES[i],
+                    UiKit.CHIP_OFF, UiKit.INK, brand);
             b.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -166,10 +167,10 @@ public class FbToolsActivity extends Activity {
         root.addView(UiKit.label(this, "Load URL manually"));
         urlField = new EditText(this);
         urlField.setHint("https://...");
-        urlField.setTextSize(13);
+        urlField.setTextSize(12);
         root.addView(urlField);
-        Button saveUrlBtn = UiKit.pillButton(this, "Save URL — loads on next start",
-                UiKit.BLUE, 0xFFFFFFFF);
+        Button saveUrlBtn = UiKit.iconButton(this, "Save URL — loads on next start",
+                UiKit.BLUE, 0xFFFFFFFF, "save", 0xFFFFFFFF);
         saveUrlBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -184,8 +185,8 @@ public class FbToolsActivity extends Activity {
         root.addView(saveUrlBtn);
 
         // ---------- (12) Desktop mode ----------
-        desktopBtn = UiKit.pillButton(this, "Desktop Mode: OFF",
-                UiKit.CHIP_OFF, UiKit.INK);
+        desktopBtn = UiKit.iconButton(this, "Desktop Mode: OFF",
+                UiKit.CHIP_OFF, UiKit.INK, "globe", UiKit.INK);
         desktopBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -196,8 +197,8 @@ public class FbToolsActivity extends Activity {
         paintDesktop();
 
         // ---------- (13) Acc Center ----------
-        Button accBtn = UiKit.pillButton(this, "Accounts Center",
-                UiKit.CHIP_OFF, UiKit.INK);
+        Button accBtn = UiKit.iconButton(this, "Accounts Center",
+                UiKit.CHIP_OFF, UiKit.INK, "user", UiKit.INK);
         accBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -273,16 +274,16 @@ public class FbToolsActivity extends Activity {
                     0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
             t.setLayoutParams(tlp);
             row.addView(t);
-            Button restoreBtn = UiKit.pillButton(this, "Restore",
-                    UiKit.CHIP_OFF, UiKit.INK);
+            Button restoreBtn = UiKit.iconButton(this, "Restore",
+                    UiKit.CHIP_OFF, UiKit.INK, "refresh", UiKit.INK);
             restoreBtn.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
                     restoreCookies(name);
                 }
             });
-            Button delBtn = UiKit.pillButton(this, "Delete",
-                    UiKit.RED_BG, UiKit.RED);
+            Button delBtn = UiKit.iconButton(this, "Delete",
+                    UiKit.RED_BG, UiKit.RED, "trash", UiKit.RED);
             delBtn.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -401,5 +402,7 @@ public class FbToolsActivity extends Activity {
                 ? UiKit.pillBg(this, UiKit.BLUE)
                 : UiKit.pillBg(this, UiKit.CHIP_OFF));
         desktopBtn.setTextColor(on ? 0xFFFFFFFF : UiKit.INK);
+        UiKit.setIcon(desktopBtn, this, "globe",
+                on ? 0xFFFFFFFF : UiKit.INK);
     }
 }
