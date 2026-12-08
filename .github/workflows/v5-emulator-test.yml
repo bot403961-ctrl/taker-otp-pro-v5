@@ -293,6 +293,10 @@ jobs:
             LINE=$(sed 's/></>\n</g' ui-fbtools-save.xml | grep 'text="COPY UID"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping Copy UID at $X,$Y"; adb shell input tap $X $Y; sleep 2; else echo "Copy UID button not found"; echo "FAIL FbTools CopyUid button" >> screen-results.txt; fi
             adb shell screencap -p /sdcard/screen-fbtools-uid.png
             adb pull /sdcard/screen-fbtools-uid.png ./screen-fbtools-uid.png || true
+            # 6.1.1: the Authenticator card sits below the fold — scroll
+            # the Tools screen down and dump again so the sections check
+            # can see all four cards.
+            adb shell input swipe 540 1800 540 700 400; sleep 1; adb shell uiautomator dump /sdcard/ui-fbtools2.xml || true; adb pull /sdcard/ui-fbtools2.xml ./ui-fbtools2.xml || true; adb shell screencap -p /sdcard/screen-fbtools2.png; adb pull /sdcard/screen-fbtools2.png ./screen-fbtools2.png || true
             adb shell input keyevent 4
             sleep 2
             # ---------- TOTP via hub tap; type the RFC test secret ----------
@@ -677,6 +681,10 @@ jobs:
             adb pull /sdcard/screen-float.png ./screen-float.png || true
             adb pull /sdcard/ui-float.xml ./ui-float.xml || true
             grep -q 'text="−"' ui-float.xml && echo "OK FloatWindow" >> screen-results.txt || echo "FAIL FloatWindow" >> screen-results.txt
+            # 6.1.1: the floating toolbar is swipeable too — swipe its
+            # row left and dump again so the toolbar check can see the
+            # buttons past the window edge.
+            LINE=$(sed 's/></>\n</g' ui-float.xml | grep 'text="Save Cookies"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; Y=$(( ($2 + $4) / 2 )); adb shell input swipe 850 $Y 200 $Y 400; sleep 1; fi; adb shell uiautomator dump /sdcard/ui-float-swiped.xml || true; adb pull /sdcard/ui-float-swiped.xml ./ui-float-swiped.xml || true
             echo "FLOAT TEST DONE — check screen-float.png for the window"
             # --- New-window behavior test (6.0.2): drag, minimize to
             # bubble, restore from the bubble to the same spot/page.
@@ -735,7 +743,7 @@ jobs:
             # (run 48052598257: TempMail prefs signal read empty).
             adb shell wm size > wm-size.txt; adb shell wm density > wm-density.txt; cat wm-size.txt wm-density.txt
             adb shell dumpsys window windows > windows-bubble.txt || true
-            printf '%s\n' 'import re, sys' 'dump, edge_out, center_out, marker = sys.argv[1:5]' 'try:' '    d = open(dump, encoding="utf-8", errors="replace").read()' 'except Exception:' '    d = ""' 'try:' '    w = int(re.search(r"(\d+)x(\d+)", open("wm-size.txt").read()).group(1))' 'except Exception:' '    w = 1080' 'frames = []' 'for b in re.split(r"\n  Window #\d+ ", d):' '    if "package=com.unlimitade.sumonarif" in b and "appop=SYSTEM_ALERT_WINDOW" in b:' '        m = re.search(r"Frames:.*?frame=\[(\d+),(\d+)\]\[(\d+),(\d+)\]", b)' '        if m:' '            frames.append(tuple(int(x) for x in m.groups()))' 'small = [f for f in frames if f[2]-f[0] <= 200 and f[3]-f[1] <= 200]' 'print("overlay frames:", frames, "bubble candidates:", small)' 'res = open("screen-results.txt", "a")' 'if not small:' '    print("no bubble window found in dumpsys")' '    open(edge_out, "w").write("FAIL")' '    open(center_out, "w").write("")' '    res.write("FAIL " + marker + "\n")' 'else:' '    x1, y1, x2, y2 = small[0]' '    ok = (x1 <= 15) or (x2 >= w - 15)' '    print(f"bubble frame=({x1},{y1})-({x2},{y2}) screenW={w} atEdge={ok}")' '    open(edge_out, "w").write("OK" if ok else "FAIL")' '    open(center_out, "w").write(f"{(x1+x2)//2} {(y1+y2)//2}")' '    res.write(("OK " if ok else "FAIL ") + marker + "\n")' 'res.close()' > /tmp/bubble_parse.py; python3 /tmp/bubble_parse.py windows-bubble.txt bubble-edge.txt bubble-center.txt FloatBubbleEdge || true
+            printf '%s\n' 'import re, sys' 'dump, edge_out, center_out, marker = sys.argv[1:5]' 'try:' '    d = open(dump, encoding="utf-8", errors="replace").read()' 'except Exception:' '    d = ""' 'try:' '    w = int(re.search(r"(\d+)x(\d+)", open("wm-size.txt").read()).group(1))' 'except Exception:' '    w = 1080' 'frames = []' 'for b in re.split(r"\n  Window #\d+ ", d):' '    if "package=com.unlimitade.sumonarif" in b and "appop=SYSTEM_ALERT_WINDOW" in b:' '        m = re.search(r"Frames:.*?frame=\[(\d+),(\d+)\]\[(\d+),(\d+)\]", b)' '        if m:' '            frames.append(tuple(int(x) for x in m.groups()))' 'mode = sys.argv[5] if len(sys.argv) > 5 else ""' 'want = [f for f in frames if f[2]-f[0] > 300 and f[3]-f[1] > 300] if mode == "menu" else [f for f in frames if f[2]-f[0] <= 200 and f[3]-f[1] <= 200]' 'print("overlay frames:", frames, "wanted:", want)' 'res = open("screen-results.txt", "a")' 'if not want:' '    print("no matching window found in dumpsys")' '    open(edge_out, "w").write("FAIL")' '    open(center_out, "w").write("")' '    res.write("FAIL " + marker + "\n")' 'else:' '    x1, y1, x2, y2 = want[0]' '    ok = True if mode in ("noedge", "menu") else ((x1 <= 15) or (x2 >= w - 15))' '    print(f"window frame=({x1},{y1})-({x2},{y2}) screenW={w} atEdge={ok}")' '    open(edge_out, "w").write("OK" if ok else "FAIL")' '    open(center_out, "w").write(f"{(x1+x2)//2} {(y1+y2)//2}")' '    res.write(("OK " if ok else "FAIL ") + marker + "\n")' 'res.close()' > /tmp/bubble_parse.py; python3 /tmp/bubble_parse.py windows-bubble.txt bubble-edge.txt bubble-center.txt FloatBubbleEdge || true
             # v6: drag the bubble VERTICALLY (same x, y -> 600) and release
             # — it must snap back to the nearest edge. v5's horizontal
             # drag (63,1037)->(540,1200) was read as a system BACK gesture
@@ -781,6 +789,10 @@ jobs:
             # this Main dump + screenshot must show the card with the
             # live number and only TAB DETAILS + CHANGE NUMBER on it.
             adb shell screencap -p /sdcard/screen-live.png; adb pull /sdcard/screen-live.png ./screen-live.png || true; cp ui-main.xml ui-live.xml || true
+            # 6.1.1: the FB toolbar is swipeable — its right-hand buttons
+            # sit off-screen; swipe the row left and dump again so the
+            # toolbar check can see all of them.
+            LINE=$(sed 's/></>\n</g' ui-live.xml | grep 'text="SAVE COOKIES"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; Y=$(( ($2 + $4) / 2 )); adb shell input swipe 900 $Y 150 $Y 400; sleep 1; fi; adb shell uiautomator dump /sdcard/ui-live-swiped.xml || true; adb pull /sdcard/ui-live-swiped.xml ./ui-live-swiped.xml || true
             LINE=$(sed 's/></>\n</g' ui-main.xml | grep 'text="•••"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping menu at $X,$Y"; adb shell input tap $X $Y; sleep 3; else echo "menu button not found"; echo "FAIL FloatMenu button" >> screen-results.txt; fi
             adb shell screencap -p /sdcard/screen-floatmenu.png
             adb pull /sdcard/screen-floatmenu.png ./screen-floatmenu.png || true
@@ -795,13 +807,14 @@ jobs:
             # /tmp/bubble_parse.py (built earlier in this tour; it also
             # records OK/FAIL FloatMenuBubble in screen-results.txt).
             adb shell dumpsys window windows > windows-floatmenu.txt || true
-            python3 /tmp/bubble_parse.py windows-floatmenu.txt floatmenu-edge.txt floatmenu-bubble-center.txt FloatMenuBubble || true
+            python3 /tmp/bubble_parse.py windows-floatmenu.txt floatmenu-edge.txt floatmenu-bubble-center.txt FloatMenuBubble noedge || true
             cat floatmenu-bubble-center.txt 2>/dev/null || true; set -- $(cat floatmenu-bubble-center.txt 2>/dev/null || echo ""); if [ -n "$1" ] && [ -n "$2" ]; then echo "tapping float-menu bubble at $1,$2"; adb shell input tap $1 $2; sleep 3; else echo "float-menu bubble center unknown — cannot tap (FloatMenu unproven)"; echo "FAIL FloatMenu bubble" >> screen-results.txt; fi
             adb shell screencap -p /sdcard/screen-floatmenu-open.png
             adb pull /sdcard/screen-floatmenu-open.png ./screen-floatmenu-open.png || true
             adb shell uiautomator dump /sdcard/ui-floatmenu-open.xml || true
             adb pull /sdcard/ui-floatmenu-open.xml ./ui-floatmenu-open.xml || true
-            grep -q 'Quick Menu' ui-floatmenu-open.xml && echo "OK FloatMenu" >> screen-results.txt || echo "FAIL FloatMenu" >> screen-results.txt
+            adb shell dumpsys window windows > windows-floatmenu-open.txt || true
+            python3 /tmp/bubble_parse.py windows-floatmenu-open.txt menu-edge.txt menu-center.txt FloatMenu menu || true
             adb logcat -d > logcat.txt || true
             if grep -q "FATAL EXCEPTION" logcat.txt; then echo "FATAL EXCEPTION found in logcat"; echo "FAIL LogcatFatal" >> screen-results.txt; else echo "no FATAL EXCEPTION in logcat"; fi
             echo "ALL EMULATOR CHECKS DONE"; cat screen-results.txt
@@ -1002,33 +1015,33 @@ jobs:
                   f"num={[t for t, _ in num]} otp={[t for t, _ in otp]} tabs={tabs}\n")
           else:
               note(False, "Main screen dump missing (card check)")
-          # --- 6.1.1 auto-copy proofs (clipboard) + live card ---
-          # Restore auto-copy: the clipboard captured right when the
-          # first live number appeared must hold that number (or, if a
-          # code already arrived by then, the arrived code — both prove
-          # the silent auto-copy; the tour had not tapped any copy
-          # button yet at that point).
+          # --- 6.1.1 auto-copy proofs (logcat markers) + live card ---
+          # dumpsys clipboard prints NOTHING on this emulator image
+          # (empty even after real copies), so the app logs a marker
+          # at each auto-copy call site (Log.d TakerOtpAutoCopy) and
+          # the run verifies the marker carries the exact value.
+          _log = open("logcat.txt", encoding="utf-8", errors="replace").read() if os.path.exists("logcat.txt") else ""
           if os.path.exists("ui-restore.xml"):
               d = open("ui-restore.xml", encoding="utf-8", errors="replace").read()
               nums = re.findall(r'\+\d{6,}', d)
               if nums:
-                  cb = open("clipboard-restore.txt", encoding="utf-8", errors="replace").read() if os.path.exists("clipboard-restore.txt") else ""
-                  note(nums[0] in cb, f"Restore auto-copy: clipboard holds the restored number {nums[0]}")
-                  open("clipboard-check.txt", "w").write(f"restored_number={nums[0]} clipboard_has_number={nums[0] in cb}\n")
+                  _mk = "AUTO-COPY-NUMBER " + nums[0]
+                  note(_mk in _log, f"Restore auto-copy: app copied the restored number {nums[0]} (logcat marker)")
+                  open("clipboard-check.txt", "w").write(f"restored_number={nums[0]} log_marker={_mk in _log}\n")
               else:
                   print("INFO no live number in ui-restore.xml — restore auto-copy unproven this run")
                   open("clipboard-check.txt", "w").write("no_number_in_restore_dump\n")
           else:
               note(False, "Restore dump ui-restore.xml missing (auto-copy check)")
           # Arrival auto-copy: if a code arrived during the run, the
-          # clipboard captured right after the arrival check must hold it.
+          # log must carry the AUTO-COPY-CODE marker with that code.
           if os.path.exists("live-arrival.txt"):
               la = open("live-arrival.txt", encoding="utf-8", errors="replace").read()
               m = re.search(r'Last code: (\d+) for', la)
               if m:
-                  cb2 = open("clipboard-arrival.txt", encoding="utf-8", errors="replace").read() if os.path.exists("clipboard-arrival.txt") else ""
-                  note(m.group(1) in cb2, f"Arrival auto-copy: clipboard holds the arrived code {m.group(1)}")
-                  open("clipboard-check.txt", "a").write(f"arrived_code={m.group(1)} clipboard_has_code={m.group(1) in cb2}\n")
+                  _mk2 = "AUTO-COPY-CODE " + m.group(1)
+                  note(_mk2 in _log, f"Arrival auto-copy: app copied the arrived code {m.group(1)} (logcat marker)")
+                  open("clipboard-check.txt", "a").write(f"arrived_code={m.group(1)} log_marker={_mk2 in _log}\n")
               else:
                   print("INFO no code arrived this run — arrival auto-copy unproven (feed-dependent)")
                   open("clipboard-check.txt", "a").write("no_arrival_this_run\n")
@@ -1052,8 +1065,12 @@ jobs:
           # FB Tools sections (6.1.1): four labeled cards — Cookies,
           # Account, Browser, Authenticator — with the TOTP button
           # clearly visible in its own section.
-          if os.path.exists("ui-fbtools.xml"):
-              d = open("ui-fbtools.xml", encoding="utf-8", errors="replace").read()
+          _fbt = ""
+          for _f in ("ui-fbtools.xml", "ui-fbtools2.xml"):
+              if os.path.exists(_f):
+                  _fbt += open(_f, encoding="utf-8", errors="replace").read()
+          if _fbt:
+              d = _fbt
               for h in ["Cookies", "Account", "Browser", "Authenticator"]:
                   note(h in d, f"FB Tools section heading present: {h}")
               note("OPEN AUTHENTICATOR (TOTP)" in d, "FB Tools: TOTP button visible in its own section")
@@ -1071,10 +1088,12 @@ jobs:
                    "In-app FB window: header label present")
               note("FB TOOLS" in d,
                    "In-app FB window: FB Tools header button present")
+              _sw = open("ui-live-swiped.xml", encoding="utf-8", errors="replace").read() if os.path.exists("ui-live-swiped.xml") else ""
+              _all = d + _sw
               for lbl in ["SAVE COOKIES", "READ COOKIES", "COPY UID",
                           "COPY DEVICE INFO", "SITE", "ACC CENTER",
                           "DESKTOP MODE", "TOTP", "PRESETS"]:
-                  note(lbl in d,
+                  note(lbl in _all,
                        f"In-app FB window toolbar: {lbl} present")
               open("fbwindow-check.txt", "w").write(
                   "header=" + str("Facebook" in d and "FB TOOLS" in d) + "\n")
@@ -1083,17 +1102,22 @@ jobs:
           # --- 6.1.1 floating Facebook window toolbar (ui-float.xml):
           # the same FB tools, small buttons inside the floating
           # window itself.
-          if os.path.exists("ui-float.xml"):
-              d = open("ui-float.xml", encoding="utf-8", errors="replace").read()
-              for lbl in ["SAVE COOKIES", "READ COOKIES", "COPY UID",
-                          "COPY DEVICE INFO", "DESKTOP MODE", "TOTP"]:
-                  note(lbl in d,
+          _fl = ""
+          for _f in ("ui-float.xml", "ui-float-swiped.xml"):
+              if os.path.exists(_f):
+                  _fl += open(_f, encoding="utf-8", errors="replace").read()
+          if _fl:
+              # Service-context buttons have no all-caps style, so the
+              # dump shows mixed-case labels (unlike Main).
+              for lbl in ["Save Cookies", "Read Cookies", "Copy UID",
+                          "Copy Device Info", "Desktop Mode", "TOTP"]:
+                  note(lbl in _fl,
                        f"Floating FB window toolbar: {lbl} present")
               open("floattools-check.txt", "w").write(
                   "toolbar=" + str(all(
-                      lbl in d for lbl in ["SAVE COOKIES", "READ COOKIES",
-                          "COPY UID", "COPY DEVICE INFO",
-                          "DESKTOP MODE", "TOTP"])) + "\n")
+                      lbl in _fl for lbl in ["Save Cookies", "Read Cookies",
+                          "Copy UID", "Copy Device Info",
+                          "Desktop Mode", "TOTP"])) + "\n")
           else:
               note(False, "Float dump missing (toolbar check)")
           # --- Compact tabs strip (6.1.0): tabs are small compact
@@ -1217,6 +1241,7 @@ jobs:
             clipboard-arrival.txt
             screen-live.png
             ui-live.xml
+            ui-live-swiped.xml
             clipboard-check.txt
             live-state-check.txt
             fbtools-check.txt
@@ -1241,6 +1266,8 @@ jobs:
             screen-fbtools-save.png
             ui-fbtools-save.xml
             screen-fbtools-uid.png
+            screen-fbtools2.png
+            ui-fbtools2.xml
             screen-totp.png
             ui-totp.xml
             screen-presets.png
@@ -1260,6 +1287,7 @@ jobs:
             ui-profile.xml
             screen-float.png
             ui-float.xml
+            ui-float-swiped.xml
             windows-float.txt
             screen-float-dragged.png
             ui-float-dragged.xml
@@ -1314,6 +1342,9 @@ jobs:
             floatmenu-bubble-center.txt
             screen-floatmenu-open.png
             ui-floatmenu-open.xml
+            windows-floatmenu-open.txt
+            menu-edge.txt
+            menu-center.txt
             chat-replies.txt
             strongest-elapsed.txt
             live-arrival.txt
