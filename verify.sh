@@ -27,13 +27,13 @@ echo "size: $SIZE bytes"
 echo "size OK (< 3 MB)"
 
 echo "== brand icons (minimize bubble drawables) =="
-for icon in ic_float_facebook ic_float_instagram ic_float_gmail ic_float_tiktok; do
+for icon in ic_float_facebook ic_float_instagram ic_float_gmail ic_float_tiktok ic_float_whatsapp; do
   if ! unzip -l "$APK" | grep -q "res/.*/${icon}\\.png"; then
     echo "FAIL: bubble drawable missing from APK: $icon"
     exit 1
   fi
 done
-echo "bubble drawables: all 4 present"
+echo "bubble drawables: all 5 present"
 TMPD=$(mktemp -d)
 unzip -o -q "$APK" -d "$TMPD"
 FOUND=0
