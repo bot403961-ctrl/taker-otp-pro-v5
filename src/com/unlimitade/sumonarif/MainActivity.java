@@ -57,6 +57,16 @@ public class MainActivity extends Activity {
     private static final String[] SERVICES = {"facebook", "whatsapp"};
     private static final String[] SERVICE_NAMES = {"Facebook", "WhatsApp"};
     private static final String FB_SIGNUP_URL = "https://m.facebook.com/reg";
+    private static final String FB_URL = "https://m.facebook.com";
+    private static final String ACC_CENTER_URL =
+            "https://accountscenter.facebook.com";
+    private static final String[] VARIANT_NAMES = {
+            "Facebook", "Facebook Signup", "Facebook Basic", "Instagram"};
+    private static final String[] VARIANT_URLS = {
+            "https://m.facebook.com",
+            "https://m.facebook.com/reg",
+            "https://mbasic.facebook.com",
+            "https://www.instagram.com"};
     private static final String DESKTOP_UA = "Mozilla/5.0 (X11; Linux x86_64) "
             + "AppleWebKit/537.36 (KHTML, like Gecko) "
             + "Chrome/120.0.0.0 Safari/537.36";
@@ -135,6 +145,7 @@ public class MainActivity extends Activity {
     private Button tabDetailsBtn;
     private Button changeNumBtn;
     private WebView webView;
+    private Button mainDesktopBtn;
     private ValueCallback<Uri[]> fileChooserCallback;
     private TextView overlayStateView;
     private LinearLayout overlayRow;
@@ -758,6 +769,69 @@ public class MainActivity extends Activity {
         webHeader.addView(fbToolsBtn);
         root.addView(webHeader);
 
+        // ---- In-app Facebook window tools (6.1.1): EVERYTHING Facebook
+        // needs, as small buttons inside the window itself — the same
+        // tools as Facebook Tools, acting on this WebView right now
+        // (cookies / UID / device / site variant / Accounts Center /
+        // desktop mode / TOTP / presets). The full organized screen
+        // (Load URL field, saved cookie sets) stays one tap away on
+        // FB Tools in the header above. The numbers provider (service,
+        // ranges, Get Number Manually, live card, tabs) is the top of
+        // this same screen — one window, everything Facebook needs. ----
+        android.widget.HorizontalScrollView fbToolsScroll =
+                new android.widget.HorizontalScrollView(this);
+        fbToolsScroll.setHorizontalScrollBarEnabled(false);
+        fbToolsScroll.setPadding(0, 0, 0, dp(4));
+        LinearLayout fbToolsBar = new LinearLayout(this);
+        fbToolsBar.setOrientation(LinearLayout.HORIZONTAL);
+        fbToolsBar.setGravity(Gravity.CENTER_VERTICAL);
+        addCompact(fbToolsBar, fbToolBtn("Save Cookies", "cookie",
+                new View.OnClickListener() {
+                    @Override public void onClick(View v) { saveMainFbCookies(); }
+                }));
+        addCompact(fbToolsBar, fbToolBtn("Read Cookies", "eye",
+                new View.OnClickListener() {
+                    @Override public void onClick(View v) { readMainFbCookies(); }
+                }));
+        addCompact(fbToolsBar, fbToolBtn("Copy UID", "link",
+                new View.OnClickListener() {
+                    @Override public void onClick(View v) { copyMainFbUid(); }
+                }));
+        addCompact(fbToolsBar, fbToolBtn("Copy Device Info", "info",
+                new View.OnClickListener() {
+                    @Override public void onClick(View v) { copyMainDeviceInfo(); }
+                }));
+        addCompact(fbToolsBar, fbToolBtn("Site", "refresh",
+                new View.OnClickListener() {
+                    @Override public void onClick(View v) { cycleVariant(); }
+                }));
+        addCompact(fbToolsBar, fbToolBtn("Acc Center", "user",
+                new View.OnClickListener() {
+                    @Override public void onClick(View v) { openMainAccCenter(); }
+                }));
+        mainDesktopBtn = fbToolBtn("Desktop Mode", "globe",
+                new View.OnClickListener() {
+                    @Override public void onClick(View v) { toggleMainDesktop(); }
+                });
+        addCompact(fbToolsBar, mainDesktopBtn);
+        addCompact(fbToolsBar, fbToolBtn("TOTP", "key",
+                new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        startActivity(new Intent(MainActivity.this,
+                                TotpActivity.class));
+                    }
+                }));
+        addCompact(fbToolsBar, fbToolBtn("Presets", "list",
+                new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        startActivity(new Intent(MainActivity.this,
+                                SignupPresetsActivity.class));
+                    }
+                }));
+        paintMainDesktopBtn();
+        fbToolsScroll.addView(fbToolsBar);
+        root.addView(fbToolsScroll);
+
         webView = new WebView(this);
         LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f);
@@ -826,6 +900,123 @@ public class MainActivity extends Activity {
 
     private SharedPreferences webToolsPrefs() {
         return getSharedPreferences("taker_tools_web", MODE_PRIVATE);
+    }
+
+    /** One small compact tool button for the in-app Facebook window. */
+    private Button fbToolBtn(String label, String iconKind,
+                             View.OnClickListener onClick) {
+        Button b = makePillButton(label, Theme.card(this), INK);
+        UiKit.setIcon(b, this, iconKind, INK, 12);
+        b.setOnClickListener(onClick);
+        return b;
+    }
+
+    /** Raw cookie header for m.facebook.com, or "" when not logged in. */
+    private String mainFbCookies() {
+        try {
+            String c = CookieManager.getInstance().getCookie(FB_URL);
+            return c == null ? "" : c;
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    /** Save this window's Facebook cookies under an auto name
+     *  (same store as Facebook Tools, so the set shows up there). */
+    private void saveMainFbCookies() {
+        String c = mainFbCookies();
+        if (c.length() == 0) {
+            toastLong("No Facebook cookies — log in to Facebook first");
+            return;
+        }
+        String name = "Facebook " + new java.text.SimpleDateFormat(
+                "yyyy-MM-dd HH:mm", java.util.Locale.US)
+                .format(new java.util.Date());
+        webToolsPrefs().edit().putString("cookie_" + name, c).apply();
+        toast("Cookie set saved: " + name);
+    }
+
+    private void readMainFbCookies() {
+        String c = mainFbCookies();
+        if (c.length() == 0) {
+            toastLong("No Facebook cookies — log in to Facebook first");
+            return;
+        }
+        copyText(c, "Cookies copied (" + c.length() + " chars)");
+    }
+
+    /** Parse the c_user cookie value (= the Facebook user id). */
+    private void copyMainFbUid() {
+        String c = mainFbCookies();
+        if (c.length() == 0) {
+            toastLong("Log in to Facebook first");
+            return;
+        }
+        for (String part : c.split(";")) {
+            String p = part.trim();
+            if (p.startsWith("c_user=")) {
+                String uid = p.substring("c_user=".length()).trim();
+                if (uid.length() > 0) {
+                    copyText(uid, "UID copied: " + uid);
+                    return;
+                }
+            }
+        }
+        toastLong("Log in to Facebook first");
+    }
+
+    private void copyMainDeviceInfo() {
+        String info = "Model: " + android.os.Build.MODEL
+                + "\nManufacturer: " + android.os.Build.MANUFACTURER
+                + "\nAndroid: " + android.os.Build.VERSION.RELEASE
+                + " (SDK " + android.os.Build.VERSION.SDK_INT + ")"
+                + "\nDevice: " + android.os.Build.DEVICE
+                + "\nBrand: " + android.os.Build.BRAND;
+        copyText(info, "Device info copied");
+    }
+
+    /** Cycle the Facebook site variant and load it right now. */
+    private void cycleVariant() {
+        String cur = webToolsPrefs().getString("fb_variant", FB_SIGNUP_URL);
+        int idx = 0;
+        for (int i = 0; i < VARIANT_URLS.length; i++) {
+            if (VARIANT_URLS[i].equals(cur)) { idx = i; break; }
+        }
+        idx = (idx + 1) % VARIANT_URLS.length;
+        webToolsPrefs().edit()
+                .putString("fb_variant", VARIANT_URLS[idx])
+                .remove("fb_custom_url").apply();
+        toast(VARIANT_NAMES[idx] + " — loading now");
+        loadStartUrl();
+    }
+
+    private void openMainAccCenter() {
+        webToolsPrefs().edit()
+                .putString("fb_custom_url", ACC_CENTER_URL).apply();
+        toast("Accounts Center — loading now");
+        loadStartUrl();
+    }
+
+    private void toggleMainDesktop() {
+        boolean on = !webToolsPrefs().getBoolean("web_desktop_ua", false);
+        webToolsPrefs().edit().putBoolean("web_desktop_ua", on).apply();
+        if (webView != null) {
+            webView.getSettings().setUserAgentString(on
+                    ? DESKTOP_UA : SettingsActivity.resolveUa(this));
+            webView.reload();
+        }
+        paintMainDesktopBtn();
+    }
+
+    private void paintMainDesktopBtn() {
+        if (mainDesktopBtn == null) return;
+        boolean on = webToolsPrefs().getBoolean("web_desktop_ua", false);
+        mainDesktopBtn.setText(on ? "Desktop Mode: ON" : "Desktop Mode: OFF");
+        mainDesktopBtn.setBackground(on
+                ? pillBg(BLUE) : pillBg(Theme.card(this)));
+        mainDesktopBtn.setTextColor(on ? 0xFFFFFFFF : INK);
+        UiKit.setIcon(mainDesktopBtn, this, "globe",
+                on ? 0xFFFFFFFF : INK, 12);
     }
 
     /** Start URL: a one-shot custom URL first (consumed on use), else
