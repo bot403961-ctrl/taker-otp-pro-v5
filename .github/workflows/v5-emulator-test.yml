@@ -213,6 +213,10 @@ jobs:
             # could run. The end-of-tour capture + FATAL check below is
             # the only one.
             echo "APP ALIVE, no fatal exception, evidence captured"
+            # 6.1.1: prove the number auto-copies on restore — poll Main
+            # until a live number appears, then dump the clipboard at
+            # once (before the tour taps any copy button). 18 x 10s max.
+            for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18; do adb shell uiautomator dump /sdcard/ui-restore.xml || true; adb pull /sdcard/ui-restore.xml ./ui-restore.xml || true; grep -q 'GET NUMBER MANUALLY' ui-restore.xml && grep -qE '\+[0-9]{6,}' ui-restore.xml && break; sleep 10; done; adb shell dumpsys clipboard > clipboard-restore.txt || true; adb shell screencap -p /sdcard/screen-restore.png; adb pull /sdcard/screen-restore.png ./screen-restore.png || true
             # ---------- Tools hub via the toolbar "TOOLS" button ----------
             # NOTE: the runner executes every script line in its own `sh -c`,
             # so shell variables do NOT survive between lines — each tap
@@ -493,6 +497,9 @@ jobs:
             adb shell uiautomator dump /sdcard/ui-agent.xml || true
             adb pull /sdcard/ui-agent.xml ./ui-agent.xml || true
             WATCHNUM=$(cat watch-number.txt 2>/dev/null || echo ""); if [ -n "$WATCHNUM" ]; then grep -Eo "Last code: [0-9]+ for \\+$WATCHNUM" ui-agent.xml > live-arrival.txt || true; grep -Eq "Last code: [0-9]+ for \\+$WATCHNUM" ui-agent.xml && echo "OK AgentLiveArrival" >> screen-results.txt || echo "FAIL AgentLiveArrival" >> screen-results.txt; else echo "SKIP AgentLiveArrival (no feed entry)" >> screen-results.txt; fi
+            # 6.1.1: arrival auto-copy proof — clipboard right after the
+            # arrival check must hold the arrived code (if one arrived).
+            adb shell dumpsys clipboard > clipboard-arrival.txt || true
             # ---------- Rule toggle persistence ----------
             # Switch #2 (0-based 1) is "Offer next number when one is used
             # up" (rule order in code: Telegram forward, Offer next,
@@ -770,6 +777,10 @@ jobs:
             sleep 5
             adb shell uiautomator dump /sdcard/ui-main.xml || true
             adb pull /sdcard/ui-main.xml ./ui-main.xml || true
+            # 6.1.1: LIVE-state capture — numbers are restored by now, so
+            # this Main dump + screenshot must show the card with the
+            # live number and only TAB DETAILS + CHANGE NUMBER on it.
+            adb shell screencap -p /sdcard/screen-live.png; adb pull /sdcard/screen-live.png ./screen-live.png || true; cp ui-main.xml ui-live.xml || true
             LINE=$(sed 's/></>\n</g' ui-main.xml | grep 'text="•••"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping menu at $X,$Y"; adb shell input tap $X $Y; sleep 3; else echo "menu button not found"; echo "FAIL FloatMenu button" >> screen-results.txt; fi
             adb shell screencap -p /sdcard/screen-floatmenu.png
             adb pull /sdcard/screen-floatmenu.png ./screen-floatmenu.png || true
@@ -803,7 +814,20 @@ jobs:
           fails = []
           # v4: main-screen checks read the FIRST main dump, snapshotted
           # at launch — ui-main.xml is overwritten by later sections.
-          MAIN_XML = "ui-main-first.xml" if os.path.exists("ui-main-first.xml") else "ui-main.xml"
+          # 6.1.1: use the first Main dump that REALLY is Main
+          # (contains GET NUMBER MANUALLY) — the launch snapshot can
+          # be the launcher home screen when it steals foreground.
+          # ui-live.xml (end-of-tour live capture) is the most
+          # reliable, then the latest ui-main.xml, then the first
+          # snapshot.
+          def _main_dump():
+              for _f in ("ui-live.xml", "ui-main.xml", "ui-main-first.xml"):
+                  if os.path.exists(_f):
+                      _d = open(_f, encoding="utf-8", errors="replace").read()
+                      if "GET NUMBER MANUALLY" in _d:
+                          return _f
+              return "ui-main-first.xml" if os.path.exists("ui-main-first.xml") else "ui-main.xml"
+          MAIN_XML = _main_dump()
           def note(ok, msg):
               print(("PASS " if ok else "FAIL ") + msg)
               if not ok:
@@ -954,7 +978,14 @@ jobs:
                        f"Number line is small (height {num[0][1][3]-num[0][1][1]}px, 15sp)")
               note(" • " in d, "Card detail line merges country • operator • status")
               note("Status:" not in d, "No separate Status: line on the main screen")
+              # 6.1.1: COPY NUMBER / COPY CODE / DELETE NUMBER are
+              # DELETED for good — the number and code copy themselves.
+              # They must be ABSENT from the live card; TAB DETAILS and
+              # CHANGE NUMBER are the only card buttons left.
               for lbl in ["COPY NUMBER", "COPY CODE", "DELETE NUMBER"]:
+                  note(lbl not in d,
+                       f"6.1.1: {lbl} is GONE from the card (deleted, not hidden)")
+              for lbl in ["TAB DETAILS", "CHANGE NUMBER"]:
                   bb = [bnds2(n) for n in nodes if txt2(n) == lbl and bnds2(n)]
                   if bb:
                       note(bb[0][2] - bb[0][0] < 400,
@@ -971,6 +1002,65 @@ jobs:
                   f"num={[t for t, _ in num]} otp={[t for t, _ in otp]} tabs={tabs}\n")
           else:
               note(False, "Main screen dump missing (card check)")
+          # --- 6.1.1 auto-copy proofs (clipboard) + live card ---
+          # Restore auto-copy: the clipboard captured right when the
+          # first live number appeared must hold that number (or, if a
+          # code already arrived by then, the arrived code — both prove
+          # the silent auto-copy; the tour had not tapped any copy
+          # button yet at that point).
+          if os.path.exists("ui-restore.xml"):
+              d = open("ui-restore.xml", encoding="utf-8", errors="replace").read()
+              nums = re.findall(r'\+\d{6,}', d)
+              if nums:
+                  cb = open("clipboard-restore.txt", encoding="utf-8", errors="replace").read() if os.path.exists("clipboard-restore.txt") else ""
+                  note(nums[0] in cb, f"Restore auto-copy: clipboard holds the restored number {nums[0]}")
+                  open("clipboard-check.txt", "w").write(f"restored_number={nums[0]} clipboard_has_number={nums[0] in cb}\n")
+              else:
+                  print("INFO no live number in ui-restore.xml — restore auto-copy unproven this run")
+                  open("clipboard-check.txt", "w").write("no_number_in_restore_dump\n")
+          else:
+              note(False, "Restore dump ui-restore.xml missing (auto-copy check)")
+          # Arrival auto-copy: if a code arrived during the run, the
+          # clipboard captured right after the arrival check must hold it.
+          if os.path.exists("live-arrival.txt"):
+              la = open("live-arrival.txt", encoding="utf-8", errors="replace").read()
+              m = re.search(r'Last code: (\d+) for', la)
+              if m:
+                  cb2 = open("clipboard-arrival.txt", encoding="utf-8", errors="replace").read() if os.path.exists("clipboard-arrival.txt") else ""
+                  note(m.group(1) in cb2, f"Arrival auto-copy: clipboard holds the arrived code {m.group(1)}")
+                  open("clipboard-check.txt", "a").write(f"arrived_code={m.group(1)} clipboard_has_code={m.group(1) in cb2}\n")
+              else:
+                  print("INFO no code arrived this run — arrival auto-copy unproven (feed-dependent)")
+                  open("clipboard-check.txt", "a").write("no_arrival_this_run\n")
+          # Live card (6.1.1): on the end-of-tour live dump the three
+          # deleted buttons must be ABSENT and TAB DETAILS + CHANGE
+          # NUMBER present.
+          LIVE_XML = "ui-live.xml" if os.path.exists("ui-live.xml") else "ui-main.xml"
+          if os.path.exists(LIVE_XML):
+              d = open(LIVE_XML, encoding="utf-8", errors="replace").read()
+              if re.search(r'\+\d{6,}', d):
+                  for lbl in ["COPY NUMBER", "COPY CODE", "DELETE NUMBER"]:
+                      note(lbl not in d, f"Live card: {lbl} is GONE (6.1.1 deleted)")
+                  for lbl in ["TAB DETAILS", "CHANGE NUMBER"]:
+                      note(lbl in d, f"Live card: {lbl} still present")
+                  open("live-state-check.txt", "w").write("live_state=captured deleted_buttons_absent=" + str(all(lbl not in d for lbl in ["COPY NUMBER", "COPY CODE", "DELETE NUMBER"])) + "\n")
+              else:
+                  print("INFO live dump has no number — live-card check N/A")
+                  open("live-state-check.txt", "w").write("no_number_in_live_dump\n")
+          else:
+              note(False, "Live dump missing (live-card check)")
+          # FB Tools sections (6.1.1): four labeled cards — Cookies,
+          # Account, Browser, Authenticator — with the TOTP button
+          # clearly visible in its own section.
+          if os.path.exists("ui-fbtools.xml"):
+              d = open("ui-fbtools.xml", encoding="utf-8", errors="replace").read()
+              for h in ["Cookies", "Account", "Browser", "Authenticator"]:
+                  note(h in d, f"FB Tools section heading present: {h}")
+              note("OPEN AUTHENTICATOR (TOTP)" in d, "FB Tools: TOTP button visible in its own section")
+              note("SAVE 2FA" in d, "FB Tools: Save 2FA present in Account section")
+              open("fbtools-check.txt", "w").write("sections=" + str([h for h in ["Cookies", "Account", "Browser", "Authenticator"] if h in d]) + "\n")
+          else:
+              note(False, "FB Tools dump missing (sections check)")
           # --- Compact tabs strip (6.1.0): tabs are small compact
           # pills in ONE tight centered strip (11sp, wrap-content, 4dp
           # gaps) — NOT stretched full-width pills (previously each tab
@@ -1086,6 +1176,15 @@ jobs:
             tabs-check.txt
             ui-main.xml
             ui-main-first.xml
+            screen-restore.png
+            ui-restore.xml
+            clipboard-restore.txt
+            clipboard-arrival.txt
+            screen-live.png
+            ui-live.xml
+            clipboard-check.txt
+            live-state-check.txt
+            fbtools-check.txt
             logcat.txt
             launch-logcat.txt
             launch-dumpsys.txt
