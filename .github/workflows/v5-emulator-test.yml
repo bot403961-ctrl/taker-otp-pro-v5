@@ -21,6 +21,13 @@
 # not a grid; Get Number must be compact and centered. The card
 # must be compact (number + OTP inline, one detail line, small
 # pills); tabs show last-4 digits; no floating-windows label.
+# Icons are on every button (real FB/WhatsApp brand icons on
+# services, brand icons on the site buttons, drawn glyphs
+# elsewhere — visual check on the screenshots, since compound
+# drawables do not appear in UI dumps). The Temp Mail floating
+# window (5th floating-row button) must open the site list,
+# load a site in-window, and return via its Sites button.
+# pills); tabs show last-4 digits; no floating-windows label.
 # Tabs must be small compact pills in one tight centered strip.
 # the live public feed must toast + save to history + log). This file
 # lives on branch 6.1.0 and the run triggers from that branch.
@@ -415,6 +422,50 @@ jobs:
             adb pull /sdcard/ui-agent-strongest.xml ./ui-agent-strongest.xml || true
             grep -q "Strongest" ui-agent-strongest.xml && echo "OK AgentChatStrongest" >> screen-results.txt || echo "FAIL AgentChatStrongest" >> screen-results.txt
             echo "AGENT TOUR DONE"; cat screen-results.txt
+            # ---------- Temp Mail floating window (6.1.0) ----------
+            # Fifth button in the floating row: "Temp Mail" (mail icon,
+            # content-desc float_mail). Opens a floating window showing
+            # the site list ("Temp Mail — pick a site", 14 sites +
+            # RingBeta) as HTML inside the window's WebView — the list is
+            # NOT in the uiautomator dump, so it is a VISUAL check on the
+            # screenshot. The "Sites" button IS native (in the dump).
+            # Tap Yopmail (first link, near the top of the WebView) and
+            # prove the load via the saved window URL in
+            # SharedPreferences (w_Temp Mail_url), then "Sites" returns
+            # to the list (saved URL back to taker://tempmail).
+            adb shell am start -n com.unlimitade.sumonarif/.MainActivity
+            sleep 3
+            adb shell uiautomator dump /sdcard/ui-main.xml || true
+            adb pull /sdcard/ui-main.xml ./ui-main.xml || true
+            LINE=$(sed 's/></>\n</g' ui-main.xml | grep 'content-desc="float_mail"' | head -1); if [ -z "$LINE" ]; then echo "Temp Mail float button off-screen — swiping the strip left"; adb shell input swipe 800 1500 300 1500 400; sleep 1; adb shell uiautomator dump /sdcard/ui-main.xml || true; adb pull /sdcard/ui-main.xml ./ui-main.xml || true; LINE=$(sed 's/></>\n</g' ui-main.xml | grep 'content-desc="float_mail"' | head -1); fi; if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping Temp Mail float button at $X,$Y"; adb shell input tap $X $Y; sleep 4; else echo "Temp Mail float button not found"; echo "FAIL TempMailWindow button" >> screen-results.txt; fi
+            adb shell screencap -p /sdcard/screen-tempmail-window.png
+            adb pull /sdcard/screen-tempmail-window.png ./screen-tempmail-window.png || true
+            adb shell uiautomator dump /sdcard/ui-tempmail-window.xml || true
+            adb pull /sdcard/ui-tempmail-window.xml ./ui-tempmail-window.xml || true
+            grep -q 'text="Temp Mail"' ui-tempmail-window.xml && grep -q 'text="Sites"' ui-tempmail-window.xml && echo "OK TempMailWindow" >> screen-results.txt || echo "FAIL TempMailWindow" >> screen-results.txt
+            # Tap the first site link (Yopmail, SITES[0]) inside the
+            # window's WebView: center-x, ~60px below the WebView top
+            # (h1 header ~35px + half a link row). Wait for yopmail.com.
+            python3 -c "import re; d=open('ui-tempmail-window.xml',encoding='utf-8',errors='replace').read(); m=[re.search(r'bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\"',n).groups() for n in re.findall(r'<node[^>]*class=\"android.webkit.WebView\"[^>]*>',d)]; print(f\"{(int(m[0][0])+int(m[0][2]))//2} {int(m[0][1])+60}\" if m else '')" > tempmail-link.txt; cat tempmail-link.txt
+            set -- $(cat tempmail-link.txt); if [ -n "$1" ]; then echo "tapping first site link at $1,$2"; adb shell input tap $1 $2; sleep 8; else echo "WebView not found in dump"; echo "FAIL TempMailSiteLoad" >> screen-results.txt; fi
+            adb shell screencap -p /sdcard/screen-tempmail-yopmail.png
+            adb pull /sdcard/screen-tempmail-yopmail.png ./screen-tempmail-yopmail.png || true
+            adb shell "cat /data/data/com.unlimitade.sumonarif/shared_prefs/taker_float_windows.xml 2>/dev/null || run-as com.unlimitade.sumonarif cat /data/data/com.unlimitade.sumonarif/shared_prefs/taker_float_windows.xml 2>/dev/null" > tempmail-prefs.xml || true
+            grep -q "yopmail.com" tempmail-prefs.xml && echo "OK TempMailSiteLoad" >> screen-results.txt || echo "FAIL TempMailSiteLoad" >> screen-results.txt
+            # "Sites" header button returns to the list (saved URL back
+            # to taker://tempmail). Then close the window with × so the
+            # floating-menu test below starts clean.
+            adb shell uiautomator dump /sdcard/ui-tempmail-window.xml || true
+            adb pull /sdcard/ui-tempmail-window.xml ./ui-tempmail-window.xml || true
+            LINE=$(sed 's/></>\n</g' ui-tempmail-window.xml | grep 'text="Sites"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping Sites at $X,$Y"; adb shell input tap $X $Y; sleep 3; else echo "Sites button not found"; echo "FAIL TempMailSitesBack" >> screen-results.txt; fi
+            adb shell screencap -p /sdcard/screen-tempmail-sites.png
+            adb pull /sdcard/screen-tempmail-sites.png ./screen-tempmail-sites.png || true
+            adb shell "cat /data/data/com.unlimitade.sumonarif/shared_prefs/taker_float_windows.xml 2>/dev/null || run-as com.unlimitade.sumonarif cat /data/data/com.unlimitade.sumonarif/shared_prefs/taker_float_windows.xml 2>/dev/null" > tempmail-prefs2.xml || true
+            grep -q "taker://tempmail" tempmail-prefs2.xml && echo "OK TempMailSitesBack" >> screen-results.txt || echo "FAIL TempMailSitesBack" >> screen-results.txt
+            adb shell uiautomator dump /sdcard/ui-tempmail-window.xml || true
+            adb pull /sdcard/ui-tempmail-window.xml ./ui-tempmail-window.xml || true
+            LINE=$(sed 's/></>\n</g' ui-tempmail-window.xml | grep 'text="×"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "closing Temp Mail window at $X,$Y"; adb shell input tap $X $Y; sleep 2; else echo "Temp Mail window close button not found"; fi
+            echo "TEMP MAIL WINDOW TEST DONE"; cat screen-results.txt
             # ---------- Back to Main for the floating-window test ----------
             adb shell am start -n com.unlimitade.sumonarif/.MainActivity
             sleep 5
@@ -742,7 +793,9 @@ jobs:
                           "OK AgentChatFbWindowReply",
                           "OK AgentChatFbWindowClose",
                           "OK AgentChatStrongest",
-                          "OK FloatBubbleEdge", "OK FloatBubbleSnap"]
+                          "OK FloatBubbleEdge", "OK FloatBubbleSnap",
+                          "OK TempMailWindow", "OK TempMailSiteLoad",
+                          "OK TempMailSitesBack"]
               for m in required:
                   note(m in res2, f"Automation marker present: {m}")
               if "FAIL AgentWatchNoFeed" not in res2:
@@ -843,4 +896,11 @@ jobs:
             ui-agent-fbclosed.xml
             screen-agent-strongest.png
             ui-agent-strongest.xml
+            screen-tempmail-window.png
+            ui-tempmail-window.xml
+            screen-tempmail-yopmail.png
+            tempmail-prefs.xml
+            tempmail-link.txt
+            screen-tempmail-sites.png
+            tempmail-prefs2.xml
             screen-floatmenu.png
