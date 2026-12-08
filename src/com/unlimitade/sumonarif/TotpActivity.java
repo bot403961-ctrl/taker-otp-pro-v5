@@ -74,12 +74,12 @@ public class TotpActivity extends Activity {
         root.addView(UiKit.label(this, "Base32 secret"));
         secretField = new EditText(this);
         secretField.setHint("Paste your 2FA secret here");
-        secretField.setTextSize(13);
+        secretField.setTextSize(12);
         root.addView(secretField);
 
         codeView = new TextView(this);
         codeView.setText("— — —  — — —");
-        codeView.setTextSize(32);
+        codeView.setTextSize(18);
         codeView.setTextColor(UiKit.BLUE_DARK);
         codeView.setTypeface(null, android.graphics.Typeface.BOLD);
         codeView.setPadding(0, UiKit.dp(this, 8), 0, 0);
@@ -89,8 +89,8 @@ public class TotpActivity extends Activity {
         countdownView.setPadding(0, 0, 0, UiKit.dp(this, 4));
         root.addView(countdownView);
 
-        Button copyBtn = UiKit.pillButton(this, "Copy Code",
-                UiKit.BLUE, 0xFFFFFFFF);
+        Button copyBtn = UiKit.iconButton(this, "Copy Code",
+                UiKit.BLUE, 0xFFFFFFFF, "copy", 0xFFFFFFFF);
         copyBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -113,14 +113,14 @@ public class TotpActivity extends Activity {
         root.addView(UiKit.label(this, "Save a 2FA secret"));
         labelField = new EditText(this);
         labelField.setHint("Label (e.g. Facebook 1)");
-        labelField.setTextSize(13);
+        labelField.setTextSize(12);
         root.addView(labelField);
         saveSecretField = new EditText(this);
         saveSecretField.setHint("Base32 secret");
-        saveSecretField.setTextSize(13);
+        saveSecretField.setTextSize(12);
         root.addView(saveSecretField);
-        Button saveBtn = UiKit.pillButton(this, "Save 2FA Secret",
-                UiKit.CHIP_OFF, UiKit.INK);
+        Button saveBtn = UiKit.iconButton(this, "Save 2FA Secret",
+                UiKit.CHIP_OFF, UiKit.INK, "save", UiKit.INK);
         saveBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -140,16 +140,16 @@ public class TotpActivity extends Activity {
 
         // ---------- Facebook 2FA settings pages ----------
         root.addView(UiKit.label(this, "Facebook 2FA settings"));
-        Button fb2faBtn = UiKit.pillButton(this, "Open 2FA Settings (facebook.com)",
-                UiKit.CHIP_OFF, UiKit.INK);
+        Button fb2faBtn = UiKit.brandButton(this, "Open 2FA Settings (facebook.com)",
+                UiKit.CHIP_OFF, UiKit.INK, "ic_float_facebook");
         fb2faBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 openInMainWebView(FB_2FA_URL);
             }
         });
-        Button fb2faMobBtn = UiKit.pillButton(this, "Open 2FA Settings (m.facebook.com)",
-                UiKit.CHIP_OFF, UiKit.INK);
+        Button fb2faMobBtn = UiKit.brandButton(this, "Open 2FA Settings (m.facebook.com)",
+                UiKit.CHIP_OFF, UiKit.INK, "ic_float_facebook");
         fb2faMobBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -233,8 +233,8 @@ public class TotpActivity extends Activity {
                     0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
             t.setLayoutParams(tlp);
             row.addView(t);
-            Button loadBtn = UiKit.pillButton(this, "Load",
-                    UiKit.CHIP_OFF, UiKit.INK);
+            Button loadBtn = UiKit.iconButton(this, "Load",
+                    UiKit.CHIP_OFF, UiKit.INK, "download", UiKit.INK);
             loadBtn.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -243,8 +243,8 @@ public class TotpActivity extends Activity {
                     setStatus("Loaded: " + label);
                 }
             });
-            Button delBtn = UiKit.pillButton(this, "Delete",
-                    UiKit.RED_BG, UiKit.RED);
+            Button delBtn = UiKit.iconButton(this, "Delete",
+                    UiKit.RED_BG, UiKit.RED, "trash", UiKit.RED);
             delBtn.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
