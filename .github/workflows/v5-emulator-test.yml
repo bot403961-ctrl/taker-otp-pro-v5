@@ -48,7 +48,20 @@ jobs:
 
       - name: Install Android SDK packages
         run: |
-          SDKMGR="$ANDROID_SDK_ROOT/cmdline-tools/16.0/bin/sdkmanager"
+          SDK_ROOT=/usr/local/lib/android/sdk
+          SDKMGR=$(ls -d "$SDK_ROOT"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -n 1)
+          if [ -z "$SDKMGR" ]; then
+            echo "No cmdline-tools on image — downloading from Google"
+            cd /tmp
+            curl -fsSL -o cmdtools.zip https://dl.google.com/android/repository/commandlinetools-linux-13114758_latest.zip \
+              || curl -fsSL -o cmdtools.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+            mkdir -p "$SDK_ROOT/cmdline-tools/16.0"
+            unzip -q -o cmdtools.zip -d "$SDK_ROOT/cmdline-tools/16.0"
+            mv "$SDK_ROOT/cmdline-tools/16.0/cmdline-tools/"* "$SDK_ROOT/cmdline-tools/16.0/" 2>/dev/null || true
+            rmdir "$SDK_ROOT/cmdline-tools/16.0/cmdline-tools" 2>/dev/null || true
+            SDKMGR="$SDK_ROOT/cmdline-tools/16.0/bin/sdkmanager"
+          fi
+          echo "Using sdkmanager: $SDKMGR"
           yes | "$SDKMGR" --licenses || true
           "$SDKMGR" "platforms;android-34" "build-tools;34.0.0" "platform-tools" "emulator" "system-images;android-33;google_apis;x86_64"
 
