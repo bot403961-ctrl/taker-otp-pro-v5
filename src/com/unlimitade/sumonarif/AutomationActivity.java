@@ -154,8 +154,8 @@ public class AutomationActivity extends Activity {
         root.addView(section("Live status"));
         statusView = UiKit.body(this, "");
         root.addView(statusView);
-        Button refreshBtn = UiKit.pillButton(this, "Refresh",
-                Theme.chipOff(this), Theme.ink(this));
+        Button refreshBtn = UiKit.iconButton(this, "Refresh",
+                Theme.chipOff(this), Theme.ink(this), "refresh", Theme.ink(this));
         refreshBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -193,7 +193,7 @@ public class AutomationActivity extends Activity {
         chatRow.setPadding(0, UiKit.dp(this, 6), 0, 0);
         chatInput = new EditText(this);
         chatInput.setHint("Tell the agent what to do…");
-        chatInput.setTextSize(13);
+        chatInput.setTextSize(12);
         chatInput.setSingleLine(true);
         chatInput.setImeOptions(EditorInfo.IME_ACTION_SEND);
         chatInput.setOnEditorActionListener(
@@ -212,8 +212,8 @@ public class AutomationActivity extends Activity {
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         chatInput.setLayoutParams(cip);
         chatRow.addView(chatInput);
-        Button sendBtn = UiKit.pillButton(this, "Send",
-                UiKit.BLUE, 0xFFFFFFFF);
+        Button sendBtn = UiKit.iconButton(this, "Send",
+                UiKit.BLUE, 0xFFFFFFFF, "send", 0xFFFFFFFF);
         sendBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -222,8 +222,8 @@ public class AutomationActivity extends Activity {
         });
         chatRow.addView(sendBtn);
         root.addView(chatRow);
-        Button clearChatBtn = UiKit.pillButton(this, "Clear chat",
-                Theme.chipOff(this), Theme.ink(this));
+        Button clearChatBtn = UiKit.iconButton(this, "Clear chat",
+                Theme.chipOff(this), Theme.ink(this), "trash", Theme.ink(this));
         clearChatBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -302,8 +302,8 @@ public class AutomationActivity extends Activity {
                         refreshNext();
                     }
                 }));
-        Button summaryBtn = UiKit.pillButton(this, "Send summary now",
-                UiKit.BLUE, 0xFFFFFFFF);
+        Button summaryBtn = UiKit.iconButton(this, "Send summary now",
+                UiKit.BLUE, 0xFFFFFFFF, "send", 0xFFFFFFFF);
         summaryBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -338,8 +338,8 @@ public class AutomationActivity extends Activity {
         logBox = new LinearLayout(this);
         logBox.setOrientation(LinearLayout.VERTICAL);
         root.addView(logBox);
-        Button clearLogBtn = UiKit.pillButton(this, "Clear log",
-                UiKit.RED_BG, UiKit.RED);
+        Button clearLogBtn = UiKit.iconButton(this, "Clear log",
+                UiKit.RED_BG, UiKit.RED, "trash", UiKit.RED);
         clearLogBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -372,8 +372,8 @@ public class AutomationActivity extends Activity {
                 + "auto-login — excluded by your rule");
         root.addView(nc);
 
-        Button backBtn = UiKit.pillButton(this, "Back",
-                Theme.chipOff(this), Theme.ink(this));
+        Button backBtn = UiKit.iconButton(this, "Back",
+                Theme.chipOff(this), Theme.ink(this), "back", Theme.ink(this));
         backBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -409,7 +409,7 @@ public class AutomationActivity extends Activity {
     private TextView titleView(String text) {
         TextView t = new TextView(this);
         t.setText(text);
-        t.setTextSize(18);
+        t.setTextSize(15);
         t.setTextColor(Theme.ink(this));
         t.setTypeface(null, android.graphics.Typeface.BOLD);
         return t;
@@ -418,7 +418,7 @@ public class AutomationActivity extends Activity {
     private TextView section(String text) {
         TextView t = new TextView(this);
         t.setText(text);
-        t.setTextSize(14);
+        t.setTextSize(12);
         t.setTextColor(Theme.ink(this));
         t.setTypeface(null, android.graphics.Typeface.BOLD);
         t.setPadding(0, UiKit.dp(this, 16), 0, UiKit.dp(this, 4));
@@ -465,7 +465,7 @@ public class AutomationActivity extends Activity {
         LinearLayout row = UiKit.row(this);
         row.setPadding(0, UiKit.dp(this, 2), 0, UiKit.dp(this, 2));
         TextView t = UiKit.body(this, status);
-        t.setTextSize(13);
+        t.setTextSize(12);
         LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         t.setLayoutParams(tp);
@@ -602,7 +602,7 @@ public class AutomationActivity extends Activity {
     private void addChatBubble(LinearLayout box, String who, String text) {
         TextView t = new TextView(this);
         t.setText(text);
-        t.setTextSize(13);
+        t.setTextSize(12);
         t.setPadding(UiKit.dp(this, 10), UiKit.dp(this, 8),
                 UiKit.dp(this, 10), UiKit.dp(this, 8));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
@@ -658,8 +658,8 @@ public class AutomationActivity extends Activity {
                     + (last > 0 ? " — last code pulled " + fmtTime(last)
                             : " — no code pulled yet");
         }
-        mailPullBtn = UiKit.pillButton(this, "Pull temp-mail code",
-                UiKit.CHIP_OFF, UiKit.INK);
+        mailPullBtn = UiKit.iconButton(this, "Pull temp-mail code",
+                UiKit.CHIP_OFF, UiKit.INK, "mail", UiKit.INK);
         mailPullBtn.setEnabled(MailCodeAgent.hasSession(this) && !mailBusy);
         mailPullBtn.setAlpha(
                 (MailCodeAgent.hasSession(this) && !mailBusy) ? 1f : 0.4f);
@@ -673,9 +673,9 @@ public class AutomationActivity extends Activity {
 
         // TOTP (27): first saved secret + its live code (ticker updates it).
         totpView = UiKit.body(this, "");
-        totpView.setTextSize(13);
-        totpCopyBtn = UiKit.pillButton(this, "Copy current 2FA code",
-                UiKit.CHIP_OFF, UiKit.INK);
+        totpView.setTextSize(12);
+        totpCopyBtn = UiKit.iconButton(this, "Copy current 2FA code",
+                UiKit.CHIP_OFF, UiKit.INK, "copy", UiKit.INK);
         totpCopyBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -714,8 +714,8 @@ public class AutomationActivity extends Activity {
                     + (last > 0 ? " — last forward " + fmtTime(last)
                             : " — no code forwarded yet");
         }
-        Button tgBtn = UiKit.pillButton(this, "Open Settings",
-                UiKit.CHIP_OFF, UiKit.INK);
+        Button tgBtn = UiKit.iconButton(this, "Open Settings",
+                UiKit.CHIP_OFF, UiKit.INK, "gear", UiKit.INK);
         tgBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -734,8 +734,8 @@ public class AutomationActivity extends Activity {
             floatStatus = "Floating window: ready"
                     + (last > 0 ? " — last opened " + fmtTime(last) : "");
         }
-        Button floatBtn = UiKit.pillButton(this, "Open Facebook window",
-                UiKit.CHIP_OFF, UiKit.INK);
+        Button floatBtn = UiKit.brandButton(this, "Open Facebook window",
+                UiKit.CHIP_OFF, UiKit.INK, "ic_float_facebook");
         floatBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -748,8 +748,8 @@ public class AutomationActivity extends Activity {
         String range = MainActivity.agentStrongestRange();
         String rangeStatus = "Ranges: strongest now "
                 + (range.length() > 0 ? range : "not loaded yet");
-        Button consoleBtn = UiKit.pillButton(this, "Open Console",
-                UiKit.CHIP_OFF, UiKit.INK);
+        Button consoleBtn = UiKit.iconButton(this, "Open Console",
+                UiKit.CHIP_OFF, UiKit.INK, "console", UiKit.INK);
         consoleBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -762,8 +762,8 @@ public class AutomationActivity extends Activity {
         int histCount = OtpHistoryStore.list(this).size();
         String histStatus = "History: " + histCount + " code"
                 + (histCount == 1 ? "" : "s") + " saved";
-        Button histBtn = UiKit.pillButton(this, "Open History",
-                UiKit.CHIP_OFF, UiKit.INK);
+        Button histBtn = UiKit.iconButton(this, "Open History",
+                UiKit.CHIP_OFF, UiKit.INK, "history", UiKit.INK);
         histBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
