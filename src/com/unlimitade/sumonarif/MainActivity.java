@@ -10,6 +10,7 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
@@ -721,13 +722,41 @@ public class MainActivity extends Activity {
         overlayRow.addView(grantBtn);
         root.addView(overlayRow);
 
-        // Facebook WebView — the main working surface, fills the rest.
+        // Facebook window (in-app) — the main working surface, with its
+        // tools attached in the header: TOOLS opens the organized
+        // Facebook Tools screen (Cookies / Account / Browser /
+        // Authenticator). The floating Facebook window stays as well
+        // (its own button in the floating row above) — the user wants
+        // BOTH the in-app window and the floating window.
+        LinearLayout webHeader = new LinearLayout(this);
+        webHeader.setOrientation(LinearLayout.HORIZONTAL);
+        webHeader.setGravity(Gravity.CENTER_VERTICAL);
+        webHeader.setPadding(0, 0, 0, dp(4));
         TextView webLabel = new TextView(this);
-        webLabel.setText("Facebook signup — fill in the details yourself");
-        webLabel.setTextSize(11);
-        webLabel.setTextColor(GRAY);
-        webLabel.setPadding(0, 0, 0, dp(4));
-        root.addView(webLabel);
+        webLabel.setText("Facebook");
+        webLabel.setTextSize(13);
+        webLabel.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        webLabel.setTextColor(INK);
+        Drawable fbBrand = UiKit.brandIcon(this, "ic_float_facebook", 16);
+        if (fbBrand != null) {
+            webLabel.setCompoundDrawables(fbBrand, null, null, null);
+            webLabel.setCompoundDrawablePadding(dp(4));
+        }
+        LinearLayout.LayoutParams webLabelLp = new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        webLabel.setLayoutParams(webLabelLp);
+        Button fbToolsBtn = makePillButton("FB Tools", Theme.card(this), INK);
+        UiKit.setIcon(fbToolsBtn, this, "gear", INK, 12);
+        fbToolsBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                startActivity(new Intent(MainActivity.this,
+                        FbToolsActivity.class));
+            }
+        });
+        webHeader.addView(webLabel);
+        webHeader.addView(fbToolsBtn);
+        root.addView(webHeader);
 
         webView = new WebView(this);
         LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(
