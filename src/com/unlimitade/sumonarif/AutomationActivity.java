@@ -985,26 +985,31 @@ public class AutomationActivity extends Activity {
         }).start();
     }
 
-    /** Strongest range for one service, the ConsoleActivity way:
-     *  /api/services (ranges) + /api/console/logs (recent hits), both
-     *  public. Returns {range, hits} or null when nothing loads.
+    /** Best range for Facebook AND WhatsApp from ONE fetch of
+     *  /api/services + /api/console/logs: {fbRange, fbHits, waRange,
+     *  waHits} ("" / "0" when a service has no ranges).
+     *  The old per-service fetch did 4 throttled calls (up to ~18s:
+     *  one 6s throttle gap per call) — the chat "strongest range"
+     *  reply arrived after the 10s check because of those 4 calls.
+     *  This does 2 calls, so the reply lands in a few seconds.
      *  Package-visible so the Agent chat reuses the same fetch. */
-    static String[] strongestRangeDetail(ApiClient api, String service)
-            throws Exception {
+    static String[] strongestRangesBoth(ApiClient api) throws Exception {
         ApiClient.Result rs = api.takerGet("/api/services", false);
         if (rs.code != 200) return null;
         JSONObject j = new JSONObject(rs.body);
-        JSONArray ranges = null;
+        JSONArray fbRanges = null;
+        JSONArray waRanges = null;
         java.util.Iterator<String> kit = j.keys();
         while (kit.hasNext()) {
             String k = kit.next();
-            if (service.equalsIgnoreCase(k)) {
-                ranges = j.optJSONArray(k);
-                break;
+            if ("facebook".equalsIgnoreCase(k)) {
+                fbRanges = j.optJSONArray(k);
+            } else if ("whatsapp".equalsIgnoreCase(k)) {
+                waRanges = j.optJSONArray(k);
             }
         }
-        if (ranges == null || ranges.length() == 0) return null;
-        int[] hits = new int[ranges.length()];
+        int[] fbHits = new int[fbRanges == null ? 0 : fbRanges.length()];
+        int[] waHits = new int[waRanges == null ? 0 : waRanges.length()];
         try {
             ApiClient.Result rl = api.takerGet("/api/console/logs", false);
             if (rl.code == 200) {
@@ -1014,28 +1019,63 @@ public class AutomationActivity extends Activity {
                     for (int i = 0; i < logs.length(); i++) {
                         JSONObject o = logs.optJSONObject(i);
                         if (o == null) continue;
-                        if (!service.equalsIgnoreCase(o.optString("sid", ""))) {
-                            continue;
-                        }
+                        String sid = o.optString("sid", "");
                         String rg = o.optString("range", "");
-                        for (int k = 0; k < ranges.length(); k++) {
-                            String prefix = ranges.optString(k, "")
-                                    .replace("X", "").replace("x", "");
-                            if (prefix.length() > 0
-                                    && rg.startsWith(prefix)) {
-                                hits[k]++;
-                            }
+                        if ("facebook".equalsIgnoreCase(sid)) {
+                            countRangeHits(fbRanges, fbHits, rg);
+                        } else if ("whatsapp".equalsIgnoreCase(sid)) {
+                            countRangeHits(waRanges, waHits, rg);
                         }
                     }
                 }
             }
         } catch (Exception ignored) {}
+        String[] fb = bestRangeOrNull(fbRanges, fbHits);
+        String[] wa = bestRangeOrNull(waRanges, waHits);
+        return new String[]{
+                fb == null ? "" : fb[0], fb == null ? "0" : fb[1],
+                wa == null ? "" : wa[0], wa == null ? "0" : wa[1]};
+    }
+
+    private static void countRangeHits(JSONArray ranges, int[] hits,
+                                       String rg) {
+        if (ranges == null) return;
+        for (int k = 0; k < ranges.length(); k++) {
+            String prefix = ranges.optString(k, "")
+                    .replace("X", "").replace("x", "");
+            if (prefix.length() > 0 && rg.startsWith(prefix)) hits[k]++;
+        }
+    }
+
+    /** Best {range, hits} or null when the service has no ranges. */
+    private static String[] bestRangeOrNull(JSONArray ranges, int[] hits) {
+        if (ranges == null || ranges.length() == 0) return null;
         int best = 0;
         for (int k = 1; k < ranges.length(); k++) {
             if (hits[k] > hits[best]) best = k;
         }
         return new String[]{ranges.optString(best, ""),
                 String.valueOf(hits[best])};
+    }
+
+    /** Strongest range for one service, the ConsoleActivity way:
+     *  /api/services (ranges) + /api/console/logs (recent hits), both
+     *  public. Returns {range, hits} or null when nothing loads.
+     *  Package-visible so the Agent chat reuses the same fetch.
+     *  (Delegates to strongestRangesBoth — one shared fetch.) */
+    static String[] strongestRangeDetail(ApiClient api, String service)
+            throws Exception {
+        String[] both = strongestRangesBoth(api);
+        if (both == null) return null;
+        if ("facebook".equalsIgnoreCase(service)) {
+            return both[0].length() == 0
+                    ? null : new String[]{both[0], both[1]};
+        }
+        if ("whatsapp".equalsIgnoreCase(service)) {
+            return both[2].length() == 0
+                    ? null : new String[]{both[2], both[3]};
+        }
+        return null;
     }
 
     /** Strongest range only — the daily summary's view of the same data. */
