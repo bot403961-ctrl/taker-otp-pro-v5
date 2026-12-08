@@ -119,7 +119,10 @@ jobs:
             # NOTE: the runner executes every script line in its own `sh -c`,
             # so shell variables do NOT survive between lines — the whole
             # tap computation must be ONE line.
-            LINE=$(grep 'content-desc="float_facebook"' ui-main.xml | head -1); [ -n "$LINE" ] || { echo "::error::float_facebook button not found in UI dump"; exit 1; }; B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping float_facebook at $X,$Y"; adb shell input tap $X $Y
+            # NOTE: uiautomator dump is a SINGLE-LINE xml file — split it into
+            # one node per line first, or grep/sed match the LAST bounds in
+            # the file (the navigation bar) instead of the button's.
+            LINE=$(sed 's/></>\n</g' ui-main.xml | grep 'content-desc="float_facebook"' | head -1); [ -n "$LINE" ] || { echo "::error::float_facebook button not found in UI dump"; exit 1; }; B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping float_facebook at $X,$Y"; adb shell input tap $X $Y
             sleep 5
             adb shell screencap -p /sdcard/screen-float.png
             adb shell uiautomator dump /sdcard/ui-float.xml || true
