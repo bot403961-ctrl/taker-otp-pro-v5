@@ -144,33 +144,27 @@ public class MainActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(BG);
         int pad = dp(16);
-        root.setPadding(pad, dp(12), pad, dp(12));
+        root.setPadding(pad, dp(8), pad, dp(8));
 
-        // Header: title + live subtitle + status line.
+        // Header: title + status line (status carries the live info).
         TextView title = new TextView(this);
         title.setText("TAKER OTP Pro 6.0");
-        title.setTextSize(20);
+        title.setTextSize(18);
         title.setTextColor(INK);
         title.setTypeface(null, android.graphics.Typeface.BOLD);
         root.addView(title);
-
-        TextView sub = new TextView(this);
-        sub.setText("أرقام حية • الكود يصلك فوراً • سجّل في فيسبوك");
-        sub.setTextSize(12);
-        sub.setTextColor(GRAY);
-        root.addView(sub);
 
         statusView = new TextView(this);
         statusView.setText("جارٍ التحميل...");
         statusView.setTextSize(12);
         statusView.setTextColor(GRAY);
-        statusView.setPadding(0, dp(4), 0, dp(8));
+        statusView.setPadding(0, dp(2), 0, dp(6));
         root.addView(statusView);
 
         // Toolbar: three real actions on the working surface.
         LinearLayout toolbar = new LinearLayout(this);
         toolbar.setOrientation(LinearLayout.HORIZONTAL);
-        toolbar.setPadding(0, 0, 0, dp(10));
+        toolbar.setPadding(0, 0, 0, dp(8));
         Button fbBtn = makePillButton("فيسبوك", BLUE, 0xFFFFFFFF);
         fbBtn.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -230,16 +224,21 @@ public class MainActivity extends Activity {
         serviceLine.setPadding(0, 0, 0, dp(6));
         root.addView(serviceLine);
 
-        // Range chips (filled from live /api/services).
+        // Range chips (filled from live /api/services) — horizontally
+        // scrollable so they always stay one row tall, never wrapped.
+        android.widget.HorizontalScrollView chipScroll =
+                new android.widget.HorizontalScrollView(this);
+        chipScroll.setHorizontalScrollBarEnabled(false);
         chipsRow = new LinearLayout(this);
         chipsRow.setOrientation(LinearLayout.HORIZONTAL);
-        chipsRow.setPadding(0, 0, 0, dp(8));
-        root.addView(chipsRow);
+        chipsRow.setPadding(0, 0, 0, dp(6));
+        chipScroll.addView(chipsRow);
+        root.addView(chipScroll);
 
         // Manual get-number — the only way to take a number.
         Button getBtn = makePillButton("جيب رقم يدوي", BLUE, 0xFFFFFFFF);
         getBtn.setTextSize(16);
-        getBtn.setPadding(0, dp(12), 0, dp(12));
+        getBtn.setPadding(0, dp(10), 0, dp(10));
         getBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -252,11 +251,11 @@ public class MainActivity extends Activity {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setBackground(cardBg());
-        card.setPadding(dp(16), dp(14), dp(16), dp(14));
+        card.setPadding(dp(12), dp(10), dp(12), dp(10));
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT);
-        clp.setMargins(0, dp(10), 0, dp(6));
+        clp.setMargins(0, dp(8), 0, dp(4));
         card.setLayoutParams(clp);
 
         cardNumberView = new TextView(this);
@@ -279,10 +278,10 @@ public class MainActivity extends Activity {
 
         cardOtpView = new TextView(this);
         cardOtpView.setText("OTP: —");
-        cardOtpView.setTextSize(22);
+        cardOtpView.setTextSize(20);
         cardOtpView.setTextColor(BLUE_DARK);
         cardOtpView.setTypeface(null, android.graphics.Typeface.BOLD);
-        cardOtpView.setPadding(0, dp(6), 0, dp(8));
+        cardOtpView.setPadding(0, dp(4), 0, dp(6));
         card.addView(cardOtpView);
 
         LinearLayout cardActions = new LinearLayout(this);
@@ -328,51 +327,23 @@ public class MainActivity extends Activity {
         countersView.setTextSize(13);
         countersView.setTextColor(GRAY);
         countersView.setGravity(Gravity.CENTER);
-        countersView.setPadding(0, dp(2), 0, dp(6));
+        countersView.setPadding(0, dp(2), 0, dp(4));
         root.addView(countersView);
 
         // Slot tabs — only slots that hold a number. No empty tabs.
         tabsRow = new LinearLayout(this);
         tabsRow.setOrientation(LinearLayout.HORIZONTAL);
-        tabsRow.setPadding(0, 0, 0, dp(6));
+        tabsRow.setPadding(0, 0, 0, dp(4));
         tabsRow.setVisibility(View.GONE);
         root.addView(tabsRow);
 
-        // Facebook WebView — the main working surface.
-        TextView webLabel = new TextView(this);
-        webLabel.setText("التسجيل في فيسبوك — املأ البيانات بنفسك");
-        webLabel.setTextSize(12);
-        webLabel.setTextColor(GRAY);
-        webLabel.setPadding(0, 0, 0, dp(4));
-        root.addView(webLabel);
-
-        webView = new WebView(this);
-        LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f);
-        webView.setLayoutParams(wlp);
-        WebSettings ws = webView.getSettings();
-        ws.setJavaScriptEnabled(true);
-        ws.setDomStorageEnabled(true);
-        ws.setUseWideViewPort(true);
-        ws.setLoadWithOverviewMode(true);
-        ws.setUserAgentString("Mozilla/5.0 (Linux; Android 13; Pixel 6) "
-                + "AppleWebKit/537.36 (KHTML, like Gecko) "
-                + "Chrome/120.0 Mobile Safari/537.36");
-        webView.setWebViewClient(new WebViewClient() {
-            @Override
-            public void onPageFinished(WebView view, String url) {
-                setStatus("صفحة فيسبوك جاهزة — املأ البيانات بنفسك");
-            }
-        });
-        webView.loadUrl(FB_SIGNUP_URL);
-        root.addView(webView);
-
-        // Floating windows — the real sites, actually floating.
+        // Floating windows — the real sites, actually floating. Placed
+        // ABOVE the WebView so they can never be pushed off-screen.
         TextView floatLabel = new TextView(this);
         floatLabel.setText("نوافذ عائمة — اضغط لفتح الموقع في نافذة فوق التطبيقات");
         floatLabel.setTextSize(12);
         floatLabel.setTextColor(GRAY);
-        floatLabel.setPadding(0, dp(8), 0, dp(4));
+        floatLabel.setPadding(0, dp(6), 0, dp(4));
         root.addView(floatLabel);
 
         LinearLayout floatRow = new LinearLayout(this);
@@ -402,6 +373,7 @@ public class MainActivity extends Activity {
 
         LinearLayout overlayRow = new LinearLayout(this);
         overlayRow.setOrientation(LinearLayout.HORIZONTAL);
+        overlayRow.setPadding(0, 0, 0, dp(4));
         overlayStateView = new TextView(this);
         overlayStateView.setText("إذن النوافذ العائمة: ...");
         overlayStateView.setTextSize(12);
@@ -419,6 +391,36 @@ public class MainActivity extends Activity {
         overlayRow.addView(overlayStateView);
         overlayRow.addView(grantBtn);
         root.addView(overlayRow);
+
+        // Facebook WebView — the main working surface, fills the rest.
+        TextView webLabel = new TextView(this);
+        webLabel.setText("التسجيل في فيسبوك — املأ البيانات بنفسك");
+        webLabel.setTextSize(12);
+        webLabel.setTextColor(GRAY);
+        webLabel.setPadding(0, 0, 0, dp(4));
+        root.addView(webLabel);
+
+        webView = new WebView(this);
+        LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f);
+        webView.setLayoutParams(wlp);
+        webView.setMinimumHeight(dp(180));
+        WebSettings ws = webView.getSettings();
+        ws.setJavaScriptEnabled(true);
+        ws.setDomStorageEnabled(true);
+        ws.setUseWideViewPort(true);
+        ws.setLoadWithOverviewMode(true);
+        ws.setUserAgentString("Mozilla/5.0 (Linux; Android 13; Pixel 6) "
+                + "AppleWebKit/537.36 (KHTML, like Gecko) "
+                + "Chrome/120.0 Mobile Safari/537.36");
+        webView.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                setStatus("صفحة فيسبوك جاهزة — املأ البيانات بنفسك");
+            }
+        });
+        webView.loadUrl(FB_SIGNUP_URL);
+        root.addView(webView);
 
         return root;
     }
