@@ -667,6 +667,13 @@ public class MainActivity extends Activity {
             }
         });
         clearAllBtn.setVisibility(View.GONE);
+        // 6.1.0: compact centered pill like every other button —
+        // it used to stretch full-width (996px on a 1080px screen).
+        LinearLayout.LayoutParams calp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        calp.gravity = Gravity.CENTER_HORIZONTAL;
+        clearAllBtn.setLayoutParams(calp);
         root.addView(clearAllBtn);
 
         // Floating windows — the real sites, actually floating. Placed
