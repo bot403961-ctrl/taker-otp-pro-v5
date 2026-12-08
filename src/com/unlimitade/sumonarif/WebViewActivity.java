@@ -1,0 +1,150 @@
+package com.unlimitade.sumonarif;
+
+import android.app.Activity;
+import android.graphics.Bitmap;
+import android.os.Bundle;
+import android.view.Gravity;
+import android.view.View;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+/**
+ * Generic in-app browser: Facebook signup (user fills it manually),
+ * temp-mail provider sites, RingBeta temp-mail. No auto-fill, no
+ * auto-click, no credential capture — a plain WebView like a browser tab.
+ */
+public class WebViewActivity extends Activity {
+
+    public static final String EXTRA_URL = "url";
+    public static final String EXTRA_TITLE = "title";
+
+    private WebView webView;
+    private TextView statusView;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+
+        String url = getIntent().getStringExtra(EXTRA_URL);
+        String title = getIntent().getStringExtra(EXTRA_TITLE);
+        if (url == null) url = "https://m.facebook.com";
+        if (title == null) title = "";
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        root.setBackgroundColor(0xFFF5F7FA);
+
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setBackgroundColor(0xFF1D4ED8);
+        bar.setPadding(dp(8), dp(8), dp(8), dp(8));
+
+        Button backBtn = new Button(this);
+        backBtn.setText("رجوع");
+        backBtn.setTextColor(0xFFFFFFFF);
+        backBtn.setBackgroundColor(0x00000000);
+        backBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (webView != null && webView.canGoBack()) {
+                    webView.goBack();
+                } else {
+                    finish();
+                }
+            }
+        });
+        bar.addView(backBtn);
+
+        TextView titleView = new TextView(this);
+        titleView.setText(title);
+        titleView.setTextColor(0xFFFFFFFF);
+        titleView.setTextSize(16);
+        titleView.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        tlp.setMargins(dp(8), 0, 0, 0);
+        titleView.setLayoutParams(tlp);
+        bar.addView(titleView);
+
+        Button closeBtn = new Button(this);
+        closeBtn.setText("✕");
+        closeBtn.setTextColor(0xFFFFFFFF);
+        closeBtn.setBackgroundColor(0x00000000);
+        closeBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                finish();
+            }
+        });
+        bar.addView(closeBtn);
+        root.addView(bar);
+
+        statusView = new TextView(this);
+        statusView.setText("جاري التحميل...");
+        statusView.setTextSize(13);
+        statusView.setTextColor(0xFF4B5563);
+        statusView.setPadding(dp(12), dp(6), dp(12), dp(6));
+        root.addView(statusView);
+
+        webView = new WebView(this);
+        WebSettings s = webView.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setLoadWithOverviewMode(true);
+        s.setUseWideViewPort(true);
+        s.setBuiltInZoomControls(true);
+        s.setDisplayZoomControls(false);
+        webView.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageStarted(WebView v, String u, Bitmap fav) {
+                statusView.setText("جاري التحميل...");
+            }
+            @Override
+            public void onPageFinished(WebView v, String u) {
+                statusView.setText(u);
+            }
+            @Override
+            public void onReceivedError(WebView v, WebResourceRequest req,
+                                        WebResourceError err) {
+                if (req.isForMainFrame()) {
+                    statusView.setText("تعذر تحميل الصفحة — تحقق من النت وحاول مجدداً");
+                }
+            }
+        });
+        webView.setWebChromeClient(new WebChromeClient());
+        LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.MATCH_PARENT);
+        root.addView(webView, wlp);
+
+        setContentView(root);
+        webView.loadUrl(url);
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (webView != null && webView.canGoBack()) {
+            webView.goBack();
+        } else {
+            super.onBackPressed();
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (webView != null) webView.destroy();
+        super.onDestroy();
+    }
+
+    private int dp(int v) {
+        return Math.round(v * getResources().getDisplayMetrics().density);
+    }
+}

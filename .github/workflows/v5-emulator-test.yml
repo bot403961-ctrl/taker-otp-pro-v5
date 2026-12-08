@@ -1,0 +1,102 @@
+# TAKER OTP Pro v5.1 — emulator test (manual run only)
+#
+# Builds v5.1 from source, boots a HARDWARE-ACCELERATED Android emulator
+# (API 33, x86_64), installs the APK, launches it, screenshots the main
+# screen, and uploads screenshots + UI dump + logcat as artifacts.
+#
+# The takersms API key reaches the build ONLY as the GitHub Secret
+# TAKER_API_KEY_OBF (obfuscated value, never committed, never logged).
+# The APK is debug-signed with a throwaway key generated inside this job —
+# the release keystore is never used here.
+#
+# What this proves: install, launch, no splash hang, no crash on start,
+# main screen renders. What it CANNOT prove: the keyed numbers flow on the
+# user's phone/carrier (runner DNS resolves takersms.eu.cc fine).
+# The job NEVER taps "Get Number" — that would generate a real number on
+# the live account.
+name: v5-emulator-test
+
+on:
+  workflow_dispatch:
+
+jobs:
+  emulator-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Enable KVM (fail loudly if absent)
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          test -r /dev/kvm && test -w /dev/kvm || { echo "::error::/dev/kvm not accessible — hardware acceleration unavailable, refusing software emulation"; exit 1; }
+          ls -l /dev/kvm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
+        run: |
+          yes | sdkmanager --licenses || true
+          sdkmanager "platforms;android-34" "build-tools;34.0.0" "platform-tools" "emulator" "system-images;android-33;google_apis;x86_64"
+
+      - name: Wire local build paths (build.sh uses the workspace layout)
+        run: |
+          mkdir -p "$HOME/workspace/apk-build/pg-otp"
+          ln -sfn "$ANDROID_SDK_ROOT" "$HOME/workspace/apk-build/android-sdk"
+          ln -sfn "$JAVA_HOME" "$HOME/workspace/apk-build/jdk17"
+          ls "$HOME/workspace/apk-build/android-sdk/build-tools/34.0.0" | head -5
+
+      - name: Build v5.1 (key from secret)
+        env:
+          TAKER_API_KEY_OBF: ${{ secrets.TAKER_API_KEY_OBF }}
+        run: bash build.sh
+
+      - name: Debug-sign the APK (throwaway key, generated in this job)
+        run: |
+          export PATH="$HOME/workspace/apk-build/jdk17/bin:$PATH"
+          BT="$HOME/workspace/apk-build/android-sdk/build-tools/34.0.0"
+          keytool -genkeypair -keystore /tmp/debug.keystore -storepass debug123 -alias debug -keypass debug123 -keyalg RSA -keysize 2048 -validity 1 -dname "CN=CI Debug, OU=CI, O=CI, L=CI, ST=CI, C=SD"
+          "$BT/apksigner" sign --ks /tmp/debug.keystore --ks-pass pass:debug123 --key-pass pass:debug123 --ks-key-alias debug --out app-debug.apk "$HOME/workspace/apk-build/pg-otp/pg-otp-5.1-aligned.apk"
+          "$BT/apksigner" verify --verbose app-debug.apk
+
+      - name: Boot emulator and test the app
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          ram-size: 4096M
+          heap-size: 512M
+          disk-size: 8192M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: |
+            adb install -r app-debug.apk
+            adb shell am start -n com.unlimitade.sumonarif/.MainActivity
+            sleep 20
+            adb shell pidof com.unlimitade.sumonarif || { echo "::error::app process is not running after launch"; exit 1; }
+            adb shell screencap -p /sdcard/screen-main.png
+            adb shell uiautomator dump /sdcard/ui-main.xml || true
+            adb pull /sdcard/screen-main.png ./screen-main.png || true
+            adb pull /sdcard/ui-main.xml ./ui-main.xml || true
+            adb logcat -d > logcat.txt || true
+            if grep -q "FATAL EXCEPTION" logcat.txt; then echo "::error::fatal exception found in logcat"; exit 1; fi
+            echo "APP ALIVE, no fatal exception, evidence captured"
+
+      - name: Upload test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: emulator-evidence
+          path: |
+            screen-main.png
+            ui-main.xml
+            logcat.txt

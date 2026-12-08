@@ -1,0 +1,8 @@
+# Build outputs and anything that can carry key material — never commit.
+build/
+*.apk
+*.aab
+*.idsig
+*.keystore
+*.jks
+local.properties

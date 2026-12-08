@@ -1,8 +1,12 @@
-# TAKER OTP Pro v5.0
+# TAKER OTP Pro v5.1
 
 Clean from-scratch rebuild of TAKER OTP Pro (package `com.unlimitade.sumonarif`,
-versionCode 26, versionName 5.0). Built from source with plain `javac` + `d8` +
+versionCode 27, versionName 5.1). Built from source with plain `javac` + `d8` +
 `aapt2` — no Gradle, no ad SDKs, no Firebase, no Unity. About 50 KB.
+
+v5.1 fixes the v5.0 server-reachability bug: the DNS-over-HTTPS fallback
+retry now wraps the request execution (DNS resolves at connect time, so the
+old retry around `open()` never fired).
 
 Organized like the old DGD/XWD apps: a live number card with OTP pending →
 arrived status, tabbed sessions, manual Facebook signup in a WebView tab,
@@ -30,7 +34,7 @@ It is **never** committed to this repo — the source tree keeps the
 
 1. Probes for `/dev/kvm` and **fails loudly** if hardware acceleration is
    absent (never silently falls back to software emulation).
-2. Builds v5.0 from source with the key from the `TAKER_API_KEY_OBF` secret.
+2. Builds v5.1 from source with the key from the `TAKER_API_KEY_OBF` secret.
 3. Debug-signs the APK with a throwaway key generated inside the job.
 4. Boots a hardware-accelerated Android emulator (API 33, x86_64, Pixel 6),
    installs the APK, launches the app, screenshots the main screen, dumps the
