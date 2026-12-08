@@ -35,7 +35,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * TAKER OTP Pro 6.0 — modern single-flow app.
+ * TAKER OTP Pro 6.0.1 — modern single-flow app.
  *
  * ONE workflow, top to bottom, exactly like the originals work:
  *   service + range chip → "جيب رقم يدوي" → ONE live card
@@ -152,7 +152,7 @@ public class MainActivity extends Activity {
 
         // Header: title + status line (status carries the live info).
         TextView title = new TextView(this);
-        title.setText("TAKER OTP Pro 6.0");
+        title.setText("TAKER OTP Pro 6.0.1");
         title.setTextSize(18);
         title.setTextColor(INK);
         title.setTypeface(null, android.graphics.Typeface.BOLD);
