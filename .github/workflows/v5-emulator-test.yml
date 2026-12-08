@@ -18,7 +18,10 @@
 # no Service/Strongest line — toolbar, services, chips, Get Number
 # Manually, live-number card, tabs, floating-windows row. The ranges
 # must be ONE swipeable strip (single row, HorizontalScrollView),
-# not a grid; Get Number must be compact and centered.
+# not a grid; Get Number must be compact and centered. The card
+# must be compact (number + OTP inline, one detail line, small
+# pills); tabs show last-4 digits; no floating-windows label.
+# Tabs must be small compact pills in one tight centered strip.
 # the live public feed must toast + save to history + log). This file
 # lives on branch 6.1.0 and the run triggers from that branch.
 # Screenshots + UI dumps + logcat are uploaded.
@@ -634,6 +637,90 @@ jobs:
                   f"widths={[b[2]-b[0] for _, b in chips]} getbtn={gb}\n")
           else:
               note(False, "Main screen ui-main.xml missing (ranges check)")
+          # --- Compact card + numbered tabs (6.1.0): the live-number
+          # card must be compact — number (15sp) with the OTP inline on
+          # the SAME row, ONE short detail line (country • operator •
+          # status), small centered action pills (Copy Number / Copy Code /
+          # Delete Number each < 400px); NO separate "Status:" line. Tabs
+          # must be labeled with their numbers' last 4 digits ("…0263",
+          # + " ✓" when a code arrived), NOT bare "TAB 1/2/3". The
+          # "Floating windows — tap to open..." label line must be gone
+          # (site buttons directly under card/tabs). Checked on
+          # ui-main.xml; the screenshots are the visual proof.
+          if os.path.exists("ui-main.xml"):
+              d = open("ui-main.xml", encoding="utf-8", errors="replace").read()
+              nodes = re.findall(r'<node [^>]*>', d)
+              def bnds2(n):
+                  m = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n)
+                  return tuple(int(x) for x in m.groups()) if m else None
+              def txt2(n):
+                  m = re.search(r'text="([^"]*)"', n)
+                  return m.group(1) if m else ""
+              num = [(txt2(n), bnds2(n)) for n in nodes
+                     if re.match(r'^\+\d{6,}$', txt2(n)) and bnds2(n)]
+              otp = [(txt2(n), bnds2(n)) for n in nodes
+                     if txt2(n).startswith("OTP:") and bnds2(n)]
+              note(bool(num), f"Card shows a live number: {[t for t, _ in num]}")
+              note(bool(otp), f"Card shows OTP inline: {[t for t, _ in otp]}")
+              if num and otp:
+                  note(abs(num[0][1][1] - otp[0][1][1]) <= 10,
+                       "Number and OTP share one row (OTP inline, not a separate line)")
+                  note(num[0][1][3] - num[0][1][1] <= 60,
+                       f"Number line is small (height {num[0][1][3]-num[0][1][1]}px, 15sp)")
+              note(" • " in d, "Card detail line merges country • operator • status")
+              note("Status:" not in d, "No separate Status: line on the main screen")
+              for lbl in ["Copy Number", "Copy Code", "Delete Number"]:
+                  bb = [bnds2(n) for n in nodes if txt2(n) == lbl and bnds2(n)]
+                  if bb:
+                      note(bb[0][2] - bb[0][0] < 400,
+                           f"{lbl} is a small pill (w={bb[0][2]-bb[0][0]}px)")
+                  else:
+                      note(False, f"{lbl} button not found in main dump")
+              tabs = [txt2(n) for n in nodes if re.match(r'^…\d{4}( ✓)?$', txt2(n))]
+              note(bool(tabs), f"Tabs labeled with last-4 digits: {tabs}")
+              note("TAB 1" not in d and "TAB 2" not in d and "TAB 3" not in d,
+                   "No bare TAB 1/2/3 labels")
+              note("tap to open the site" not in d,
+                   "Floating-windows label line is gone")
+              open("card-check.txt", "w").write(
+                  f"num={[t for t, _ in num]} otp={[t for t, _ in otp]} tabs={tabs}\n")
+          else:
+              note(False, "Main screen ui-main.xml missing (card check)")
+          # --- Compact tabs strip (6.1.0): tabs are small compact
+          # pills in ONE tight centered strip (11sp, wrap-content, 4dp
+          # gaps) — NOT stretched full-width pills (previously each tab
+          # took an equal third of the page). The Agent button sits in the
+          # same strip, compact the same way. Checked on ui-main.xml; the
+          # screenshots are the visual proof.
+          if os.path.exists("ui-main.xml"):
+              d = open("ui-main.xml", encoding="utf-8", errors="replace").read()
+              nodes = re.findall(r'<node [^>]*>', d)
+              def bnds3(n):
+                  m = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n)
+                  return tuple(int(x) for x in m.groups()) if m else None
+              def txt3(n):
+                  m = re.search(r'text="([^"]*)"', n)
+                  return m.group(1) if m else ""
+              strip = [(txt3(n), bnds3(n)) for n in nodes
+                       if (re.match(r'^…\d{4}( ✓)?$', txt3(n)) or txt3(n) == "Agent")
+                       and bnds3(n)]
+              tabs_only = [(t, b) for t, b in strip if t != "Agent"]
+              note(len(tabs_only) >= 1, f"Compact tabs present: {[t for t, _ in tabs_only]}")
+              note(any(t == "Agent" for t, _ in strip), "Agent button in the tabs strip")
+              if strip:
+                  tops = [b[1] for _, b in strip]
+                  widths = [b[2] - b[0] for _, b in strip]
+                  note(max(tops) - min(tops) <= 10,
+                       f"Tabs+Agent in ONE row (tops spread {max(tops)-min(tops)}px)")
+                  note(max(widths) <= 300,
+                       f"Tabs are small pills (max width {max(widths)}px, was ~360 stretched)")
+                  cx = (min(b[0] for _, b in strip) + max(b[2] for _, b in strip)) // 2
+                  note(abs(cx - 540) <= 150,
+                       f"Tabs strip is centered (center x={cx})")
+              open("tabs-check.txt", "w").write(
+                  f"strip={[(t, b) for t, b in strip]}\n")
+          else:
+              note(False, "Main screen ui-main.xml missing (tabs check)")
           # --- Screen results: any FAIL line fails the job.
           if os.path.exists("screen-results.txt"):
               res = open("screen-results.txt").read()
@@ -678,6 +765,8 @@ jobs:
             screen-main-late.png
             mainscreen-check.txt
             ranges-check.txt
+            card-check.txt
+            tabs-check.txt
             ui-main.xml
             logcat.txt
             screen-results.txt
