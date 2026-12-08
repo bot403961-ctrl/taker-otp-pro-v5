@@ -116,13 +116,10 @@ jobs:
             # button (found by its content-desc in the UI dump), screenshot.
             adb shell appops set --uid com.unlimitade.sumonarif SYSTEM_ALERT_WINDOW allow
             sleep 2
-            LINE=$(grep 'content-desc="float_facebook"' ui-main.xml | head -1)
-            [ -n "$LINE" ] || { echo "::error::float_facebook button not found in UI dump"; exit 1; }
-            B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p')
-            set -- $B
-            X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 ))
-            echo "tapping float_facebook at $X,$Y"
-            adb shell input tap $X $Y
+            # NOTE: the runner executes every script line in its own `sh -c`,
+            # so shell variables do NOT survive between lines — the whole
+            # tap computation must be ONE line.
+            LINE=$(grep 'content-desc="float_facebook"' ui-main.xml | head -1); [ -n "$LINE" ] || { echo "::error::float_facebook button not found in UI dump"; exit 1; }; B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping float_facebook at $X,$Y"; adb shell input tap $X $Y
             sleep 5
             adb shell screencap -p /sdcard/screen-float.png
             adb shell uiautomator dump /sdcard/ui-float.xml || true
