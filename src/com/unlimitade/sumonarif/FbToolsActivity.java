@@ -1,6 +1,7 @@
 package com.unlimitade.sumonarif;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Build;
 import android.os.Bundle;
@@ -79,16 +80,17 @@ public class FbToolsActivity extends Activity {
         statusView.setPadding(0, UiKit.dp(this, 4), 0, UiKit.dp(this, 8));
         root.addView(statusView);
 
-        // ---------- (3) Save Cookies ----------
-        root.addView(UiKit.label(this, "Saved cookies"));
+        // ---------- Cookies (3): save / read + saved sets ----------
+        LinearLayout cookiesCard = section("Cookies");
+        cookiesCard.addView(UiKit.label(this, "Saved cookies"));
         cookieView = UiKit.body(this, "No cookies read yet");
         cookieView.setPadding(0, UiKit.dp(this, 4), 0, UiKit.dp(this, 4));
-        root.addView(cookieView);
+        cookiesCard.addView(cookieView);
 
         nameField = new EditText(this);
         nameField.setHint("Cookie set name (e.g. account 1)");
         nameField.setTextSize(12);
-        root.addView(nameField);
+        cookiesCard.addView(nameField);
 
         LinearLayout row1 = UiKit.row(this);
         row1.setPadding(0, UiKit.dp(this, 4), 0, UiKit.dp(this, 8));
@@ -110,13 +112,15 @@ public class FbToolsActivity extends Activity {
         });
         UiKit.addWeighted(row1, saveBtn, this);
         UiKit.addWeighted(row1, readBtn, this);
-        root.addView(row1);
+        cookiesCard.addView(row1);
 
         savedList = new LinearLayout(this);
         savedList.setOrientation(LinearLayout.VERTICAL);
-        root.addView(savedList);
+        cookiesCard.addView(savedList);
+        root.addView(cookiesCard);
 
-        // ---------- (4) Copy UID + (20) Copy Dev ----------
+        // ---------- Account (4) (20) (13) (14) ----------
+        LinearLayout accountCard = section("Account");
         LinearLayout row2 = UiKit.row(this);
         row2.setPadding(0, UiKit.dp(this, 4), 0, UiKit.dp(this, 8));
         Button uidBtn = UiKit.iconButton(this, "Copy UID",
@@ -137,10 +141,46 @@ public class FbToolsActivity extends Activity {
         });
         UiKit.addWeighted(row2, uidBtn, this);
         UiKit.addWeighted(row2, devBtn, this);
-        root.addView(row2);
+        accountCard.addView(row2);
 
-        // ---------- (7) Site-variant switcher ----------
-        root.addView(UiKit.label(this, "Facebook site variant"));
+        Button accBtn = UiKit.iconButton(this, "Accounts Center",
+                UiKit.CHIP_OFF, UiKit.INK, "user", UiKit.INK);
+        accBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                prefs.edit().putString("fb_custom_url", ACC_CENTER_URL).apply();
+                setStatus("Accounts Center will load on next start");
+            }
+        });
+        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        alp.setMargins(0, UiKit.dp(this, 8), 0, 0);
+        accBtn.setLayoutParams(alp);
+        accountCard.addView(accBtn);
+
+        // (14) Save 2FA lives in the Authenticator screen (TotpActivity)
+        // — this button opens it from the Account group.
+        Button save2faBtn = UiKit.iconButton(this, "Save 2FA",
+                UiKit.CHIP_OFF, UiKit.INK, "key", UiKit.INK);
+        save2faBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                startActivity(new Intent(FbToolsActivity.this,
+                        TotpActivity.class));
+            }
+        });
+        LinearLayout.LayoutParams s2lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        s2lp.setMargins(0, UiKit.dp(this, 8), 0, 0);
+        save2faBtn.setLayoutParams(s2lp);
+        accountCard.addView(save2faBtn);
+        root.addView(accountCard);
+
+        // ---------- Browser (7) (8) (12) ----------
+        LinearLayout browserCard = section("Browser");
+        browserCard.addView(UiKit.label(this, "Facebook site variant"));
         LinearLayout varRowA = UiKit.row(this);
         varRowA.setPadding(0, UiKit.dp(this, 4), 0, UiKit.dp(this, 4));
         LinearLayout varRowB = UiKit.row(this);
@@ -159,16 +199,15 @@ public class FbToolsActivity extends Activity {
             variantBtns[i] = b;
             UiKit.addWeighted(i < 2 ? varRowA : varRowB, b, this);
         }
-        root.addView(varRowA);
-        root.addView(varRowB);
+        browserCard.addView(varRowA);
+        browserCard.addView(varRowB);
         paintVariants();
 
-        // ---------- (8) Load URL manually ----------
-        root.addView(UiKit.label(this, "Load URL manually"));
+        browserCard.addView(UiKit.label(this, "Load URL manually"));
         urlField = new EditText(this);
         urlField.setHint("https://...");
         urlField.setTextSize(12);
-        root.addView(urlField);
+        browserCard.addView(urlField);
         Button saveUrlBtn = UiKit.iconButton(this, "Save URL — loads on next start",
                 UiKit.BLUE, 0xFFFFFFFF, "save", 0xFFFFFFFF);
         saveUrlBtn.setOnClickListener(new View.OnClickListener() {
@@ -182,9 +221,8 @@ public class FbToolsActivity extends Activity {
                 LinearLayout.LayoutParams.WRAP_CONTENT);
         ulp.setMargins(0, UiKit.dp(this, 4), 0, UiKit.dp(this, 8));
         saveUrlBtn.setLayoutParams(ulp);
-        root.addView(saveUrlBtn);
+        browserCard.addView(saveUrlBtn);
 
-        // ---------- (12) Desktop mode ----------
         desktopBtn = UiKit.iconButton(this, "Desktop Mode: OFF",
                 UiKit.CHIP_OFF, UiKit.INK, "globe", UiKit.INK);
         desktopBtn.setOnClickListener(new View.OnClickListener() {
@@ -193,28 +231,53 @@ public class FbToolsActivity extends Activity {
                 toggleDesktop();
             }
         });
-        root.addView(desktopBtn);
+        browserCard.addView(desktopBtn);
         paintDesktop();
+        root.addView(browserCard);
 
-        // ---------- (13) Acc Center ----------
-        Button accBtn = UiKit.iconButton(this, "Accounts Center",
-                UiKit.CHIP_OFF, UiKit.INK, "user", UiKit.INK);
-        accBtn.setOnClickListener(new View.OnClickListener() {
+        // ---------- Authenticator (27): its own section, full-width
+        // blue button so it is clearly visible, not buried. ----------
+        LinearLayout authCard = section("Authenticator");
+        authCard.addView(UiKit.label(this,
+                "Generate 2FA codes from your saved secrets"));
+        Button totpBtn = UiKit.iconButton(this, "Open Authenticator (TOTP)",
+                UiKit.BLUE, 0xFFFFFFFF, "key", 0xFFFFFFFF);
+        totpBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                prefs.edit().putString("fb_custom_url", ACC_CENTER_URL).apply();
-                setStatus("Accounts Center will load on next start");
+                startActivity(new Intent(FbToolsActivity.this,
+                        TotpActivity.class));
             }
         });
-        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT);
-        alp.setMargins(0, UiKit.dp(this, 8), 0, 0);
-        accBtn.setLayoutParams(alp);
-        root.addView(accBtn);
+        tlp.setMargins(0, UiKit.dp(this, 4), 0, 0);
+        totpBtn.setLayoutParams(tlp);
+        authCard.addView(totpBtn);
+        root.addView(authCard);
 
         setContentView(scroll);
         refreshSavedList();
+    }
+
+    /** One labeled group in its own card — the screen reads as four
+     *  clear sections instead of one long mixed list (6.1.1). */
+    private LinearLayout section(String heading) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(UiKit.cardBg(this));
+        card.setPadding(UiKit.dp(this, 12), UiKit.dp(this, 10),
+                UiKit.dp(this, 12), UiKit.dp(this, 12));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, 0, 0, UiKit.dp(this, 10));
+        card.setLayoutParams(lp);
+        TextView h = UiKit.title(this, heading);
+        h.setPadding(0, 0, 0, UiKit.dp(this, 6));
+        card.addView(h);
+        return card;
     }
 
     private void setStatus(String msg) {
