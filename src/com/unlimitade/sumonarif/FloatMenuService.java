@@ -149,7 +149,7 @@ public class FloatMenuService extends Service {
 
         TextView b = new TextView(this);
         b.setText("•••");
-        b.setTextSize(16);
+        b.setTextSize(14);
         b.setTextColor(0xFFFFFFFF);
         b.setGravity(Gravity.CENTER);
         GradientDrawable bg = new GradientDrawable();
@@ -235,7 +235,7 @@ public class FloatMenuService extends Service {
         root.setPadding(dp(12), dp(10), dp(12), dp(10));
 
         TextView title = UiKit.title(this, "Quick Menu");
-        title.setTextSize(15);
+        title.setTextSize(13);
         root.addView(title);
 
         // (42) Latest arrived code, with one-tap Copy.
@@ -244,7 +244,7 @@ public class FloatMenuService extends Service {
         TextView codeLabel = UiKit.label(this, "Latest code:");
         codeRow.addView(codeLabel);
         latestCodeView = UiKit.body(this, "—");
-        latestCodeView.setTextSize(16);
+        latestCodeView.setTextSize(14);
         latestCodeView.setTextColor(UiKit.BLUE_DARK);
         latestCodeView.setTypeface(null, android.graphics.Typeface.BOLD);
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
@@ -252,8 +252,8 @@ public class FloatMenuService extends Service {
         clp.setMargins(dp(6), 0, dp(6), 0);
         latestCodeView.setLayoutParams(clp);
         codeRow.addView(latestCodeView);
-        copyLatestBtn = UiKit.pillButton(this, "Copy",
-                UiKit.BLUE, 0xFFFFFFFF);
+        copyLatestBtn = UiKit.iconButton(this, "Copy",
+                UiKit.BLUE, 0xFFFFFFFF, "copy", 0xFFFFFFFF);
         copyLatestBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -270,14 +270,14 @@ public class FloatMenuService extends Service {
         root.addView(pasteNote);
         refreshLatestCode();
 
-        addMenuButton(root, "Get Mail", TempMailActivity.class);
-        addMenuButton(root, "Get Password", SignupPresetsActivity.class);
-        addMenuButton(root, "Get 2FA", TotpActivity.class);
-        addMenuButton(root, "Get Code", OtpHistoryActivity.class);
-        addMenuButton(root, "Get Old Code", OtpHistoryActivity.class);
+        addMenuButton(root, "Get Mail", "mail", TempMailActivity.class);
+        addMenuButton(root, "Get Password", "key", SignupPresetsActivity.class);
+        addMenuButton(root, "Get 2FA", "key", TotpActivity.class);
+        addMenuButton(root, "Get Code", "hash", OtpHistoryActivity.class);
+        addMenuButton(root, "Get Old Code", "history", OtpHistoryActivity.class);
 
-        Button closeMenuBtn = UiKit.pillButton(this, "Close Menu",
-                UiKit.CHIP_OFF, UiKit.INK);
+        Button closeMenuBtn = UiKit.iconButton(this, "Close Menu",
+                UiKit.CHIP_OFF, UiKit.INK, "close", UiKit.INK);
         closeMenuBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -285,8 +285,8 @@ public class FloatMenuService extends Service {
             }
         });
         root.addView(fullWidth(closeMenuBtn));
-        Button hideBtn = UiKit.pillButton(this, "Hide Bubble",
-                0xFFFEE2E2, 0xFFB91C1C);
+        Button hideBtn = UiKit.iconButton(this, "Hide Bubble",
+                0xFFFEE2E2, 0xFFB91C1C, "eye", 0xFFB91C1C);
         hideBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -319,9 +319,10 @@ public class FloatMenuService extends Service {
         }
     }
 
-    private void addMenuButton(LinearLayout root, String label,
+    private void addMenuButton(LinearLayout root, String label, String kind,
                                final Class<?> target) {
-        Button b = UiKit.pillButton(this, label, 0xFFFFFFFF, UiKit.INK);
+        Button b = UiKit.iconButton(this, label, 0xFFFFFFFF, UiKit.INK,
+                kind, UiKit.INK);
         b.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
