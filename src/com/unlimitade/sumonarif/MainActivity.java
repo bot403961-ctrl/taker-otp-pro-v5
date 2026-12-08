@@ -1,7 +1,6 @@
 package com.unlimitade.sumonarif;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -35,10 +34,10 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * TAKER OTP Pro 6.0.1 — modern single-flow app.
+ * TAKER OTP Pro 6.0.2 — modern single-flow app.
  *
  * ONE workflow, top to bottom, exactly like the originals work:
- *   service + range chip → "جيب رقم يدوي" → ONE live card
+ *   service + range chip → "Get Number Manually" → ONE live card
  *   (number + country + operator + status + OTP inline)
  *   → OTP arrives (poll from launch, all slots, public-feed fallback)
  *   → notification + auto-copy → paste it in the Facebook WebView.
@@ -46,13 +45,13 @@ import org.json.JSONObject;
  *
  * Nothing here is a standalone panel. Anything that could not connect
  * into this flow was removed: temp-mail links, TOTP, proxy, traffic
- * and history panels, the 4-tab bar, the separate "الكود" box.
+ * and history panels, the 4-tab bar, the separate "Code" box.
  * Every button does a real API or local action — no website links.
  */
 public class MainActivity extends Activity {
 
     private static final String[] SERVICES = {"facebook", "whatsapp"};
-    private static final String[] SERVICE_AR = {"فيسبوك", "واتساب"};
+    private static final String[] SERVICE_NAMES = {"Facebook", "WhatsApp"};
     private static final String FB_SIGNUP_URL = "https://m.facebook.com/reg";
     private static final long POLL_TICK_MS = 8000;
     private static final String OTP_CHANNEL_ID = "taker_otp_arrival";
@@ -92,8 +91,6 @@ public class MainActivity extends Activity {
     private int pollSlotIdx = 0;
 
     // Live data.
-    private int totalOtpArrived = 0;
-    private int recentMsgCount = 0;
     private String[] liveRanges = new String[0];
     private int[] liveHits = new int[0];
     private String strongestRange = "";
@@ -113,12 +110,11 @@ public class MainActivity extends Activity {
     private TextView cardOtpView;
     private Button copyNumBtn;
     private Button copyOtpBtn;
-    private Button checkNowBtn;
     private Button delNumBtn;
-    private TextView countersView;
     private LinearLayout tabsRow;
     private WebView webView;
     private TextView overlayStateView;
+    private LinearLayout overlayRow;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -152,40 +148,37 @@ public class MainActivity extends Activity {
 
         // Header: title + status line (status carries the live info).
         TextView title = new TextView(this);
-        title.setText("TAKER OTP Pro 6.0.1");
+        title.setText("TAKER OTP Pro 6.0.2");
         title.setTextSize(18);
         title.setTextColor(INK);
         title.setTypeface(null, android.graphics.Typeface.BOLD);
         root.addView(title);
 
         statusView = new TextView(this);
-        statusView.setText("جارٍ التحميل");
+        statusView.setText("Loading");
         statusView.setTextSize(12);
         statusView.setTextColor(GRAY);
         statusView.setPadding(0, dp(2), 0, dp(6));
         root.addView(statusView);
 
-        // Toolbar: two real actions on the working surface. (No Facebook
+        // Toolbar: one small real action (clear the WebView's cookies +
+        // cache to start a fresh signup), right-aligned. (No Facebook
         // button here — Facebook is already the service selector below.)
         LinearLayout toolbar = new LinearLayout(this);
         toolbar.setOrientation(LinearLayout.HORIZONTAL);
         toolbar.setPadding(0, 0, 0, dp(8));
-        Button accountBtn = makePillButton("حسابي", 0xFFFFFFFF, INK);
-        accountBtn.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                showAccountSummary();
-            }
-        });
-        Button clearBtn = makePillButton("مسح الويب", 0xFFFFFFFF, INK);
+        View spacer = new View(this);
+        spacer.setLayoutParams(new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        toolbar.addView(spacer);
+        Button clearBtn = makePillButton("Clear Web", 0xFFFFFFFF, INK);
         clearBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 clearWebData();
             }
         });
-        addWeighted(toolbar, accountBtn);
-        addWeighted(toolbar, clearBtn);
+        toolbar.addView(clearBtn);
         root.addView(toolbar);
 
         // Service segmented control.
@@ -194,7 +187,7 @@ public class MainActivity extends Activity {
         svcRow.setPadding(0, 0, 0, dp(6));
         for (int i = 0; i < 2; i++) {
             final int idx = i;
-            Button b = makePillButton(SERVICE_AR[i], 0xFFFFFFFF, INK);
+            Button b = makePillButton(SERVICE_NAMES[i], 0xFFFFFFFF, INK);
             b.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -214,7 +207,7 @@ public class MainActivity extends Activity {
 
         // Strongest-range line (live).
         serviceLine = new TextView(this);
-        serviceLine.setText("جارٍ معرفة أقوى نطاق");
+        serviceLine.setText("Finding the strongest range");
         serviceLine.setTextSize(12);
         serviceLine.setTextColor(GRAY);
         serviceLine.setPadding(0, 0, 0, dp(6));
@@ -228,9 +221,9 @@ public class MainActivity extends Activity {
         root.addView(chipsRow);
 
         // Manual get-number — the only way to take a number.
-        Button getBtn = makePillButton("جيب رقم يدوي", BLUE, 0xFFFFFFFF);
-        getBtn.setTextSize(16);
-        getBtn.setPadding(0, dp(10), 0, dp(10));
+        Button getBtn = makePillButton("Get Number Manually", BLUE, 0xFFFFFFFF);
+        getBtn.setTextSize(14);
+        getBtn.setPadding(0, dp(8), 0, dp(8));
         getBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -251,7 +244,7 @@ public class MainActivity extends Activity {
         card.setLayoutParams(clp);
 
         cardNumberView = new TextView(this);
-        cardNumberView.setText("لا يوجد رقم بعد — اضغط «جيب رقم يدوي»");
+        cardNumberView.setText("No number yet — tap “Get Number Manually”");
         cardNumberView.setTextSize(20);
         cardNumberView.setTextColor(INK);
         cardNumberView.setTypeface(null, android.graphics.Typeface.BOLD);
@@ -263,7 +256,7 @@ public class MainActivity extends Activity {
         card.addView(cardMetaView);
 
         cardStatusView = new TextView(this);
-        cardStatusView.setText("الحالة: —");
+        cardStatusView.setText("Status: —");
         cardStatusView.setTextSize(13);
         cardStatusView.setTextColor(GRAY);
         card.addView(cardStatusView);
@@ -278,28 +271,21 @@ public class MainActivity extends Activity {
 
         LinearLayout cardActions = new LinearLayout(this);
         cardActions.setOrientation(LinearLayout.HORIZONTAL);
-        copyNumBtn = makePillButton("نسخ الرقم", CHIP_OFF, INK);
+        copyNumBtn = makePillButton("Copy Number", CHIP_OFF, INK);
         copyNumBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 copySlotNumber();
             }
         });
-        copyOtpBtn = makePillButton("نسخ الكود", CHIP_OFF, INK);
+        copyOtpBtn = makePillButton("Copy Code", CHIP_OFF, INK);
         copyOtpBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 copySlotOtp();
             }
         });
-        checkNowBtn = makePillButton("تحقق الآن", CHIP_OFF, INK);
-        checkNowBtn.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                checkOtpSlot(slots[activeSlot], false);
-            }
-        });
-        delNumBtn = makePillButton("احذف الرقم", 0xFFFEE2E2, 0xFFB91C1C);
+        delNumBtn = makePillButton("Delete Number", 0xFFFEE2E2, 0xFFB91C1C);
         delNumBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -308,21 +294,10 @@ public class MainActivity extends Activity {
         });
         addWeighted(cardActions, copyNumBtn);
         addWeighted(cardActions, copyOtpBtn);
-        addWeighted(cardActions, checkNowBtn);
         addWeighted(cardActions, delNumBtn);
         card.addView(cardActions);
         root.addView(card);
 
-        // Live counters — hidden until there is something real to count.
-        // Total OTP shows only after a code actually arrived for HIS
-        // numbers; the live-message count is platform traffic, labeled so.
-        countersView = new TextView(this);
-        countersView.setTextSize(13);
-        countersView.setTextColor(GRAY);
-        countersView.setGravity(Gravity.CENTER);
-        countersView.setPadding(0, dp(2), 0, dp(4));
-        countersView.setVisibility(View.GONE);
-        root.addView(countersView);
 
         // Slot tabs — only slots that hold a number. No empty tabs.
         tabsRow = new LinearLayout(this);
@@ -334,7 +309,7 @@ public class MainActivity extends Activity {
         // Floating windows — the real sites, actually floating. Placed
         // ABOVE the WebView so they can never be pushed off-screen.
         TextView floatLabel = new TextView(this);
-        floatLabel.setText("نوافذ عائمة — اضغط لفتح الموقع في نافذة فوق التطبيقات");
+        floatLabel.setText("Floating windows — tap to open the site in a window over apps");
         floatLabel.setTextSize(12);
         floatLabel.setTextColor(GRAY);
         floatLabel.setPadding(0, dp(6), 0, dp(4));
@@ -343,7 +318,7 @@ public class MainActivity extends Activity {
         LinearLayout floatRow = new LinearLayout(this);
         floatRow.setOrientation(LinearLayout.HORIZONTAL);
         floatRow.setPadding(0, 0, 0, dp(4));
-        String[] floatNames = {"فيسبوك", "إنستغرام", "جيميل", "تيك توك"};
+        String[] floatNames = {"Facebook", "Instagram", "Gmail", "TikTok"};
         String[] floatUrls = {"https://m.facebook.com",
                 "https://www.instagram.com",
                 "https://mail.google.com/mail/mu/mp/11/",
@@ -366,17 +341,18 @@ public class MainActivity extends Activity {
         root.addView(floatRow);
 
         // Permission row — stacked vertically so the button can never be
-        // cut at the screen edge.
-        LinearLayout overlayRow = new LinearLayout(this);
+        // cut at the screen edge. Hidden entirely once permission is
+        // granted (6.0.2 audit): it only announced a background state.
+        overlayRow = new LinearLayout(this);
         overlayRow.setOrientation(LinearLayout.VERTICAL);
         overlayRow.setPadding(0, 0, 0, dp(4));
         overlayStateView = new TextView(this);
-        overlayStateView.setText("إذن النوافذ العائمة: جارٍ الفحص");
+        overlayStateView.setText("Floating window permission: checking");
         overlayStateView.setTextSize(12);
         overlayStateView.setTextColor(GRAY);
         overlayStateView.setGravity(Gravity.CENTER);
         overlayStateView.setPadding(0, 0, 0, dp(4));
-        Button grantBtn = makePillButton("منح الإذن", CHIP_OFF, INK);
+        Button grantBtn = makePillButton("Grant Permission", CHIP_OFF, INK);
         grantBtn.setLayoutParams(new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT));
@@ -392,7 +368,7 @@ public class MainActivity extends Activity {
 
         // Facebook WebView — the main working surface, fills the rest.
         TextView webLabel = new TextView(this);
-        webLabel.setText("التسجيل في فيسبوك — املأ البيانات بنفسك");
+        webLabel.setText("Facebook signup — fill in the details yourself");
         webLabel.setTextSize(12);
         webLabel.setTextColor(GRAY);
         webLabel.setPadding(0, 0, 0, dp(4));
@@ -414,7 +390,7 @@ public class MainActivity extends Activity {
         webView.setWebViewClient(new WebViewClient() {
             @Override
             public void onPageFinished(WebView view, String url) {
-                setStatus("صفحة فيسبوك جاهزة — املأ البيانات بنفسك");
+                setStatus("Facebook page ready — fill in the details yourself");
             }
         });
         webView.loadUrl(FB_SIGNUP_URL);
@@ -460,15 +436,17 @@ public class MainActivity extends Activity {
         return d;
     }
 
+    // 6.0.2: small compact buttons — same size everywhere, no oversized
+    // pills dominating the screen.
     private Button makePillButton(String text, int bg, int fg) {
         Button b = new Button(this);
         b.setText(text);
-        b.setTextSize(13);
+        b.setTextSize(12);
         b.setTextColor(fg);
         b.setBackground(pillBg(bg));
         b.setMinWidth(0);
         b.setMinimumWidth(0);
-        b.setPadding(dp(10), dp(8), dp(10), dp(8));
+        b.setPadding(dp(8), dp(6), dp(8), dp(6));
         return b;
     }
 
@@ -518,7 +496,7 @@ public class MainActivity extends Activity {
 
     private void copyText(String text, String doneMsg) {
         if (text == null || text.length() == 0) {
-            toast("لا يوجد شيء لنسخه");
+            toast("Nothing to copy");
             return;
         }
         try {
@@ -529,7 +507,7 @@ public class MainActivity extends Activity {
             }
             if (doneMsg != null) toast(doneMsg);
         } catch (Exception e) {
-            toast("تعذر النسخ");
+            toast("Copy failed");
         }
     }
 
@@ -563,36 +541,6 @@ public class MainActivity extends Activity {
         return d;
     }
 
-    /** Live account summary from the same live state as the card —
-     *  numbers held, codes arrived, strongest range. No fake data. */
-    private void showAccountSummary() {
-        int held = 0;
-        StringBuilder nums = new StringBuilder();
-        for (int i = 0; i < 3; i++) {
-            if (slots[i].hasNumber()) {
-                held++;
-                if (nums.length() > 0) nums.append("\n");
-                nums.append("+").append(slots[i].number);
-                if (slots[i].otp.length() > 0) {
-                    nums.append(" — الكود: ").append(slots[i].otp);
-                } else {
-                    nums.append(" — بانتظار الكود");
-                }
-            }
-        }
-        String msg = "الخدمة: " + SERVICE_AR[chosenService]
-                + "\nأقوى نطاق: "
-                + (strongestRange.length() > 0 ? strongestRange : "—")
-                + "\nأرقامك الآن: " + held
-                + "\nأكواد وصلت: " + totalOtpArrived
-                + (held > 0 ? "\n\n" + nums.toString() : "\nلا توجد أرقام بعد");
-        new AlertDialog.Builder(this)
-                .setTitle("حسابي — أرقام حية")
-                .setMessage(msg)
-                .setPositiveButton("حسناً", null)
-                .show();
-    }
-
     /** Clear the Facebook WebView's cookies + cache (local action). */
     private void clearWebData() {
         try {
@@ -604,7 +552,7 @@ public class MainActivity extends Activity {
             webView.clearHistory();
         } catch (Exception ignored) {}
         webView.loadUrl(FB_SIGNUP_URL);
-        toast("تم مسح بيانات الويب");
+        toast("Web data cleared");
     }
 
     // ---------- Floating windows (must actually float) ----------
@@ -612,8 +560,8 @@ public class MainActivity extends Activity {
     private void openFloat(String title, String url) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
                 && !Settings.canDrawOverlays(this)) {
-            toastLong("النوافذ العائمة تحتاج إذن «العرض فوق التطبيقات» — "
-                    + "اضغط «منح الإذن» أولاً");
+            toastLong("Floating windows need the “Display over other apps” permission — "
+                    + "tap “Grant Permission” first");
             grantOverlay();
             return;
         }
@@ -629,8 +577,8 @@ public class MainActivity extends Activity {
     }
 
     private void grantOverlay() {
-        toastLong("سيتم فتح إعدادات «العرض فوق التطبيقات» — فعّل الخيار "
-                + "للتطبيق ثم ارجع هنا");
+        toastLong("Opening the “Display over other apps” settings — enable it "
+                + "for the app, then come back here");
         Intent i = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                 Uri.parse("package:" + getPackageName()));
         startActivity(i);
@@ -640,17 +588,18 @@ public class MainActivity extends Activity {
         runOnUiThread(new Runnable() {
             @Override
             public void run() {
-                if (overlayStateView == null) return;
+                if (overlayStateView == null || overlayRow == null) return;
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                     if (Settings.canDrawOverlays(MainActivity.this)) {
-                        overlayStateView.setText(
-                                "إذن النوافذ العائمة: ممنوح ✓");
+                        // Granted: nothing to do here — hide the row.
+                        overlayRow.setVisibility(View.GONE);
                     } else {
+                        overlayRow.setVisibility(View.VISIBLE);
                         overlayStateView.setText(
-                                "إذن النوافذ العائمة: غير ممنوح");
+                                "Floating window permission: not granted");
                     }
                 } else {
-                    overlayStateView.setText("غير مطلوب في هذا الإصدار");
+                    overlayRow.setVisibility(View.GONE);
                 }
             }
         });
@@ -670,7 +619,7 @@ public class MainActivity extends Activity {
                     filled++;
                     final int idx = i;
                     Button b = makePillButton(
-                            "تبويب " + (i + 1)
+                            "Tab " + (i + 1)
                                     + (slots[i].otp.length() > 0 ? " ✓" : ""),
                             i == activeSlot ? BLUE : CHIP_OFF,
                             i == activeSlot ? 0xFFFFFFFF : INK);
@@ -689,15 +638,15 @@ public class MainActivity extends Activity {
                 if (s.hasNumber()) {
                     cardNumberView.setText("+" + s.number);
                     if (s.country.length() > 0 || s.operator.length() > 0) {
-                        cardMetaView.setText("الدولة: " + s.country
+                        cardMetaView.setText("Country: " + s.country
                                 + (s.operator.length() > 0
-                                        ? "  |  الشبكة: " + s.operator : ""));
+                                        ? "  |  Network: " + s.operator : ""));
                     } else {
                         String p = s.number.length() >= 5
                                 ? s.number.substring(0, 5) + "XXX" : s.number;
-                        cardMetaView.setText("النطاق: " + p);
+                        cardMetaView.setText("Range: " + p);
                     }
-                    cardStatusView.setText("الحالة: " + s.status);
+                    cardStatusView.setText("Status: " + s.status);
                     cardStatusView.setTextColor(
                             s.otp.length() > 0 ? GREEN : GRAY);
                     cardOtpView.setText("OTP: "
@@ -705,9 +654,9 @@ public class MainActivity extends Activity {
                     cardOtpView.setTextColor(
                             s.otp.length() > 0 ? GREEN : BLUE_DARK);
                 } else {
-                    cardNumberView.setText("لا يوجد رقم بعد — اضغط «جيب رقم يدوي»");
+                    cardNumberView.setText("No number yet — tap “Get Number Manually”");
                     cardMetaView.setText("");
-                    cardStatusView.setText("الحالة: —");
+                    cardStatusView.setText("Status: —");
                     cardStatusView.setTextColor(GRAY);
                     cardOtpView.setText("OTP: —");
                     cardOtpView.setTextColor(BLUE_DARK);
@@ -720,40 +669,14 @@ public class MainActivity extends Activity {
                 copyNumBtn.setAlpha(hasNum ? 1f : 0.4f);
                 copyOtpBtn.setEnabled(hasOtp);
                 copyOtpBtn.setAlpha(hasOtp ? 1f : 0.4f);
-                checkNowBtn.setEnabled(hasNum);
-                checkNowBtn.setAlpha(hasNum ? 1f : 0.4f);
                 delNumBtn.setEnabled(hasNum);
                 delNumBtn.setAlpha(hasNum ? 1f : 0.4f);
             }
         });
     }
 
-    private void updateCounters() {
-        runOnUiThread(new Runnable() {
-            @Override
-            public void run() {
-                // Nothing real to count yet — hide the row entirely instead
-                // of showing a decorative zero.
-                if (totalOtpArrived == 0 && recentMsgCount == 0) {
-                    countersView.setVisibility(View.GONE);
-                    return;
-                }
-                countersView.setVisibility(View.VISIBLE);
-                StringBuilder sb = new StringBuilder();
-                if (totalOtpArrived > 0) {
-                    sb.append("أكواد وصلت لك: ").append(totalOtpArrived);
-                }
-                if (recentMsgCount > 0) {
-                    if (sb.length() > 0) sb.append("   |   ");
-                    sb.append("رسائل المنصة الحية: ").append(recentMsgCount);
-                }
-                countersView.setText(sb.toString());
-            }
-        });
-    }
-
     /** Build range chips from the live /api/services ranges, best first.
-     *  Tapping a chip selects that range for "جيب رقم يدوي". */
+     *  Tapping a chip selects that range for "Get Number Manually". */
     private void buildChips() {
         runOnUiThread(new Runnable() {
             @Override
@@ -761,7 +684,7 @@ public class MainActivity extends Activity {
                 chipsRow.removeAllViews();
                 if (liveRanges.length == 0) {
                     TextView t = new TextView(MainActivity.this);
-                    t.setText("لا توجد نطاقات لهذه الخدمة حالياً");
+                    t.setText("No ranges for this service right now");
                     t.setTextSize(13);
                     t.setTextColor(GRAY);
                     chipsRow.addView(t);
@@ -800,9 +723,7 @@ public class MainActivity extends Activity {
                     final String range = liveRanges[ri];
                     final String prefix = stripX(range);
                     chipPrefixes[k] = prefix;
-                    Button b = makePillButton(range + (liveHits[ri] > 0
-                            ? " (" + liveHits[ri] + ")" : ""),
-                            CHIP_OFF, INK);
+                    Button b = makePillButton(range, CHIP_OFF, INK);
                     b.setTextSize(12);
                     final int kk = k;
                     b.setOnClickListener(new View.OnClickListener() {
@@ -810,7 +731,7 @@ public class MainActivity extends Activity {
                         public void onClick(View v) {
                             selectedChipPrefix = chipPrefixes[kk];
                             paintChips();
-                            setStatus("النطاق المختار: " + range);
+                            setStatus("Selected range: " + range);
                         }
                     });
                     chipBtns[k] = b;
@@ -849,17 +770,17 @@ public class MainActivity extends Activity {
      *  moment they appear. */
     private void restoreLiveNumbers() {
         if (!KeyVault.hasKey()) {
-            setStatus("لا يوجد مفتاح API مضمّن — الأرقام غير متاحة");
+            setStatus("No API key built in — numbers unavailable");
             return;
         }
-        setStatus("جاري تحميل أرقامك الحية");
+        setStatus("Loading your live numbers");
         bg.execute(new Runnable() {
             @Override
             public void run() {
                 try {
                     ApiClient.Result r = api.takerGet("/api/numbers/list", true);
                     if (r.code != 200) {
-                        setStatus("تعذر تحميل الأرقام (خطأ " + r.code + ")");
+                        setStatus("Could not load numbers (error " + r.code + ")");
                         return;
                     }
                     JSONObject j = new JSONObject(r.body);
@@ -875,18 +796,18 @@ public class MainActivity extends Activity {
                             s.country = o.optString("country", "");
                             s.operator = o.optString("operator", "");
                             s.otp = "";
-                            s.status = "بانتظار الكود";
+                            s.status = "Waiting for code";
                         }
                     }
                     if (n > 0) {
-                        setStatus("تم تحميل " + n + " رقم حي من حسابك");
+                        setStatus("Loaded " + n + " live numbers from your account");
                     } else {
-                        setStatus("لا توجد أرقام مخصصة لك حالياً");
+                        setStatus("No numbers assigned to you right now");
                     }
                     renderSlots();
                     schedulePoll();
                 } catch (Exception e) {
-                    setStatus("تعذر الوصول للخادم — " + diag(e));
+                    setStatus("Could not reach the server — " + diag(e));
                 }
             }
         });
@@ -903,7 +824,7 @@ public class MainActivity extends Activity {
                 try {
                     ApiClient.Result rs = api.takerGet("/api/services", false);
                     if (rs.code != 200) {
-                        setService("تعذر تحميل الخدمات (خطأ " + rs.code + ")");
+                        setService("Could not load services (error " + rs.code + ")");
                         return;
                     }
                     JSONObject j = new JSONObject(rs.body);
@@ -925,15 +846,14 @@ public class MainActivity extends Activity {
                         selectedChipPrefix = "";
                         liveRanges = new String[0];
                         liveHits = new int[0];
-                        setService("لا توجد نطاقات لـ "
-                                + SERVICE_AR[chosenService]
-                                + " حالياً — جرّب خدمة أخرى");
+                        setService("No ranges for "
+                                + SERVICE_NAMES[chosenService]
+                                + " right now — try another service");
                         buildChips();
                         return;
                     }
                     // Count recent live hits per range prefix.
                     int[] hits = new int[ranges.length()];
-                    int total = 0;
                     try {
                         ApiClient.Result rl = api.takerGet("/api/console/logs", false);
                         if (rl.code == 200) {
@@ -949,7 +869,6 @@ public class MainActivity extends Activity {
                                         String prefix = stripX(ranges.optString(k, ""));
                                         if (prefix.length() > 0 && rg.startsWith(prefix)) {
                                             hits[k]++;
-                                            total++;
                                         }
                                     }
                                 }
@@ -968,16 +887,13 @@ public class MainActivity extends Activity {
                     }
                     liveRanges = lr;
                     liveHits = hits;
-                    recentMsgCount = total;
-                    updateCounters();
-                    final String msg = "الخدمة: " + SERVICE_AR[chosenService]
-                            + " — أقوى نطاق الآن: " + strongestRange
-                            + (hits[best] > 0 ? " (" + hits[best] + " رسالة حديثة)" : "");
+                    final String msg = "Service: " + SERVICE_NAMES[chosenService]
+                            + " — Strongest range now: " + strongestRange;
                     setService(msg);
-                    setStatus("جاهز — اختر نطاقاً ثم «جيب رقم يدوي»");
+                    setStatus("Ready — pick a range then “Get Number Manually”");
                     buildChips();
                 } catch (Exception e) {
-                    setService("تعذر الوصول للخادم — " + diag(e));
+                    setService("Could not reach the server — " + diag(e));
                 }
             }
         });
@@ -994,17 +910,17 @@ public class MainActivity extends Activity {
 
     /** Manual get-number (DGD "Ambil Nomor Manual"): uses the tapped
      *  range chip, else the strongest range. Fills the FIRST empty slot,
-     *  so tabs only ever show numbers that exist. No plain "جيب رقم"
+     *  so tabs only ever show numbers that exist. No plain "Get Number"
      *  button exists in the originals — and none exists here either. */
     private void getNumberManual() {
         if (!KeyVault.hasKey()) {
-            toast("لا يوجد مفتاح API مضمّن — لا يمكن جلب رقم");
+            toast("No API key built in — cannot get a number");
             return;
         }
         final String prefix = selectedChipPrefix.length() > 0
                 ? selectedChipPrefix : strongestPrefix;
         if (prefix.length() == 0) {
-            toast("انتظر معرفة أقوى نطاق أولاً");
+            toast("Wait for the strongest range first");
             pickStrongestRange();
             return;
         }
@@ -1016,12 +932,12 @@ public class MainActivity extends Activity {
             }
         }
         if (empty < 0) {
-            toast("لديك 3 أرقام — احذف رقماً أولاً");
+            toast("You have 3 numbers — delete one first");
             return;
         }
         final Slot slot = slots[empty];
         final int slotIdx = empty;
-        setStatus("جاري جلب رقم " + SERVICE_AR[chosenService]);
+        setStatus("Getting a number for " + SERVICE_NAMES[chosenService]);
         bg.execute(new Runnable() {
             @Override
             public void run() {
@@ -1031,17 +947,17 @@ public class MainActivity extends Activity {
                     ApiClient.Result r = api.takerPost(
                             "/api/numbers/generate", body, true);
                     if (r.code == 2946 || r.body.contains("Out of stock")) {
-                        setStatus("لا توجد أرقام متاحة في هذا النطاق حالياً");
+                        setStatus("No numbers available in this range right now");
                         return;
                     }
                     if (r.code != 200) {
-                        setStatus("تعذر جلب رقم (خطأ " + r.code + ")");
+                        setStatus("Could not get a number (error " + r.code + ")");
                         return;
                     }
                     JSONObject j = new JSONObject(r.body);
                     JSONArray arr = j.optJSONArray("numbers");
                     if (arr == null || arr.length() == 0) {
-                        setStatus("الخادم لم يعطِ رقماً — حاول مجدداً");
+                        setStatus("The server gave no number — try again");
                         return;
                     }
                     JSONObject o = arr.optJSONObject(0);
@@ -1050,13 +966,13 @@ public class MainActivity extends Activity {
                     slot.operator = o.optString("operator", "");
                     slot.numberId = "";
                     slot.otp = "";
-                    slot.status = "بانتظار الكود";
+                    slot.status = "Waiting for code";
                     activeSlot = slotIdx;
-                    setStatus("تم جلب الرقم — بانتظار الكود");
+                    setStatus("Number received — waiting for code");
                     renderSlots();
                     schedulePoll();
                 } catch (Exception e) {
-                    setStatus("تعذر الوصول للخادم — " + diag(e));
+                    setStatus("Could not reach the server — " + diag(e));
                 }
             }
         });
@@ -1158,7 +1074,7 @@ public class MainActivity extends Activity {
     /** Check OTP for one slot. silent=true means auto-poll tick. */
     private void checkOtpSlot(final Slot slot, final boolean silent) {
         if (!slot.hasNumber()) {
-            if (!silent) toast("لا يوجد رقم في هذا التبويب");
+            if (!silent) toast("No number in this tab");
             return;
         }
         if (slot.otp.length() > 0) return; // already arrived
@@ -1172,7 +1088,7 @@ public class MainActivity extends Activity {
                             "/api/numbers/check-otp", body, true);
                     if (r.code != 200) {
                         if (!silent) {
-                            setStatus("تعذر التحقق (خطأ " + r.code + ")");
+                            setStatus("Could not check (error " + r.code + ")");
                         }
                         return;
                     }
@@ -1189,11 +1105,11 @@ public class MainActivity extends Activity {
                         }
                         onOtpArrived(slot, idx, code);
                     } else if (!silent) {
-                        setStatus("لم يصل كود بعد — الرقم بانتظار");
+                        setStatus("No code yet — number still waiting");
                     }
                 } catch (Exception e) {
                     if (!silent) {
-                        setStatus("تعذر الوصول للخادم — " + diag(e));
+                        setStatus("Could not reach the server — " + diag(e));
                     }
                 }
             }
@@ -1209,13 +1125,11 @@ public class MainActivity extends Activity {
             public void run() {
                 if (slot.otp.length() > 0) return; // already handled
                 slot.otp = code;
-                slot.status = "وصل الكود ✓";
+                slot.status = "Code arrived ✓";
                 activeSlot = slotIdx;
-                totalOtpArrived++;
                 renderSlots();
-                updateCounters();
-                copyText(code, "وصل الكود وتم نسخه: " + code);
-                setStatus("وصل الكود للرقم +" + slot.number);
+                copyText(code, "Code arrived and copied: " + code);
+                setStatus("Code arrived for number +" + slot.number);
                 notifyOtp(slot, code);
             }
         });
@@ -1232,9 +1146,9 @@ public class MainActivity extends Activity {
             if (nm == null) return;
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 NotificationChannel ch = new NotificationChannel(
-                        OTP_CHANNEL_ID, "وصول الأكواد",
+                        OTP_CHANNEL_ID, "Code arrivals",
                         NotificationManager.IMPORTANCE_HIGH);
-                ch.setDescription("تنبيه عند وصول كود جديد.");
+                ch.setDescription("Alert when a new code arrives.");
                 nm.createNotificationChannel(ch);
             }
             Intent openApp = new Intent(this, MainActivity.class);
@@ -1257,11 +1171,11 @@ public class MainActivity extends Activity {
                 b = new Notification.Builder(this);
             }
             Notification n = b
-                    .setContentTitle("وصل الكود")
-                    .setContentText(code + " — الرقم +" + slot.number)
+                    .setContentTitle("Code arrived")
+                    .setContentText(code + " — Number +" + slot.number)
                     .setSmallIcon(android.R.drawable.ic_dialog_info)
                     .setContentIntent(pi)
-                    .addAction(0, "نسخ الكود", copyPi)
+                    .addAction(0, "Copy Code", copyPi)
                     .setAutoCancel(true)
                     .build();
             nm.notify(3000 + Math.abs(slot.number.hashCode()) % 1000, n);
@@ -1270,20 +1184,20 @@ public class MainActivity extends Activity {
 
     private void copySlotNumber() {
         Slot s = slots[activeSlot];
-        copyText(s.hasNumber() ? "+" + s.number : "", "تم نسخ الرقم");
+        copyText(s.hasNumber() ? "+" + s.number : "", "Number copied");
     }
 
     private void copySlotOtp() {
-        copyText(slots[activeSlot].otp, "تم نسخ الكود");
+        copyText(slots[activeSlot].otp, "Code copied");
     }
 
     private void deleteNumber() {
         final Slot slot = slots[activeSlot];
         if (!slot.hasNumber()) {
-            toast("لا يوجد رقم لحذفه");
+            toast("No number to delete");
             return;
         }
-        setStatus("جاري حذف الرقم");
+        setStatus("Deleting number");
         bg.execute(new Runnable() {
             @Override
             public void run() {
@@ -1308,7 +1222,7 @@ public class MainActivity extends Activity {
                         }
                     }
                     if (id.length() == 0 || "0".equals(id)) {
-                        setStatus("تعذر العثور على الرقم في حسابك");
+                        setStatus("Could not find the number in your account");
                         return;
                     }
                     String body = "{\"number_id\":" + id + "}";
@@ -1328,13 +1242,13 @@ public class MainActivity extends Activity {
                                 break;
                             }
                         }
-                        setStatus("تم حذف الرقم");
+                        setStatus("Number deleted");
                         renderSlots();
                     } else {
-                        setStatus("تعذر حذف الرقم (خطأ " + r.code + ")");
+                        setStatus("Could not delete the number (error " + r.code + ")");
                     }
                 } catch (Exception e) {
-                    setStatus("تعذر الوصول للخادم — " + diag(e));
+                    setStatus("Could not reach the server — " + diag(e));
                 }
             }
         });
