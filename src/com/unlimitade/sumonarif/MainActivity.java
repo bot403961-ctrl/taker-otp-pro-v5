@@ -129,9 +129,6 @@ public class MainActivity extends Activity {
     private TextView cardNumberView;
     private TextView cardMetaView;
     private TextView cardOtpView;
-    private Button copyNumBtn;
-    private Button copyOtpBtn;
-    private Button delNumBtn;
     private LinearLayout tabsRow;
     private Button clearAllBtn;
     private Button tabDetailsBtn;
@@ -593,37 +590,10 @@ public class MainActivity extends Activity {
         cardMetaView.setPadding(0, dp(2), 0, dp(4));
         card.addView(cardMetaView);
 
-        LinearLayout cardActions = new LinearLayout(this);
-        cardActions.setOrientation(LinearLayout.HORIZONTAL);
-        cardActions.setGravity(Gravity.CENTER_HORIZONTAL);
-        copyNumBtn = makePillButton(Lang.get(this, "copy_number"), CHIP_OFF, INK);
-        UiKit.setIcon(copyNumBtn, this, "copy", INK, 12);
-        copyNumBtn.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                copySlotNumber();
-            }
-        });
-        copyOtpBtn = makePillButton(Lang.get(this, "copy_code"), CHIP_OFF, INK);
-        UiKit.setIcon(copyOtpBtn, this, "copy", INK, 12);
-        copyOtpBtn.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                copySlotOtp();
-            }
-        });
-        delNumBtn = makePillButton(Lang.get(this, "delete_number"), 0xFFFEE2E2, 0xFFB91C1C);
-        UiKit.setIcon(delNumBtn, this, "trash", 0xFFB91C1C, 12);
-        delNumBtn.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                deleteNumber();
-            }
-        });
-        addCompact(cardActions, copyNumBtn);
-        addCompact(cardActions, copyOtpBtn);
-        addCompact(cardActions, delNumBtn);
-        card.addView(cardActions);
+        // 6.1.1: COPY NUMBER / COPY CODE / DELETE NUMBER are gone for
+        // good — the number and the code copy themselves when they
+        // arrive, and a new request replaces the number. Only TAB
+        // DETAILS and CHANGE NUMBER remain on the card.
         LinearLayout cardActions2 = new LinearLayout(this);
         cardActions2.setOrientation(LinearLayout.HORIZONTAL);
         cardActions2.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -1159,16 +1129,11 @@ public class MainActivity extends Activity {
                     cardOtpView.setText("OTP: —");
                     cardOtpView.setTextColor(BLUE_DARK);
                 }
-                // No dead buttons: a card action is enabled only when its
-                // target exists (number present, code arrived).
+                // 6.1.1: COPY NUMBER / COPY CODE / DELETE NUMBER no
+                // longer exist — the number and code copy themselves.
+                // TAB DETAILS and CHANGE NUMBER stay, enabled only
+                // when a number is present (as in 6.1.0).
                 boolean hasNum = s.hasNumber();
-                boolean hasOtp = hasNum && s.otp.length() > 0;
-                copyNumBtn.setEnabled(hasNum);
-                copyNumBtn.setAlpha(hasNum ? 1f : 0.4f);
-                copyOtpBtn.setEnabled(hasOtp);
-                copyOtpBtn.setAlpha(hasOtp ? 1f : 0.4f);
-                delNumBtn.setEnabled(hasNum);
-                delNumBtn.setAlpha(hasNum ? 1f : 0.4f);
                 tabDetailsBtn.setEnabled(hasNum);
                 tabDetailsBtn.setAlpha(hasNum ? 1f : 0.4f);
                 changeNumBtn.setEnabled(hasNum);
@@ -1316,6 +1281,11 @@ public class MainActivity extends Activity {
                         }
                     }
                     renderSlots();
+                    // 6.1.1: a restored number copies itself too.
+                    if (slots[activeSlot].hasNumber()) {
+                        copyText("+" + slots[activeSlot].number,
+                                "Number copied to clipboard");
+                    }
                     schedulePoll();
                 } catch (Exception e) {
                     setStatus("Could not reach the server — " + diag(e));
@@ -1434,7 +1404,11 @@ public class MainActivity extends Activity {
             }
         }
         if (empty < 0) {
-            toast("You have 3 numbers — delete one first");
+            // 6.1.1: there is no delete button anymore — a new request
+            // replaces the current number (delete the active one, then
+            // take a new one), so getting a number never dead-ends.
+            toast("Replacing your current number with a new one");
+            changeTabNumber();
             return;
         }
         final Slot slot = slots[empty];
@@ -1473,6 +1447,8 @@ public class MainActivity extends Activity {
                     NumTools.setConsolePrefix(MainActivity.this, "");
                     setStatus("Number received — waiting for code");
                     renderSlots();
+                    // 6.1.1: the number copies itself — no button needed.
+                    copyText("+" + slot.number, "Number copied to clipboard");
                     schedulePoll();
                 } catch (Exception e) {
                     setStatus("Could not reach the server — " + diag(e));
@@ -1746,15 +1722,6 @@ public class MainActivity extends Activity {
                     .build();
             nm.notify(3000 + Math.abs(slot.number.hashCode()) % 1000, n);
         } catch (Exception ignored) {}
-    }
-
-    private void copySlotNumber() {
-        Slot s = slots[activeSlot];
-        copyText(s.hasNumber() ? "+" + s.number : "", "Number copied");
-    }
-
-    private void copySlotOtp() {
-        copyText(slots[activeSlot].otp, "Code copied");
     }
 
     /** Delete every slot number, one by one, using the same delete
