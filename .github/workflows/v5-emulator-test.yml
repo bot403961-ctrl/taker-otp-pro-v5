@@ -1,6 +1,6 @@
-# TAKER OTP Pro 6.0.1 — emulator test (manual run only)
+# TAKER OTP Pro 6.0.2 — emulator test (manual run only)
 #
-# Builds 6.0.1 from source, boots a HARDWARE-ACCELERATED Android emulator
+# Builds 6.0.2 from source, boots a HARDWARE-ACCELERATED Android emulator
 # (API 33, x86_64), installs the APK, launches it, screenshots the main
 # screen, taps the Facebook floating-window button (overlay pre-granted
 # via appops) and screenshots the floating window, then proves the new
@@ -77,7 +77,7 @@ jobs:
           ln -sfn "$JAVA_HOME" "$HOME/workspace/apk-build/jdk17"
           ls "$HOME/workspace/apk-build/android-sdk/build-tools/34.0.0" | head -5
 
-      - name: Build v6.0.1 (key from secret)
+      - name: Build v6.0.2 (key from secret)
         env:
           TAKER_API_KEY_OBF: ${{ secrets.TAKER_API_KEY_OBF }}
         run: bash build.sh
@@ -87,7 +87,7 @@ jobs:
           export PATH="$HOME/workspace/apk-build/jdk17/bin:$PATH"
           BT="$HOME/workspace/apk-build/android-sdk/build-tools/34.0.0"
           keytool -genkeypair -keystore /tmp/debug.keystore -storepass debug123 -alias debug -keypass debug123 -keyalg RSA -keysize 2048 -validity 1 -dname "CN=CI Debug, OU=CI, O=CI, L=CI, ST=CI, C=SD"
-          "$BT/apksigner" sign --ks /tmp/debug.keystore --ks-pass pass:debug123 --key-pass pass:debug123 --ks-key-alias debug --out app-debug.apk "$HOME/workspace/apk-build/pg-otp/pg-otp-6.0.1-aligned.apk"
+          "$BT/apksigner" sign --ks /tmp/debug.keystore --ks-pass pass:debug123 --key-pass pass:debug123 --ks-key-alias debug --out app-debug.apk "$HOME/workspace/apk-build/pg-otp/pg-otp-6.0.2-aligned.apk"
           "$BT/apksigner" verify --verbose app-debug.apk
 
       - name: Boot emulator and test the app
@@ -153,7 +153,7 @@ jobs:
             adb pull /sdcard/screen-float.png ./screen-float.png || true
             adb pull /sdcard/ui-float.xml ./ui-float.xml || true
             echo "FLOAT TEST DONE — check screen-float.png for the window"
-            # --- New-window behavior test (6.0.1): drag, minimize to
+            # --- New-window behavior test (6.0.2): drag, minimize to
             # bubble, restore from the bubble to the same spot/page.
             # LESSON from run 48030990387: do NOT hard-code the title-bar
             # position. The window's LayoutParams y is relative to the
@@ -162,15 +162,15 @@ jobs:
             # ABOVE the title bar on the main screen and the window never
             # moved (screen-float.png == screen-float-dragged.png). The
             # bubble is also invisible to uiautomator (its overlay window
-            # is FLAG_NOT_FOCUSABLE), so grepping the dump for "ف" fails
+            # is FLAG_NOT_FOCUSABLE), so grepping the dump for "F" fails
             # even though the bubble IS on screen (see
             # screen-float-bubble.png). Both coordinates below are
             # therefore DERIVED from the live UI dump, and the drag is
             # asserted by comparing the minimize-button bounds before
             # and after. Dump coords == screen coords on this emulator.
-            # Drag start = center of the window title (smallest "فيسبوك"
+            # Drag start = center of the window title (smallest "Facebook"
             # node); drag by (+160,+293).
-            python3 -c "import re; d=open('ui-float.xml',encoding='utf-8',errors='replace').read(); ns=[re.search(r'bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\"',n).groups() for n in re.findall(r'<node [^>]*text=\"فيسبوك\"[^>]*>',d)]; t=min(ns,key=lambda b:(int(b[2])-int(b[0]))*(int(b[3])-int(b[1]))); cx=(int(t[0])+int(t[2]))//2; cy=(int(t[1])+int(t[3]))//2; print(f'{cx} {cy} {cx+160} {cy+293}')" > drag-coords.txt; cat drag-coords.txt; set -- $(cat drag-coords.txt); echo "dragging title bar from $1,$2 to $3,$4"; adb shell input swipe $1 $2 $3 $4 800
+            python3 -c "import re; d=open('ui-float.xml',encoding='utf-8',errors='replace').read(); ns=[re.search(r'bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\"',n).groups() for n in re.findall(r'<node [^>]*text=\"Facebook\"[^>]*>',d)]; t=min(ns,key=lambda b:(int(b[2])-int(b[0]))*(int(b[3])-int(b[1]))); cx=(int(t[0])+int(t[2]))//2; cy=(int(t[1])+int(t[3]))//2; print(f'{cx} {cy} {cx+160} {cy+293}')" > drag-coords.txt; cat drag-coords.txt; set -- $(cat drag-coords.txt); echo "dragging title bar from $1,$2 to $3,$4"; adb shell input swipe $1 $2 $3 $4 800
             sleep 2
             adb shell screencap -p /sdcard/screen-float-dragged.png
             adb shell uiautomator dump /sdcard/ui-float-dragged.xml || true
@@ -187,13 +187,13 @@ jobs:
             adb pull /sdcard/screen-float-bubble.png ./screen-float-bubble.png || true
             adb pull /sdcard/ui-float-bubble.xml ./ui-float-bubble.xml || true
             # Restore: the bubble is NOT in the uiautomator dump, so tap
-            # it by computed coordinates. The bubble (56dp = 147px) opens
+            # it by computed coordinates. The bubble (48dp = 126px) opens
             # at the window's last top-left, so its center is
-            # (windowLeft+73, windowTop+73); windowLeft = title left - 32
+            # (windowLeft+63, windowTop+63); windowLeft = title left - 32
             # (12dp header padding), windowTop = minimize-button top.
             # Verified against run 48030990387: window (205,680) gave a
             # bubble at (278,753) — matches the screenshot measurement.
-            python3 -c "import re; d=open('ui-float-dragged.xml',encoding='utf-8',errors='replace').read(); ts=[re.search(r'bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\"',n).groups() for n in re.findall(r'<node [^>]*text=\"فيسبوك\"[^>]*>',d)]; t=min(ts,key=lambda b:(int(b[2])-int(b[0]))*(int(b[3])-int(b[1]))); m=[re.search(r'bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\"',n).groups() for n in re.findall(r'<node [^>]*text=\"−\"[^>]*>',d)][0]; wl=int(t[0])-32; wt=int(m[1]); print(f'{wl+73} {wt+73}')" > bubble-coords.txt; cat bubble-coords.txt; set -- $(cat bubble-coords.txt); echo "tapping bubble at $1,$2 (computed from dragged window position)"; adb shell input tap $1 $2
+            python3 -c "import re; d=open('ui-float-dragged.xml',encoding='utf-8',errors='replace').read(); ts=[re.search(r'bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\"',n).groups() for n in re.findall(r'<node [^>]*text=\"Facebook\"[^>]*>',d)]; t=min(ts,key=lambda b:(int(b[2])-int(b[0]))*(int(b[3])-int(b[1]))); m=[re.search(r'bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\"',n).groups() for n in re.findall(r'<node [^>]*text=\"−\"[^>]*>',d)][0]; wl=int(t[0])-32; wt=int(m[1]); print(f'{wl+63} {wt+63}')" > bubble-coords.txt; cat bubble-coords.txt; set -- $(cat bubble-coords.txt); echo "tapping bubble at $1,$2 (computed from dragged window position)"; adb shell input tap $1 $2
             sleep 3
             adb shell screencap -p /sdcard/screen-float-restored.png
             adb shell uiautomator dump /sdcard/ui-float-restored.xml || true
