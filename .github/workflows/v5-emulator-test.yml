@@ -216,14 +216,14 @@ jobs:
             # 6.1.1: prove the number auto-copies on restore — poll Main
             # until a live number appears, then dump the clipboard at
             # once (before the tour taps any copy button). 18 x 10s max.
-            for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18; do adb shell uiautomator dump /sdcard/ui-restore.xml || true; adb pull /sdcard/ui-restore.xml ./ui-restore.xml || true; grep -q 'GET NUMBER MANUALLY' ui-restore.xml && grep -qE '\+[0-9]{6,}' ui-restore.xml && break; sleep 10; done; adb shell dumpsys clipboard > clipboard-restore.txt || true; adb shell screencap -p /sdcard/screen-restore.png; adb pull /sdcard/screen-restore.png ./screen-restore.png || true
+            for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18; do adb shell uiautomator dump /sdcard/ui-restore.xml || true; adb pull /sdcard/ui-restore.xml ./ui-restore.xml || true; grep -q 'GET NUMBER MANUALLY' ui-restore.xml && grep -qE '\+[0-9]{6,}' ui-restore.xml && break; grep -q 'package="com.unlimitade.sumonarif"' ui-restore.xml || { echo "app not in front (launcher?) — relaunching MainActivity"; adb shell am start -n com.unlimitade.sumonarif/.MainActivity; sleep 3; }; sleep 10; done; adb shell dumpsys clipboard > clipboard-restore.txt || true; adb shell screencap -p /sdcard/screen-restore.png; adb pull /sdcard/screen-restore.png ./screen-restore.png || true
             # ---------- Tools hub via the toolbar "TOOLS" button ----------
             # NOTE: the runner executes every script line in its own `sh -c`,
             # so shell variables do NOT survive between lines — each tap
             # computation must be ONE line, and uiautomator dumps are
             # SINGLE-LINE xml files, so split them before grepping.
             LINE=$(sed 's/></>\n</g' ui-main.xml | grep 'text="TOOLS"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping Tools at $X,$Y"; adb shell input tap $X $Y; sleep 4; else echo "Tools button not found"; fi
-            adb shell uiautomator dump /sdcard/ui-tools.xml || true; adb pull /sdcard/ui-tools.xml ./ui-tools.xml || true; grep -q 'text="CONSOLE"' ui-tools.xml && echo "OK Tools" >> screen-results.txt || echo "FAIL Tools" >> screen-results.txt
+            adb shell uiautomator dump /sdcard/ui-tools.xml || true; adb pull /sdcard/ui-tools.xml ./ui-tools.xml || true; if ! grep -q 'text="CONSOLE"' ui-tools.xml; then echo "Tools hub not open on first try — re-tapping TOOLS once"; adb shell uiautomator dump /sdcard/ui-main.xml || true; adb pull /sdcard/ui-main.xml ./ui-main.xml || true; LINE=$(sed 's/></>\n</g' ui-main.xml | grep 'text="TOOLS"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); adb shell input tap $X $Y; sleep 4; fi; adb shell uiautomator dump /sdcard/ui-tools.xml || true; adb pull /sdcard/ui-tools.xml ./ui-tools.xml || true; fi; grep -q 'text="CONSOLE"' ui-tools.xml && echo "OK Tools" >> screen-results.txt || echo "FAIL Tools" >> screen-results.txt
             adb shell screencap -p /sdcard/screen-tools.png
             adb pull /sdcard/screen-tools.png ./screen-tools.png || true
             adb shell uiautomator dump /sdcard/ui-tools.xml || true
@@ -792,7 +792,7 @@ jobs:
             # 6.1.1: the FB toolbar is swipeable — its right-hand buttons
             # sit off-screen; swipe the row left and dump again so the
             # toolbar check can see all of them.
-            LINE=$(sed 's/></>\n</g' ui-live.xml | grep 'text="SAVE COOKIES"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; Y=$(( ($2 + $4) / 2 )); adb shell input swipe 900 $Y 150 $Y 400; sleep 1; fi; adb shell uiautomator dump /sdcard/ui-live-swiped.xml || true; adb pull /sdcard/ui-live-swiped.xml ./ui-live-swiped.xml || true
+            LINE=$(sed 's/></>\n</g' ui-live.xml | grep 'text="SAVE COOKIES"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; Y=$(( ($2 + $4) / 2 )); adb shell input swipe 900 $Y 150 $Y 400; sleep 1; adb shell input swipe 900 $Y 150 $Y 400; sleep 1; fi; adb shell uiautomator dump /sdcard/ui-live-swiped.xml || true; adb pull /sdcard/ui-live-swiped.xml ./ui-live-swiped.xml || true
             LINE=$(sed 's/></>\n</g' ui-main.xml | grep 'text="•••"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping menu at $X,$Y"; adb shell input tap $X $Y; sleep 3; else echo "menu button not found"; echo "FAIL FloatMenu button" >> screen-results.txt; fi
             adb shell screencap -p /sdcard/screen-floatmenu.png
             adb pull /sdcard/screen-floatmenu.png ./screen-floatmenu.png || true
@@ -1033,15 +1033,30 @@ jobs:
                   open("clipboard-check.txt", "w").write("no_number_in_restore_dump\n")
           else:
               note(False, "Restore dump ui-restore.xml missing (auto-copy check)")
-          # Arrival auto-copy: if a code arrived during the run, the
-          # log must carry the AUTO-COPY-CODE marker with that code.
+          # Arrival auto-copy: the AUTO-COPY-CODE marker only fires
+          # inside onOtpArrived, which only runs for a LIVE SLOT
+          # number. A code for a WATCH-LIST number (the emulator
+          # live-arrival case) is deliberately toast + history only
+          # (MainActivity: watch list is not our slots, so no
+          # onOtpArrived) — its proof is the Agent display + the
+          # history entry, both checked elsewhere. So: require the
+          # marker ONLY when the arrived number is a live slot.
           if os.path.exists("live-arrival.txt"):
               la = open("live-arrival.txt", encoding="utf-8", errors="replace").read()
-              m = re.search(r'Last code: (\d+) for', la)
+              m = re.search(r'Last code: (\d+) for \+?(\d+)', la)
               if m:
-                  _mk2 = "AUTO-COPY-CODE " + m.group(1)
-                  note(_mk2 in _log, f"Arrival auto-copy: app copied the arrived code {m.group(1)} (logcat marker)")
-                  open("clipboard-check.txt", "a").write(f"arrived_code={m.group(1)} log_marker={_mk2 in _log}\n")
+                  _code, _num = m.group(1), m.group(2)
+                  _mk2 = "AUTO-COPY-CODE " + _code
+                  _live = ""
+                  if os.path.exists("ui-restore.xml"):
+                      _live += open("ui-restore.xml", encoding="utf-8", errors="replace").read()
+                  if os.path.exists("ui-live.xml"):
+                      _live += open("ui-live.xml", encoding="utf-8", errors="replace").read()
+                  if _num in _live:
+                      note(_mk2 in _log, f"Arrival auto-copy: app copied the arrived code {_code} for live slot +{_num} (logcat marker)")
+                  else:
+                      print(f"INFO arrived code {_code} is for watch number +{_num}, not a live slot — auto-copy marker N/A by design (display + history prove the arrival)")
+                  open("clipboard-check.txt", "a").write(f"arrived_code={_code} arrived_number=+{_num} log_marker={_mk2 in _log}\n")
               else:
                   print("INFO no code arrived this run — arrival auto-copy unproven (feed-dependent)")
                   open("clipboard-check.txt", "a").write("no_arrival_this_run\n")
