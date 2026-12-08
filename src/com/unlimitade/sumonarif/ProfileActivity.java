@@ -72,8 +72,8 @@ public class ProfileActivity extends Activity {
         emailField.setTextColor(Theme.ink(this));
         root.addView(emailField);
 
-        Button saveBtn = UiKit.pillButton(this,
-                Lang.get(this, "save"), UiKit.BLUE, 0xFFFFFFFF);
+        Button saveBtn = UiKit.iconButton(this,
+                Lang.get(this, "save"), UiKit.BLUE, 0xFFFFFFFF, "save", 0xFFFFFFFF);
         saveBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -91,20 +91,20 @@ public class ProfileActivity extends Activity {
 
         TextView lbTitle = new TextView(this);
         lbTitle.setText(Lang.get(this, "leaderboard"));
-        lbTitle.setTextSize(14);
+        lbTitle.setTextSize(12);
         lbTitle.setTextColor(Theme.ink(this));
         lbTitle.setTypeface(null, android.graphics.Typeface.BOLD);
         lbTitle.setPadding(0, UiKit.dp(this, 16), 0, UiKit.dp(this, 4));
         root.addView(lbTitle);
 
         statsView = new TextView(this);
-        statsView.setTextSize(13);
+        statsView.setTextSize(12);
         statsView.setTextColor(Theme.ink(this));
         root.addView(statsView);
 
-        Button clearBtn = UiKit.pillButton(this,
+        Button clearBtn = UiKit.iconButton(this,
                 Lang.get(this, "clear_history"), Theme.chipOff(this),
-                Theme.ink(this));
+                Theme.ink(this), "trash", Theme.ink(this));
         clearBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -113,9 +113,9 @@ public class ProfileActivity extends Activity {
         });
         root.addView(clearBtn);
 
-        Button backBtn = UiKit.pillButton(this,
+        Button backBtn = UiKit.iconButton(this,
                 Lang.get(this, "back"), Theme.chipOff(this),
-                Theme.ink(this));
+                Theme.ink(this), "back", Theme.ink(this));
         backBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -131,7 +131,7 @@ public class ProfileActivity extends Activity {
     private TextView titleView(String text) {
         TextView t = new TextView(this);
         t.setText(text);
-        t.setTextSize(18);
+        t.setTextSize(15);
         t.setTextColor(Theme.ink(this));
         t.setTypeface(null, android.graphics.Typeface.BOLD);
         return t;
