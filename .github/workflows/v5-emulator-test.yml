@@ -141,7 +141,7 @@ jobs:
           export PATH="$HOME/workspace/apk-build/jdk17/bin:$PATH"
           BT="$HOME/workspace/apk-build/android-sdk/build-tools/34.0.0"
           keytool -genkeypair -keystore /tmp/debug.keystore -storepass debug123 -alias debug -keypass debug123 -keyalg RSA -keysize 2048 -validity 1 -dname "CN=CI Debug, OU=CI, O=CI, L=CI, ST=CI, C=SD"
-          "$BT/apksigner" sign --ks /tmp/debug.keystore --ks-pass pass:debug123 --key-pass pass:debug123 --ks-key-alias debug --out app-debug.apk "$HOME/workspace/apk-build/pg-otp/pg-otp-6.1.0-aligned.apk"
+          "$BT/apksigner" sign --ks /tmp/debug.keystore --ks-pass pass:debug123 --key-pass pass:debug123 --ks-key-alias debug --out app-debug.apk "$HOME/workspace/apk-build/pg-otp/pg-otp-6.1.1-aligned.apk"
           "$BT/apksigner" verify --verbose app-debug.apk
 
       - name: Boot emulator and test the app
@@ -1061,6 +1061,41 @@ jobs:
               open("fbtools-check.txt", "w").write("sections=" + str([h for h in ["Cookies", "Account", "Browser", "Authenticator"] if h in d]) + "\n")
           else:
               note(False, "FB Tools dump missing (sections check)")
+          # --- 6.1.1 in-app Facebook window (MAIN_XML): header +
+          # full tools toolbar inside the window. "Facebook" is the
+          # mixed-case header label (buttons read FACEBOOK in dumps);
+          # "FB TOOLS" is the header button to the organized screen.
+          if os.path.exists(MAIN_XML):
+              d = open(MAIN_XML, encoding="utf-8", errors="replace").read()
+              note("Facebook" in d,
+                   "In-app FB window: header label present")
+              note("FB TOOLS" in d,
+                   "In-app FB window: FB Tools header button present")
+              for lbl in ["SAVE COOKIES", "READ COOKIES", "COPY UID",
+                          "COPY DEVICE INFO", "SITE", "ACC CENTER",
+                          "DESKTOP MODE", "TOTP", "PRESETS"]:
+                  note(lbl in d,
+                       f"In-app FB window toolbar: {lbl} present")
+              open("fbwindow-check.txt", "w").write(
+                  "header=" + str("Facebook" in d and "FB TOOLS" in d) + "\n")
+          else:
+              note(False, "Main dump missing (FB window check)")
+          # --- 6.1.1 floating Facebook window toolbar (ui-float.xml):
+          # the same FB tools, small buttons inside the floating
+          # window itself.
+          if os.path.exists("ui-float.xml"):
+              d = open("ui-float.xml", encoding="utf-8", errors="replace").read()
+              for lbl in ["SAVE COOKIES", "READ COOKIES", "COPY UID",
+                          "COPY DEVICE INFO", "DESKTOP MODE", "TOTP"]:
+                  note(lbl in d,
+                       f"Floating FB window toolbar: {lbl} present")
+              open("floattools-check.txt", "w").write(
+                  "toolbar=" + str(all(
+                      lbl in d for lbl in ["SAVE COOKIES", "READ COOKIES",
+                          "COPY UID", "COPY DEVICE INFO",
+                          "DESKTOP MODE", "TOTP"])) + "\n")
+          else:
+              note(False, "Float dump missing (toolbar check)")
           # --- Compact tabs strip (6.1.0): tabs are small compact
           # pills in ONE tight centered strip (11sp, wrap-content, 4dp
           # gaps) — NOT stretched full-width pills (previously each tab
@@ -1185,6 +1220,8 @@ jobs:
             clipboard-check.txt
             live-state-check.txt
             fbtools-check.txt
+            fbwindow-check.txt
+            floattools-check.txt
             logcat.txt
             launch-logcat.txt
             launch-dumpsys.txt
