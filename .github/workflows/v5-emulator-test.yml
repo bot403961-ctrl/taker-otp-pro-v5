@@ -52,6 +52,11 @@
 # CHAT reply ("Strongest now:" / "Strongest (last loaded):"), never
 # the status line, and records the elapsed time + verbatim replies;
 # chat commands are typed with %s for EVERY space.
+# v6 tour fixes: launch snapshot re-verified on a real Main dump
+# (re-start + re-dump if the launcher stole foreground); float menu
+# is now TWO-STEP — the ••• bubble itself is tapped (center from
+# dumpsys) before asserting "Quick Menu"; the minimize-bubble drag
+# is VERTICAL so it cannot be read as a system BACK gesture.
 # Screenshots + UI dumps + logcat are uploaded.
 #
 # The takersms API key reaches the build ONLY as the GitHub Secret
@@ -186,6 +191,14 @@ jobs:
             # overwrite it with other screens (run 48057757567's final
             # ui-main.xml was the Console, so every main-screen
             # post-check failed). Post-checks read ui-main-first.xml.
+            # v6: verify Main is REALLY on top before snapshotting — v5's
+            # ui-main-first.xml was the LAUNCHER home screen (33 nodes:
+            # Gmail/Photos/YouTube/Phone/Messages/Chrome/TAKER OTP Pro)
+            # because the launcher stole foreground during boot settling
+            # right after MainActivity Displayed. If the fresh dump is
+            # not Main, re-start Main + re-dump + re-screencap first.
+            grep -q 'GET NUMBER MANUALLY' ui-main.xml || { echo "launch dump is NOT Main (launcher stole foreground) — re-starting Main before snapshot"; adb shell am start -n com.unlimitade.sumonarif/.MainActivity; sleep 5; adb shell uiautomator dump /sdcard/ui-main.xml || true; adb pull /sdcard/ui-main.xml ./ui-main.xml || true; adb shell screencap -p /sdcard/screen-main.png; adb pull /sdcard/screen-main.png ./screen-main.png || true; }
+            grep -q 'GET NUMBER MANUALLY' ui-main.xml && echo "launch snapshot verified: Main on top" || echo "WARNING launch snapshot still not Main after re-start"
             cp ui-main.xml ui-main-first.xml || true
             echo "OK Main" >> screen-results.txt
             # Second, later capture: proves the Facebook form rendered, not
@@ -716,11 +729,13 @@ jobs:
             adb shell wm size > wm-size.txt; adb shell wm density > wm-density.txt; cat wm-size.txt wm-density.txt
             adb shell dumpsys window windows > windows-bubble.txt || true
             printf '%s\n' 'import re, sys' 'dump, edge_out, center_out, marker = sys.argv[1:5]' 'try:' '    d = open(dump, encoding="utf-8", errors="replace").read()' 'except Exception:' '    d = ""' 'try:' '    w = int(re.search(r"(\d+)x(\d+)", open("wm-size.txt").read()).group(1))' 'except Exception:' '    w = 1080' 'frames = []' 'for b in re.split(r"\n  Window #\d+ ", d):' '    if "package=com.unlimitade.sumonarif" in b and "appop=SYSTEM_ALERT_WINDOW" in b:' '        m = re.search(r"Frames:.*?frame=\[(\d+),(\d+)\]\[(\d+),(\d+)\]", b)' '        if m:' '            frames.append(tuple(int(x) for x in m.groups()))' 'small = [f for f in frames if f[2]-f[0] <= 200 and f[3]-f[1] <= 200]' 'print("overlay frames:", frames, "bubble candidates:", small)' 'res = open("screen-results.txt", "a")' 'if not small:' '    print("no bubble window found in dumpsys")' '    open(edge_out, "w").write("FAIL")' '    open(center_out, "w").write("")' '    res.write("FAIL " + marker + "\n")' 'else:' '    x1, y1, x2, y2 = small[0]' '    ok = (x1 <= 15) or (x2 >= w - 15)' '    print(f"bubble frame=({x1},{y1})-({x2},{y2}) screenW={w} atEdge={ok}")' '    open(edge_out, "w").write("OK" if ok else "FAIL")' '    open(center_out, "w").write(f"{(x1+x2)//2} {(y1+y2)//2}")' '    res.write(("OK " if ok else "FAIL ") + marker + "\n")' 'res.close()' > /tmp/bubble_parse.py; python3 /tmp/bubble_parse.py windows-bubble.txt bubble-edge.txt bubble-center.txt FloatBubbleEdge || true
-            # Drag the bubble to mid-screen and release — it must snap
-            # back to the nearest edge. Center comes from the dumpsys
-            # frame captured above (bubble-center.txt).
+            # v6: drag the bubble VERTICALLY (same x, y -> 600) and release
+            # — it must snap back to the nearest edge. v5's horizontal
+            # drag (63,1037)->(540,1200) was read as a system BACK gesture
+            # (moveTaskToBack in logcat) and sent Main home. Center comes
+            # from the dumpsys frame captured above (bubble-center.txt).
             cat bubble-center.txt 2>/dev/null || true
-            set -- $(cat bubble-center.txt 2>/dev/null || echo ""); if [ -n "$1" ]; then echo "dragging bubble from $1,$2 to mid-screen 540,1200"; adb shell input swipe $1 $2 540 1200 800; sleep 2; else echo "bubble center unknown — cannot drag (snap check below records FAIL FloatBubbleSnap)"; echo MISSING > bubble-drag-skipped.txt; fi
+            set -- $(cat bubble-center.txt 2>/dev/null || echo ""); if [ -n "$1" ]; then echo "dragging bubble vertically from $1,$2 to $1,600"; adb shell input swipe $1 $2 $1 600 800; sleep 2; else echo "bubble center unknown — cannot drag (snap check below records FAIL FloatBubbleSnap)"; echo MISSING > bubble-drag-skipped.txt; fi
             adb shell screencap -p /sdcard/screen-float-bubble-dragged.png
             adb pull /sdcard/screen-float-bubble-dragged.png ./screen-float-bubble-dragged.png || true
             if [ -f bubble-drag-skipped.txt ]; then echo "bubble drag was skipped — snap unproven"; echo "FAIL FloatBubbleSnap" >> screen-results.txt; else adb shell dumpsys window windows > windows-bubble2.txt || true; python3 /tmp/bubble_parse.py windows-bubble2.txt bubble-edge2.txt bubble-coords.txt FloatBubbleSnap || true; fi
@@ -760,7 +775,22 @@ jobs:
             adb pull /sdcard/screen-floatmenu.png ./screen-floatmenu.png || true
             adb shell uiautomator dump /sdcard/ui-floatmenu.xml || true
             adb pull /sdcard/ui-floatmenu.xml ./ui-floatmenu.xml || true
-            grep -q 'Quick Menu' ui-floatmenu.xml && echo "OK FloatMenu" >> screen-results.txt || echo "FAIL FloatMenu" >> screen-results.txt
+            # v6: TWO-STEP flow — the toolbar tap above only STARTS
+            # FloatMenuService and shows the ••• bubble; the Quick Menu
+            # opens only when the BUBBLE is tapped (toggleMenu() on
+            # ACTION_UP). v5 never tapped the bubble, so no menu ever
+            # opened. The bubble is an overlay, invisible to uiautomator
+            # — its center comes from the dumpsys frame, reusing
+            # /tmp/bubble_parse.py (built earlier in this tour; it also
+            # records OK/FAIL FloatMenuBubble in screen-results.txt).
+            adb shell dumpsys window windows > windows-floatmenu.txt || true
+            python3 /tmp/bubble_parse.py windows-floatmenu.txt floatmenu-edge.txt floatmenu-bubble-center.txt FloatMenuBubble || true
+            cat floatmenu-bubble-center.txt 2>/dev/null || true; set -- $(cat floatmenu-bubble-center.txt 2>/dev/null || echo ""); if [ -n "$1" ] && [ -n "$2" ]; then echo "tapping float-menu bubble at $1,$2"; adb shell input tap $1 $2; sleep 3; else echo "float-menu bubble center unknown — cannot tap (FloatMenu unproven)"; echo "FAIL FloatMenu bubble" >> screen-results.txt; fi
+            adb shell screencap -p /sdcard/screen-floatmenu-open.png
+            adb pull /sdcard/screen-floatmenu-open.png ./screen-floatmenu-open.png || true
+            adb shell uiautomator dump /sdcard/ui-floatmenu-open.xml || true
+            adb pull /sdcard/ui-floatmenu-open.xml ./ui-floatmenu-open.xml || true
+            grep -q 'Quick Menu' ui-floatmenu-open.xml && echo "OK FloatMenu" >> screen-results.txt || echo "FAIL FloatMenu" >> screen-results.txt
             adb logcat -d > logcat.txt || true
             if grep -q "FATAL EXCEPTION" logcat.txt; then echo "FATAL EXCEPTION found in logcat"; echo "FAIL LogcatFatal" >> screen-results.txt; else echo "no FATAL EXCEPTION in logcat"; fi
             echo "ALL EMULATOR CHECKS DONE"; cat screen-results.txt
@@ -1143,6 +1173,11 @@ jobs:
             ui-tempmail-sites.xml
             screen-floatmenu.png
             ui-floatmenu.xml
+            windows-floatmenu.txt
+            floatmenu-edge.txt
+            floatmenu-bubble-center.txt
+            screen-floatmenu-open.png
+            ui-floatmenu-open.xml
             chat-replies.txt
             strongest-elapsed.txt
             live-arrival.txt
