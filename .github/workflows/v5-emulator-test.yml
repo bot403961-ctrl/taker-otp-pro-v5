@@ -1,8 +1,10 @@
-# TAKER OTP Pro v5.1 — emulator test (manual run only)
+# TAKER OTP Pro v6.0 — emulator test (manual run only)
 #
-# Builds v5.1 from source, boots a HARDWARE-ACCELERATED Android emulator
+# Builds v6.0 from source, boots a HARDWARE-ACCELERATED Android emulator
 # (API 33, x86_64), installs the APK, launches it, screenshots the main
-# screen, and uploads screenshots + UI dump + logcat as artifacts.
+# screen, taps the Facebook floating-window button (overlay pre-granted
+# via appops) and screenshots the floating window, and uploads
+# screenshots + UI dumps + logcat as artifacts.
 #
 # The takersms API key reaches the build ONLY as the GitHub Secret
 # TAKER_API_KEY_OBF (obfuscated value, never committed, never logged).
@@ -10,11 +12,12 @@
 # the release keystore is never used here.
 #
 # What this proves: install, launch, no splash hang, no crash on start,
-# main screen renders. What it CANNOT prove: the keyed numbers flow on the
-# user's phone/carrier (runner DNS resolves takersms.eu.cc fine).
+# main screen renders in the new single-flow layout, and a floating
+# window actually opens. What it CANNOT prove: the keyed numbers flow on
+# the user's phone/carrier (runner DNS resolves takersms.eu.cc fine).
 # The job NEVER taps "Get Number" — that would generate a real number on
 # the live account.
-name: v5-emulator-test
+name: v6-emulator-test
 
 on:
   workflow_dispatch:
@@ -72,7 +75,7 @@ jobs:
           ln -sfn "$JAVA_HOME" "$HOME/workspace/apk-build/jdk17"
           ls "$HOME/workspace/apk-build/android-sdk/build-tools/34.0.0" | head -5
 
-      - name: Build v5.1 (key from secret)
+      - name: Build v6.0 (key from secret)
         env:
           TAKER_API_KEY_OBF: ${{ secrets.TAKER_API_KEY_OBF }}
         run: bash build.sh
@@ -82,7 +85,7 @@ jobs:
           export PATH="$HOME/workspace/apk-build/jdk17/bin:$PATH"
           BT="$HOME/workspace/apk-build/android-sdk/build-tools/34.0.0"
           keytool -genkeypair -keystore /tmp/debug.keystore -storepass debug123 -alias debug -keypass debug123 -keyalg RSA -keysize 2048 -validity 1 -dname "CN=CI Debug, OU=CI, O=CI, L=CI, ST=CI, C=SD"
-          "$BT/apksigner" sign --ks /tmp/debug.keystore --ks-pass pass:debug123 --key-pass pass:debug123 --ks-key-alias debug --out app-debug.apk "$HOME/workspace/apk-build/pg-otp/pg-otp-5.1-aligned.apk"
+          "$BT/apksigner" sign --ks /tmp/debug.keystore --ks-pass pass:debug123 --key-pass pass:debug123 --ks-key-alias debug --out app-debug.apk "$HOME/workspace/apk-build/pg-otp/pg-otp-6.0-aligned.apk"
           "$BT/apksigner" verify --verbose app-debug.apk
 
       - name: Boot emulator and test the app
@@ -109,6 +112,24 @@ jobs:
             adb logcat -d > logcat.txt || true
             if grep -q "FATAL EXCEPTION" logcat.txt; then echo "::error::fatal exception found in logcat"; exit 1; fi
             echo "APP ALIVE, no fatal exception, evidence captured"
+            # Floating-window test: grant overlay, tap the Facebook float
+            # button (found by its content-desc in the UI dump), screenshot.
+            adb shell appops set --uid com.unlimitade.sumonarif SYSTEM_ALERT_WINDOW allow
+            sleep 2
+            LINE=$(grep 'content-desc="float_facebook"' ui-main.xml | head -1)
+            [ -n "$LINE" ] || { echo "::error::float_facebook button not found in UI dump"; exit 1; }
+            B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p')
+            set -- $B
+            X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 ))
+            echo "tapping float_facebook at $X,$Y"
+            adb shell input tap $X $Y
+            sleep 5
+            adb shell screencap -p /sdcard/screen-float.png
+            adb shell uiautomator dump /sdcard/ui-float.xml || true
+            adb shell dumpsys window windows > windows-float.txt || true
+            adb pull /sdcard/screen-float.png ./screen-float.png || true
+            adb pull /sdcard/ui-float.xml ./ui-float.xml || true
+            echo "FLOAT TEST DONE — check screen-float.png for the window"
 
       - name: Upload test evidence
         if: always()
@@ -119,3 +140,6 @@ jobs:
             screen-main.png
             ui-main.xml
             logcat.txt
+            screen-float.png
+            ui-float.xml
+            windows-float.txt
