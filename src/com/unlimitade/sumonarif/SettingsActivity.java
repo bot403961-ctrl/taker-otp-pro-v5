@@ -1,0 +1,765 @@
+package com.unlimitade.sumonarif;
+
+import android.app.Activity;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageInfo;
+import android.net.TrafficStats;
+import android.net.Uri;
+import android.os.Bundle;
+import android.os.Environment;
+import android.os.Process;
+import android.view.View;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+
+/**
+ * One settings screen.
+ * (11) Data usage meter — TrafficStats for this UID, Refresh button.
+ * (26) UA settings — Default / Random PC / Random Android / Custom UA,
+ * stored as web_ua_mode / web_ua_custom; applies to the MAIN WebView UA
+ * only (resolveUa() below; MainActivity integration spec in the report).
+ * ApiClient's UA stays FIXED — Cloudflare needs it.
+ * (34) Version check — fetches version.json from the repo, compares
+ * with the installed version via PackageManager.
+ * (6) Telegram OTP forwarding settings — bot token + chat ID fields;
+ * the send itself is TelegramForward.sendViaBot. CANNOT send until the
+ * user pastes his TAKER SMS bot token once here (no token is in the build).
+ * (15) Google Sheets ledger — LOCAL ledger (name/number/date in prefs)
+ * + Export CSV to Downloads + Share + "Open Google Sheets" in the
+ * in-app WebView for manual import. Direct Sheets API write needs
+ * Google sign-in the app cannot do without an SDK.
+ * (16)/(35)/(40) Events & Announcements, Join Channel, Telegram Bot —
+ * ACTION_VIEW intents to his channel https://t.me/taker_sms and his bot
+ * https://t.me/TAKER_SMS_BOT (Telegram app or browser handles them).
+ */
+public class SettingsActivity extends Activity {
+
+    public static final String PREFS = "taker_tools_settings";
+    private static final String KEY_UA_MODE = "web_ua_mode";
+    private static final String KEY_UA_CUSTOM = "web_ua_custom";
+    private static final String KEY_TG_TOKEN = "tg_forward_token";
+    private static final String KEY_TG_CHAT = "tg_forward_chat";
+    private static final String KEY_LEDGER = "ledger_json";
+    private static final String VERSION_URL =
+            "https://raw.githubusercontent.com/bot403961-ctrl/"
+            + "taker-otp-pro-v5/main/version.json";
+    public static final String CHANNEL_URL = "https://t.me/taker_sms";
+    public static final String BOT_URL = "https://t.me/TAKER_SMS_BOT";
+    public static final String SHEETS_URL = "https://sheets.google.com";
+
+    public static final String DEFAULT_UA =
+            "Mozilla/5.0 (Linux; Android 13; Pixel 6) "
+            + "AppleWebKit/537.36 (KHTML, like Gecko) "
+            + "Chrome/120.0 Mobile Safari/537.36";
+    private static final String[] PC_UAS = {
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                + "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+                + "AppleWebKit/537.36 (KHTML, like Gecko) "
+                + "Chrome/120.0.0.0 Safari/537.36",
+        "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+                + "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+    };
+    private static final String[] ANDROID_UAS = {
+        "Mozilla/5.0 (Linux; Android 13; Pixel 6) AppleWebKit/537.36 "
+                + "(KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36",
+        "Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 "
+                + "(KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36",
+        "Mozilla/5.0 (Linux; Android 12; Redmi Note 11) "
+                + "AppleWebKit/537.36 (KHTML, like Gecko) "
+                + "Chrome/120.0 Mobile Safari/537.36",
+    };
+
+    private TextView dataView;
+    private TextView versionView;
+    private TextView proxyResultView;
+    private TextView forwardResultView;
+    private TextView ledgerView;
+    private EditText proxyHostField;
+    private EditText proxyPortField;
+    private EditText proxyUserField;
+    private EditText proxyPassField;
+    private Button proxyToggleBtn;
+    private EditText uaCustomField;
+    private TextView uaModeView;
+    private EditText tgTokenField;
+    private EditText tgChatField;
+    private EditText ledgerNameField;
+    private EditText ledgerNumberField;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        LinearLayout root = UiKit.screen(this);
+        root.setBackgroundColor(Theme.bg(this));
+        ScrollView sv = new ScrollView(this);
+        sv.addView(root);
+        setContentView(sv);
+
+        root.addView(titleView(Lang.get(this, "settings")));
+        final SharedPreferences p = getSharedPreferences(
+                PREFS, Context.MODE_PRIVATE);
+
+        // ---- Theme + language ----
+        root.addView(section(Lang.get(this, "theme")));
+        final Button themeBtn = UiKit.pillButton(this,
+                Theme.darkEnabled(this)
+                        ? Lang.get(this, "theme_on")
+                        : Lang.get(this, "theme_off"),
+                Theme.chipOff(this), Theme.ink(this));
+        themeBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                Theme.setDark(SettingsActivity.this,
+                        !Theme.darkEnabled(SettingsActivity.this));
+                recreate();
+            }
+        });
+        root.addView(themeBtn);
+
+        root.addView(section(Lang.get(this, "language")));
+        LinearLayout langRow = UiKit.row(this);
+        Button enBtn = UiKit.pillButton(this, "English",
+                "en".equals(Lang.lang(this)) ? UiKit.BLUE : 0xFFFFFFFF,
+                "en".equals(Lang.lang(this)) ? 0xFFFFFFFF : Theme.ink(this));
+        enBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                Lang.setLang(SettingsActivity.this, "en");
+                recreate();
+            }
+        });
+        Button arBtn = UiKit.pillButton(this, "العربية",
+                "ar".equals(Lang.lang(this)) ? UiKit.BLUE : 0xFFFFFFFF,
+                "ar".equals(Lang.lang(this)) ? 0xFFFFFFFF : Theme.ink(this));
+        arBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                Lang.setLang(SettingsActivity.this, "ar");
+                recreate();
+            }
+        });
+        UiKit.addWeighted(langRow, enBtn, this);
+        UiKit.addWeighted(langRow, arBtn, this);
+        root.addView(langRow);
+
+        // ---- (11) Data usage ----
+        root.addView(section(Lang.get(this, "data_usage")));
+        dataView = new TextView(this);
+        dataView.setTextSize(13);
+        dataView.setTextColor(Theme.ink(this));
+        root.addView(dataView);
+        Button dataRefresh = UiKit.pillButton(this,
+                Lang.get(this, "refresh"), Theme.chipOff(this),
+                Theme.ink(this));
+        dataRefresh.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                refreshDataUsage();
+            }
+        });
+        root.addView(dataRefresh);
+        refreshDataUsage();
+
+        // ---- (25) Proxy ----
+        root.addView(section(Lang.get(this, "proxy")));
+        proxyHostField = field(p.getString(ProxyPrefs.KEY_HOST, ""));
+        proxyHostField.setHint(Lang.get(this, "proxy_host"));
+        root.addView(proxyHostField);
+        proxyPortField = field(String.valueOf(p.getInt(ProxyPrefs.KEY_PORT, 0)));
+        proxyPortField.setHint(Lang.get(this, "proxy_port"));
+        root.addView(proxyPortField);
+        proxyUserField = field(p.getString(ProxyPrefs.KEY_USER, ""));
+        proxyUserField.setHint(Lang.get(this, "proxy_user"));
+        root.addView(proxyUserField);
+        proxyPassField = field(p.getString(ProxyPrefs.KEY_PASS, ""));
+        proxyPassField.setHint(Lang.get(this, "proxy_pass"));
+        root.addView(proxyPassField);
+        proxyToggleBtn = UiKit.pillButton(this,
+                ProxyPrefs.enabled(this)
+                        ? Lang.get(this, "proxy_enabled")
+                        : Lang.get(this, "proxy_disabled"),
+                Theme.chipOff(this), Theme.ink(this));
+        proxyToggleBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                saveProxy(!ProxyPrefs.enabled(SettingsActivity.this));
+            }
+        });
+        root.addView(proxyToggleBtn);
+        Button proxySave = UiKit.pillButton(this,
+                Lang.get(this, "save"), UiKit.BLUE, 0xFFFFFFFF);
+        proxySave.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                saveProxy(ProxyPrefs.enabled(SettingsActivity.this));
+                UiKit.toast(SettingsActivity.this,
+                        Lang.get(SettingsActivity.this, "saved"));
+            }
+        });
+        root.addView(proxySave);
+        Button proxyTest = UiKit.pillButton(this,
+                Lang.get(this, "test"), Theme.chipOff(this),
+                Theme.ink(this));
+        proxyTest.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                testProxy();
+            }
+        });
+        root.addView(proxyTest);
+        proxyResultView = new TextView(this);
+        proxyResultView.setTextSize(13);
+        proxyResultView.setTextColor(Theme.ink(this));
+        root.addView(proxyResultView);
+
+        // ---- (26) UA settings ----
+        root.addView(section(Lang.get(this, "user_agent")));
+        uaModeView = new TextView(this);
+        uaModeView.setTextSize(13);
+        uaModeView.setTextColor(Theme.ink(this));
+        root.addView(uaModeView);
+        refreshUaModeLabel();
+        LinearLayout uaRow = UiKit.row(this);
+        UiKit.addWeighted(uaRow, uaBtn(Lang.get(this, "ua_default"), "default"), this);
+        UiKit.addWeighted(uaRow, uaBtn(Lang.get(this, "ua_random_pc"), "random_pc"), this);
+        root.addView(uaRow);
+        LinearLayout uaRow2 = UiKit.row(this);
+        UiKit.addWeighted(uaRow2, uaBtn(Lang.get(this, "ua_random_android"), "random_android"), this);
+        UiKit.addWeighted(uaRow2, uaBtn(Lang.get(this, "ua_custom"), "custom"), this);
+        root.addView(uaRow2);
+        uaCustomField = field(p.getString(KEY_UA_CUSTOM, ""));
+        uaCustomField.setHint(Lang.get(this, "ua_custom_hint"));
+        root.addView(uaCustomField);
+        Button uaSave = UiKit.pillButton(this,
+                Lang.get(this, "save"), UiKit.BLUE, 0xFFFFFFFF);
+        uaSave.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                p.edit().putString(KEY_UA_CUSTOM,
+                        uaCustomField.getText().toString().trim()).apply();
+                UiKit.toast(SettingsActivity.this,
+                        Lang.get(SettingsActivity.this, "saved"));
+            }
+        });
+        root.addView(uaSave);
+
+        // ---- (34) Version check ----
+        root.addView(section(Lang.get(this, "version_check")));
+        versionView = new TextView(this);
+        versionView.setTextSize(13);
+        versionView.setTextColor(Theme.ink(this));
+        root.addView(versionView);
+        Button versionBtn = UiKit.pillButton(this,
+                Lang.get(this, "version_check"), Theme.chipOff(this),
+                Theme.ink(this));
+        versionBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                checkVersion();
+            }
+        });
+        root.addView(versionBtn);
+
+        // ---- (6) Telegram forwarding ----
+        root.addView(section(Lang.get(this, "telegram_forward")));
+        tgTokenField = field(p.getString(KEY_TG_TOKEN, ""));
+        tgTokenField.setHint(Lang.get(this, "bot_token"));
+        root.addView(tgTokenField);
+        tgChatField = field(p.getString(KEY_TG_CHAT, ""));
+        tgChatField.setHint(Lang.get(this, "chat_id"));
+        root.addView(tgChatField);
+        Button tgSave = UiKit.pillButton(this,
+                Lang.get(this, "save"), UiKit.BLUE, 0xFFFFFFFF);
+        tgSave.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                p.edit()
+                        .putString(KEY_TG_TOKEN,
+                                tgTokenField.getText().toString().trim())
+                        .putString(KEY_TG_CHAT,
+                                tgChatField.getText().toString().trim())
+                        .apply();
+                UiKit.toast(SettingsActivity.this,
+                        Lang.get(SettingsActivity.this, "forward_saved"));
+            }
+        });
+        root.addView(tgSave);
+        Button tgTest = UiKit.pillButton(this,
+                Lang.get(this, "test"), Theme.chipOff(this),
+                Theme.ink(this));
+        tgTest.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                testForward();
+            }
+        });
+        root.addView(tgTest);
+        forwardResultView = new TextView(this);
+        forwardResultView.setTextSize(13);
+        forwardResultView.setTextColor(Theme.ink(this));
+        root.addView(forwardResultView);
+
+        // ---- (15) Ledger ----
+        root.addView(section(Lang.get(this, "ledger")));
+        ledgerNameField = field("");
+        ledgerNameField.setHint(Lang.get(this, "ledger_name"));
+        root.addView(ledgerNameField);
+        ledgerNumberField = field("");
+        ledgerNumberField.setHint(Lang.get(this, "ledger_number"));
+        root.addView(ledgerNumberField);
+        Button ledgerAdd = UiKit.pillButton(this,
+                Lang.get(this, "ledger_add"), UiKit.BLUE, 0xFFFFFFFF);
+        ledgerAdd.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                addLedgerEntry();
+            }
+        });
+        root.addView(ledgerAdd);
+        ledgerView = new TextView(this);
+        ledgerView.setTextSize(13);
+        ledgerView.setTextColor(Theme.ink(this));
+        root.addView(ledgerView);
+        refreshLedgerView();
+        LinearLayout ledgerRow = UiKit.row(this);
+        Button exportBtn = UiKit.pillButton(this,
+                Lang.get(this, "export_csv"), Theme.chipOff(this),
+                Theme.ink(this));
+        exportBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                exportLedger();
+            }
+        });
+        Button shareBtn = UiKit.pillButton(this,
+                Lang.get(this, "share"), Theme.chipOff(this),
+                Theme.ink(this));
+        shareBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                shareLedger();
+            }
+        });
+        UiKit.addWeighted(ledgerRow, exportBtn, this);
+        UiKit.addWeighted(ledgerRow, shareBtn, this);
+        root.addView(ledgerRow);
+        Button sheetsBtn = UiKit.pillButton(this,
+                Lang.get(this, "open_sheets"), Theme.chipOff(this),
+                Theme.ink(this));
+        sheetsBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                openInWebView(SHEETS_URL, "Google Sheets");
+            }
+        });
+        root.addView(sheetsBtn);
+
+        // ---- (16)/(35)/(40) Telegram links ----
+        root.addView(section("Telegram"));
+        Button eventsBtn = UiKit.pillButton(this,
+                Lang.get(this, "telegram_events"), Theme.chipOff(this),
+                Theme.ink(this));
+        eventsBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                openExternal(CHANNEL_URL);
+            }
+        });
+        root.addView(eventsBtn);
+        Button channelBtn = UiKit.pillButton(this,
+                Lang.get(this, "telegram_channel"), Theme.chipOff(this),
+                Theme.ink(this));
+        channelBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                openExternal(CHANNEL_URL);
+            }
+        });
+        root.addView(channelBtn);
+        Button botBtn = UiKit.pillButton(this,
+                Lang.get(this, "telegram_bot"), UiKit.BLUE, 0xFFFFFFFF);
+        botBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                openExternal(BOT_URL);
+            }
+        });
+        root.addView(botBtn);
+
+        Button backBtn = UiKit.pillButton(this,
+                Lang.get(this, "back"), Theme.chipOff(this),
+                Theme.ink(this));
+        backBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                finish();
+            }
+        });
+        root.addView(backBtn);
+    }
+
+    /** Theme-aware title (UiKit.title hard-codes the light INK). */
+    private TextView titleView(String text) {
+        TextView t = new TextView(this);
+        t.setText(text);
+        t.setTextSize(18);
+        t.setTextColor(Theme.ink(this));
+        t.setTypeface(null, android.graphics.Typeface.BOLD);
+        return t;
+    }
+
+    private TextView section(String text) {
+        TextView t = new TextView(this);
+        t.setText(text);
+        t.setTextSize(14);
+        t.setTextColor(Theme.ink(this));
+        t.setTypeface(null, android.graphics.Typeface.BOLD);
+        t.setPadding(0, UiKit.dp(this, 16), 0, UiKit.dp(this, 4));
+        return t;
+    }
+
+    private EditText field(String value) {
+        EditText e = new EditText(this);
+        e.setText(value);
+        e.setTextColor(Theme.ink(this));
+        e.setTextSize(13);
+        return e;
+    }
+
+    private Button uaBtn(String label, final String mode) {
+        Button b = UiKit.pillButton(this, label, 0xFFFFFFFF,
+                Theme.ink(this));
+        b.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                        .edit().putString(KEY_UA_MODE, mode).apply();
+                refreshUaModeLabel();
+                UiKit.toast(SettingsActivity.this,
+                        Lang.get(SettingsActivity.this, "saved"));
+            }
+        });
+        return b;
+    }
+
+    private void refreshUaModeLabel() {
+        String mode = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getString(KEY_UA_MODE, "default");
+        uaModeView.setText(Lang.get(this, "user_agent") + ": " + mode);
+    }
+
+    /** The UA the MAIN WebView should use, from the saved setting. */
+    public static String resolveUa(Context ctx) {
+        SharedPreferences p = ctx.getSharedPreferences(
+                PREFS, Context.MODE_PRIVATE);
+        String mode = p.getString(KEY_UA_MODE, "default");
+        if ("random_pc".equals(mode)) {
+            return PC_UAS[(int) (Math.random() * PC_UAS.length)];
+        }
+        if ("random_android".equals(mode)) {
+            return ANDROID_UAS[(int) (Math.random() * ANDROID_UAS.length)];
+        }
+        if ("custom".equals(mode)) {
+            String custom = p.getString(KEY_UA_CUSTOM, "").trim();
+            if (custom.length() > 0) return custom;
+        }
+        return DEFAULT_UA;
+    }
+
+    public static String tgToken(Context ctx) {
+        return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getString(KEY_TG_TOKEN, "").trim();
+    }
+
+    public static String tgChatId(Context ctx) {
+        return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getString(KEY_TG_CHAT, "").trim();
+    }
+
+    // ---- (11) Data usage ----
+    private void refreshDataUsage() {
+        long rx = TrafficStats.getUidRxBytes(Process.myUid());
+        long tx = TrafficStats.getUidTxBytes(Process.myUid());
+        String rxS = rx < 0 ? "—" : fmtMb(rx);
+        String txS = tx < 0 ? "—" : fmtMb(tx);
+        dataView.setText(Lang.get(this, "received") + " " + rxS + "\n"
+                + Lang.get(this, "sent") + " " + txS);
+    }
+
+    private static String fmtMb(long bytes) {
+        double mb = bytes / (1024.0 * 1024.0);
+        return String.format(Locale.US, "%.2f MB", mb);
+    }
+
+    // ---- (25) Proxy ----
+    private void saveProxy(boolean en) {
+        int port = 0;
+        try {
+            port = Integer.parseInt(proxyPortField.getText().toString().trim());
+        } catch (Exception ignored) {}
+        ProxyPrefs.save(this, en,
+                proxyHostField.getText().toString(),
+                port,
+                proxyUserField.getText().toString(),
+                proxyPassField.getText().toString());
+        proxyToggleBtn.setText(en
+                ? Lang.get(this, "proxy_enabled")
+                : Lang.get(this, "proxy_disabled"));
+    }
+
+    /** Real test: one publicGet to ipify THROUGH the proxy in the fields. */
+    private void testProxy() {
+        final String host = proxyHostField.getText().toString().trim();
+        final int port;
+        try {
+            port = Integer.parseInt(proxyPortField.getText().toString().trim());
+        } catch (Exception e) {
+            proxyResultView.setText(Lang.get(this, "proxy_failed")
+                    + "bad port");
+            return;
+        }
+        final String user = proxyUserField.getText().toString();
+        final String pass = proxyPassField.getText().toString();
+        proxyResultView.setText(Lang.get(this, "checking"));
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                String msg;
+                try {
+                    ApiClient api = new ApiClient();
+                    api.setProxy(host, port, user, pass);
+                    ApiClient.Result r =
+                            api.publicGet("https://api.ipify.org");
+                    if (r.code == 200 && r.body.trim().length() > 0) {
+                        msg = Lang.get(SettingsActivity.this, "proxy_works")
+                                + r.body.trim();
+                    } else {
+                        msg = Lang.get(SettingsActivity.this, "proxy_failed")
+                                + "HTTP " + r.code;
+                    }
+                } catch (Exception e) {
+                    String m = e.getMessage();
+                    msg = Lang.get(SettingsActivity.this, "proxy_failed")
+                            + (m == null ? e.getClass().getSimpleName() : m);
+                }
+                final String out = msg;
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        proxyResultView.setText(out);
+                    }
+                });
+            }
+        }).start();
+    }
+
+    // ---- (34) Version check ----
+    private void checkVersion() {
+        versionView.setText(Lang.get(this, "checking"));
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                String msg;
+                try {
+                    ApiClient api = new ApiClient();
+                    ApiClient.Result r = api.publicGet(VERSION_URL);
+                    if (r.code != 200) {
+                        msg = Lang.get(SettingsActivity.this, "version_failed")
+                                + "HTTP " + r.code;
+                    } else {
+                        JSONObject j = new JSONObject(r.body);
+                        String remoteName = j.optString("versionName", "");
+                        int remoteCode = j.optInt("versionCode", 0);
+                        PackageInfo info = getPackageManager()
+                                .getPackageInfo(getPackageName(), 0);
+                        int localCode = info.versionCode;
+                        if (remoteCode > localCode) {
+                            msg = Lang.get(SettingsActivity.this, "new_version")
+                                    + remoteName + " (" + remoteCode + ")";
+                        } else {
+                            msg = Lang.get(SettingsActivity.this, "latest_version")
+                                    + " (" + info.versionName + ")";
+                        }
+                    }
+                } catch (Exception e) {
+                    String m = e.getMessage();
+                    msg = Lang.get(SettingsActivity.this, "version_failed")
+                            + (m == null ? e.getClass().getSimpleName() : m);
+                }
+                final String out = msg;
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        versionView.setText(out);
+                    }
+                });
+            }
+        }).start();
+    }
+
+    // ---- (6) Telegram forwarding test ----
+    private void testForward() {
+        final String token = tgTokenField.getText().toString().trim();
+        final String chat = tgChatField.getText().toString().trim();
+        if (token.length() == 0 || chat.length() == 0) {
+            forwardResultView.setText(Lang.get(this, "forward_no_token"));
+            return;
+        }
+        forwardResultView.setText(Lang.get(this, "checking"));
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                final boolean ok = TelegramForward.sendViaBot(token, chat,
+                        "TAKER OTP Pro test message — forwarding works.");
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        forwardResultView.setText(ok
+                                ? Lang.get(SettingsActivity.this,
+                                        "forward_test_ok")
+                                : Lang.get(SettingsActivity.this,
+                                        "forward_test_fail"));
+                    }
+                });
+            }
+        }).start();
+    }
+
+    // ---- (15) Ledger ----
+    private JSONArray loadLedger() {
+        try {
+            String s = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                    .getString(KEY_LEDGER, "[]");
+            return new JSONArray(s);
+        } catch (Exception e) {
+            return new JSONArray();
+        }
+    }
+
+    private void addLedgerEntry() {
+        String name = ledgerNameField.getText().toString().trim();
+        String number = ledgerNumberField.getText().toString().trim();
+        if (name.length() == 0 || number.length() == 0) {
+            UiKit.toast(this, Lang.get(this, "ledger_name") + " + "
+                    + Lang.get(this, "ledger_number"));
+            return;
+        }
+        try {
+            JSONArray arr = loadLedger();
+            JSONObject o = new JSONObject();
+            o.put("name", name);
+            o.put("number", number);
+            o.put("date", new SimpleDateFormat("yyyy-MM-dd", Locale.US)
+                    .format(new Date()));
+            arr.put(o);
+            getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                    .edit().putString(KEY_LEDGER, arr.toString()).apply();
+            ledgerNameField.setText("");
+            ledgerNumberField.setText("");
+            refreshLedgerView();
+        } catch (Exception e) {
+            UiKit.toast(this, Lang.get(this, "export_failed") + e.getMessage());
+        }
+    }
+
+    private void refreshLedgerView() {
+        JSONArray arr = loadLedger();
+        if (arr.length() == 0) {
+            ledgerView.setText(Lang.get(this, "ledger_empty"));
+            return;
+        }
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < arr.length(); i++) {
+            JSONObject o = arr.optJSONObject(i);
+            if (o == null) continue;
+            sb.append(o.optString("name", "")).append(" — ")
+                    .append(o.optString("number", "")).append(" — ")
+                    .append(o.optString("date", "")).append("\n");
+        }
+        ledgerView.setText(sb.toString());
+    }
+
+    private String ledgerCsv() {
+        JSONArray arr = loadLedger();
+        StringBuilder sb = new StringBuilder();
+        sb.append("name,number,date\n");
+        for (int i = 0; i < arr.length(); i++) {
+            JSONObject o = arr.optJSONObject(i);
+            if (o == null) continue;
+            sb.append(csvCell(o.optString("name", ""))).append(",")
+                    .append(csvCell(o.optString("number", ""))).append(",")
+                    .append(csvCell(o.optString("date", ""))).append("\n");
+        }
+        return sb.toString();
+    }
+
+    private static String csvCell(String s) {
+        if (s.contains(",") || s.contains("\"") || s.contains("\n")) {
+            return "\"" + s.replace("\"", "\"\"") + "\"";
+        }
+        return s;
+    }
+
+    private void exportLedger() {
+        try {
+            File dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+            if (dir == null) throw new Exception("no Downloads dir");
+            if (!dir.exists()) dir.mkdirs();
+            File f = new File(dir, "taker_ledger.csv");
+            FileOutputStream os = new FileOutputStream(f);
+            try {
+                os.write(ledgerCsv().getBytes("UTF-8"));
+            } finally {
+                os.close();
+            }
+            UiKit.toast(this, Lang.get(this, "exported_to")
+                    + f.getAbsolutePath());
+        } catch (Exception e) {
+            UiKit.toast(this, Lang.get(this, "export_failed") + e.getMessage());
+        }
+    }
+
+    private void shareLedger() {
+        Intent i = new Intent(Intent.ACTION_SEND);
+        i.setType("text/plain");
+        i.putExtra(Intent.EXTRA_TEXT, ledgerCsv());
+        i.putExtra(Intent.EXTRA_SUBJECT, "TAKER OTP Pro ledger");
+        try {
+            startActivity(Intent.createChooser(i,
+                    Lang.get(this, "share")));
+        } catch (Exception e) {
+            UiKit.toast(this, Lang.get(this, "cannot_open"));
+        }
+    }
+
+    private void openInWebView(String url, String title) {
+        Intent i = new Intent(this, WebViewActivity.class);
+        i.putExtra(WebViewActivity.EXTRA_URL, url);
+        i.putExtra(WebViewActivity.EXTRA_TITLE, title);
+        startActivity(i);
+    }
+
+    private void openExternal(String url) {
+        try {
+            Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+            startActivity(i);
+        } catch (Exception e) {
+            UiKit.toast(this, Lang.get(this, "cannot_open"));
+        }
+    }
+}
