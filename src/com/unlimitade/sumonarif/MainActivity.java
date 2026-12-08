@@ -162,15 +162,15 @@ public class MainActivity extends Activity {
         root.addView(statusView);
 
         // Toolbar: one small real action (clear the WebView's cookies +
-        // cache to start a fresh signup), right-aligned. (No Facebook
-        // button here — Facebook is already the service selector below.)
+        // cache to start a fresh signup), right-aligned via gravity.
+        // NOTE: do NOT use a weighted spacer View here — a plain View
+        // with weight measured to the full remaining height and ate the
+        // whole screen (run 48038912725: toolbar 2040px tall, everything
+        // below it pushed off-screen, float button missing from the dump).
         LinearLayout toolbar = new LinearLayout(this);
         toolbar.setOrientation(LinearLayout.HORIZONTAL);
+        toolbar.setGravity(Gravity.END);
         toolbar.setPadding(0, 0, 0, dp(8));
-        View spacer = new View(this);
-        spacer.setLayoutParams(new LinearLayout.LayoutParams(
-                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        toolbar.addView(spacer);
         Button clearBtn = makePillButton("Clear Web", 0xFFFFFFFF, INK);
         clearBtn.setOnClickListener(new View.OnClickListener() {
             @Override
