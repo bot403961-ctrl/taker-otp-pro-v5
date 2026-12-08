@@ -1,6 +1,7 @@
 package com.unlimitade.sumonarif;
 
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.PixelFormat;
@@ -12,6 +13,7 @@ import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
+import android.webkit.CookieManager;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
@@ -23,6 +25,10 @@ import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
 
 /**
  * One floating window: a WebView inside a system overlay window.
@@ -55,6 +61,14 @@ public class FloatWindow {
      *  list of the temp-mail services instead of a real site. */
     public static final String TEMPMAIL_LIST_URL = "taker://tempmail";
 
+    private static final String FB_URL = "https://m.facebook.com";
+    /** Same store as FbToolsActivity — sets saved from a floating
+     *  window appear in the Facebook Tools saved list, and back. */
+    private static final String TOOLS_PREFS = "taker_tools_web";
+    private static final String DESKTOP_UA = "Mozilla/5.0 (X11; Linux x86_64) "
+            + "AppleWebKit/537.36 (KHTML, like Gecko) "
+            + "Chrome/120.0.0.0 Safari/537.36";
+
     // Light modern palette (matches the app's light UI).
     private static final int WHITE = 0xFFFFFFFF;
     private static final int HEADER_BG = 0xFFF8FAFC;
@@ -83,6 +97,11 @@ public class FloatWindow {
     private View bubble;
     private WindowManager.LayoutParams bubbleParams;
     private boolean bubbleShown = false;
+
+    // Tools toolbar (6.1.1): per-service small buttons inside the window.
+    private String defaultUa;
+    private boolean desktopOn;
+    private Button desktopBtn;
 
     // Fullscreen video support (e.g. YouTube): a separate fullscreen overlay.
     private View fullscreenView;
@@ -359,6 +378,66 @@ public class FloatWindow {
         });
         root.addView(header);
 
+        // ---- Tools toolbar (6.1.1): small real buttons for what this
+        // service needs, inside the window itself. Swipeable when the
+        // window is narrow. Facebook: cookies / UID / device / desktop
+        // / TOTP. Gmail, Instagram, TikTok: reload + desktop mode.
+        // Temp Mail: reload. ----
+        desktopOn = prefs().getBoolean(key + "_desktop", false);
+        android.widget.HorizontalScrollView toolsScroll =
+                new android.widget.HorizontalScrollView(ctx);
+        toolsScroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout toolsBar = new LinearLayout(ctx);
+        toolsBar.setOrientation(LinearLayout.HORIZONTAL);
+        toolsBar.setBackgroundColor(HEADER_BG);
+        toolsBar.setPadding(dp(8), dp(3), dp(8), dp(3));
+        toolsBar.setGravity(Gravity.CENTER_VERTICAL);
+        if ("Facebook".equals(title)) {
+            toolsBar.addView(toolBtn("Save Cookies", "cookie",
+                    new View.OnClickListener() {
+                        @Override public void onClick(View v) { saveFbCookies(); }
+                    }));
+            toolsBar.addView(toolBtn("Read Cookies", "eye",
+                    new View.OnClickListener() {
+                        @Override public void onClick(View v) { readFbCookies(); }
+                    }));
+            toolsBar.addView(toolBtn("Copy UID", "link",
+                    new View.OnClickListener() {
+                        @Override public void onClick(View v) { copyFbUid(); }
+                    }));
+            toolsBar.addView(toolBtn("Copy Device Info", "info",
+                    new View.OnClickListener() {
+                        @Override public void onClick(View v) { copyDeviceInfo(); }
+                    }));
+            desktopBtn = toolBtn("Desktop Mode", "globe",
+                    new View.OnClickListener() {
+                        @Override public void onClick(View v) { toggleDesktop(); }
+                    });
+            toolsBar.addView(desktopBtn);
+            toolsBar.addView(toolBtn("TOTP", "key",
+                    new View.OnClickListener() {
+                        @Override public void onClick(View v) { openTotp(); }
+                    }));
+        } else if ("Temp Mail".equals(title)) {
+            toolsBar.addView(toolBtn("Reload", "refresh",
+                    new View.OnClickListener() {
+                        @Override public void onClick(View v) { reloadWindow(); }
+                    }));
+        } else {
+            toolsBar.addView(toolBtn("Reload", "refresh",
+                    new View.OnClickListener() {
+                        @Override public void onClick(View v) { reloadWindow(); }
+                    }));
+            desktopBtn = toolBtn("Desktop Mode", "globe",
+                    new View.OnClickListener() {
+                        @Override public void onClick(View v) { toggleDesktop(); }
+                    });
+            toolsBar.addView(desktopBtn);
+        }
+        paintDesktopBtn();
+        toolsScroll.addView(toolsBar);
+        root.addView(toolsScroll);
+
         // ---- Loading indicator: visible while the page loads, so the
         // window is never a silent white box. ----
         loadingView = new TextView(ctx);
@@ -375,6 +454,8 @@ public class FloatWindow {
         // ---- WebView body ----
         webView = new WebView(ctx);
         WebSettings s = webView.getSettings();
+        defaultUa = s.getUserAgentString();
+        if (desktopOn) s.setUserAgentString(DESKTOP_UA);
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         s.setDatabaseEnabled(true);
@@ -560,6 +641,122 @@ public class FloatWindow {
             added = true;
         } catch (Exception e) {
             added = false;
+        }
+    }
+
+    /** One small compact tool button for the in-window toolbar. */
+    private Button toolBtn(String label, String iconKind,
+                           View.OnClickListener onClick) {
+        Button b = UiKit.pillButton(ctx, label, UiKit.CHIP_OFF, INK);
+        UiKit.setIcon(b, ctx, iconKind, INK, 12);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, 0, dp(4), 0);
+        b.setLayoutParams(lp);
+        b.setOnClickListener(onClick);
+        return b;
+    }
+
+    private void reloadWindow() {
+        if (webView == null) return;
+        if (showingList) showSiteList();
+        else webView.reload();
+    }
+
+    private void toggleDesktop() {
+        desktopOn = !desktopOn;
+        prefs().edit().putBoolean(key + "_desktop", desktopOn).apply();
+        if (webView != null) {
+            webView.getSettings().setUserAgentString(
+                    desktopOn ? DESKTOP_UA : defaultUa);
+            webView.reload();
+        }
+        paintDesktopBtn();
+    }
+
+    private void paintDesktopBtn() {
+        if (desktopBtn == null) return;
+        desktopBtn.setText(desktopOn ? "Desktop Mode: ON" : "Desktop Mode: OFF");
+        desktopBtn.setBackground(desktopOn
+                ? UiKit.pillBg(ctx, UiKit.BLUE)
+                : UiKit.pillBg(ctx, UiKit.CHIP_OFF));
+        desktopBtn.setTextColor(desktopOn ? 0xFFFFFFFF : INK);
+        UiKit.setIcon(desktopBtn, ctx, "globe",
+                desktopOn ? 0xFFFFFFFF : INK, 12);
+    }
+
+    /** Raw cookie header for m.facebook.com, or "" when not logged in. */
+    private String fbCookies() {
+        try {
+            String c = CookieManager.getInstance().getCookie(FB_URL);
+            return c == null ? "" : c;
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    /** Save this window's Facebook cookies under an auto name
+     *  (same store as Facebook Tools, so the set shows up there). */
+    private void saveFbCookies() {
+        String c = fbCookies();
+        if (c.length() == 0) {
+            UiKit.toastLong(ctx, "No Facebook cookies — log in to Facebook first");
+            return;
+        }
+        String name = "Facebook " + new SimpleDateFormat(
+                "yyyy-MM-dd HH:mm", Locale.US).format(new Date());
+        ctx.getSharedPreferences(TOOLS_PREFS, Context.MODE_PRIVATE)
+                .edit().putString("cookie_" + name, c).apply();
+        UiKit.toast(ctx, "Cookie set saved: " + name);
+    }
+
+    private void readFbCookies() {
+        String c = fbCookies();
+        if (c.length() == 0) {
+            UiKit.toastLong(ctx, "No Facebook cookies — log in to Facebook first");
+            return;
+        }
+        UiKit.copyText(ctx, c, "Cookies copied (" + c.length() + " chars)");
+    }
+
+    /** Parse the c_user cookie value (= the Facebook user id). */
+    private void copyFbUid() {
+        String c = fbCookies();
+        if (c.length() == 0) {
+            UiKit.toastLong(ctx, "Log in to Facebook first");
+            return;
+        }
+        for (String part : c.split(";")) {
+            String p = part.trim();
+            if (p.startsWith("c_user=")) {
+                String uid = p.substring("c_user=".length()).trim();
+                if (uid.length() > 0) {
+                    UiKit.copyText(ctx, uid, "UID copied: " + uid);
+                    return;
+                }
+            }
+        }
+        UiKit.toastLong(ctx, "Log in to Facebook first");
+    }
+
+    private void copyDeviceInfo() {
+        String info = "Model: " + Build.MODEL
+                + "\nManufacturer: " + Build.MANUFACTURER
+                + "\nAndroid: " + Build.VERSION.RELEASE
+                + " (SDK " + Build.VERSION.SDK_INT + ")"
+                + "\nDevice: " + Build.DEVICE
+                + "\nBrand: " + Build.BRAND;
+        UiKit.copyText(ctx, info, "Device info copied");
+    }
+
+    private void openTotp() {
+        try {
+            Intent i = new Intent(ctx, TotpActivity.class);
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            ctx.startActivity(i);
+        } catch (Exception e) {
+            UiKit.toast(ctx, "Could not open Authenticator");
         }
     }
 
