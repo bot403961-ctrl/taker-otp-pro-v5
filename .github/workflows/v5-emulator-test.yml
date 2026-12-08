@@ -21,7 +21,7 @@ on:
 
 jobs:
   emulator-test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -31,6 +31,10 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm || echo NO_KVM_DEVICE
+          lsmod | grep -i kvm || echo NO_KVM_MODULE
+          grep -c -E 'vmx|svm' /proc/cpuinfo || echo NO_CPU_VIRT_FLAG
+          id
           test -r /dev/kvm && test -w /dev/kvm || { echo "::error::/dev/kvm not accessible — hardware acceleration unavailable, refusing software emulation"; exit 1; }
           ls -l /dev/kvm
 
