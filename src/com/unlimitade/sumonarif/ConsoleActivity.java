@@ -77,8 +77,9 @@ public class ConsoleActivity extends Activity {
         svcRow.setPadding(0, 0, 0, UiKit.dp(this, 6));
         for (int i = 0; i < 2; i++) {
             final int idx = i;
-            Button b = UiKit.pillButton(this, SERVICE_NAMES[i],
-                    0xFFFFFFFF, UiKit.INK);
+            String brand = i == 0 ? "ic_float_facebook" : "ic_float_whatsapp";
+            Button b = UiKit.brandButton(this, SERVICE_NAMES[i],
+                    0xFFFFFFFF, UiKit.INK, brand);
             b.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -109,7 +110,7 @@ public class ConsoleActivity extends Activity {
         rangeRow.setPadding(0, 0, 0, UiKit.dp(this, 8));
         rangeInput = new EditText(this);
         rangeInput.setHint("Range prefix, e.g. 38267");
-        rangeInput.setTextSize(13);
+        rangeInput.setTextSize(12);
         rangeInput.setInputType(
                 android.text.InputType.TYPE_CLASS_NUMBER);
         rangeInput.setSingleLine(true);
@@ -117,8 +118,8 @@ public class ConsoleActivity extends Activity {
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         rangeInput.setLayoutParams(rip);
         rangeRow.addView(rangeInput);
-        Button rangeBtn = UiKit.pillButton(this, "Use This Range",
-                UiKit.CHIP_OFF, UiKit.INK);
+        Button rangeBtn = UiKit.iconButton(this, "Use This Range",
+                UiKit.CHIP_OFF, UiKit.INK, "signal", UiKit.INK);
         rangeBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -179,7 +180,7 @@ public class ConsoleActivity extends Activity {
         watchRow.setPadding(0, 0, 0, UiKit.dp(this, 6));
         watchInput = new EditText(this);
         watchInput.setHint("Number, e.g. 23674328041");
-        watchInput.setTextSize(13);
+        watchInput.setTextSize(12);
         watchInput.setInputType(
                 android.text.InputType.TYPE_CLASS_NUMBER);
         watchInput.setSingleLine(true);
@@ -187,8 +188,8 @@ public class ConsoleActivity extends Activity {
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         watchInput.setLayoutParams(wip);
         watchRow.addView(watchInput);
-        Button watchBtn = UiKit.pillButton(this, "Watch Number",
-                UiKit.CHIP_OFF, UiKit.INK);
+        Button watchBtn = UiKit.iconButton(this, "Watch Number",
+                UiKit.CHIP_OFF, UiKit.INK, "eye", UiKit.INK);
         watchBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -276,8 +277,8 @@ public class ConsoleActivity extends Activity {
                     0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
             t.setLayoutParams(tp);
             row.addView(t);
-            Button rm = UiKit.pillButton(this, "Remove",
-                    UiKit.RED_BG, UiKit.RED);
+            Button rm = UiKit.iconButton(this, "Remove",
+                    UiKit.RED_BG, UiKit.RED, "trash", UiKit.RED);
             rm.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -399,10 +400,10 @@ public class ConsoleActivity extends Activity {
                     final String range = ranges[order[k]];
                     final int hitCount = hits[order[k]];
                     final String prefix = stripX(range);
-                    Button b = UiKit.pillButton(ConsoleActivity.this,
+                    Button b = UiKit.iconButton(ConsoleActivity.this,
                             range + "  —  " + hitCount + " recent hits",
-                            UiKit.CHIP_OFF, UiKit.INK);
-                    b.setTextSize(13);
+                            UiKit.CHIP_OFF, UiKit.INK, "signal", UiKit.INK);
+                    b.setTextSize(12);
                     LinearLayout.LayoutParams lp =
                             new LinearLayout.LayoutParams(
                                     LinearLayout.LayoutParams.MATCH_PARENT,
