@@ -89,14 +89,14 @@ public class SignupPresetsActivity extends Activity {
         root.addView(UiKit.label(this, "Gender"));
         LinearLayout genderRow = UiKit.row(this);
         genderRow.setPadding(0, UiKit.dp(this, 4), 0, UiKit.dp(this, 8));
-        maleBtn = UiKit.pillButton(this, "Male", UiKit.CHIP_OFF, UiKit.INK);
+        maleBtn = UiKit.iconButton(this, "Male", UiKit.CHIP_OFF, UiKit.INK, "user", UiKit.INK);
         maleBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 setGender("Male");
             }
         });
-        femaleBtn = UiKit.pillButton(this, "Female", UiKit.CHIP_OFF, UiKit.INK);
+        femaleBtn = UiKit.iconButton(this, "Female", UiKit.CHIP_OFF, UiKit.INK, "user", UiKit.INK);
         femaleBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -121,8 +121,8 @@ public class SignupPresetsActivity extends Activity {
         cRowB.setPadding(0, 0, 0, UiKit.dp(this, 4));
         for (int i = 0; i < COUNTRIES.length; i++) {
             final int idx = i;
-            Button b = UiKit.pillButton(this, COUNTRIES[i],
-                    UiKit.CHIP_OFF, UiKit.INK);
+            Button b = UiKit.iconButton(this, COUNTRIES[i],
+                    UiKit.CHIP_OFF, UiKit.INK, "globe", UiKit.INK);
             b.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -137,8 +137,8 @@ public class SignupPresetsActivity extends Activity {
         root.addView(cRowA);
         root.addView(cRowB);
 
-        Button randomBtn = UiKit.pillButton(this, "Copy Random Name",
-                UiKit.BLUE, 0xFFFFFFFF);
+        Button randomBtn = UiKit.iconButton(this, "Copy Random Name",
+                UiKit.BLUE, 0xFFFFFFFF, "copy", 0xFFFFFFFF);
         randomBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -174,15 +174,15 @@ public class SignupPresetsActivity extends Activity {
         LinearLayout row = UiKit.row(this);
         row.setPadding(0, UiKit.dp(this, 4), 0, UiKit.dp(this, 8));
         final EditText f = new EditText(this);
-        f.setTextSize(13);
+        f.setTextSize(12);
         f.setText(prefs.getString(key, ""));
         f.setTag(key);
         LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         f.setLayoutParams(flp);
         row.addView(f);
-        Button copyBtn = UiKit.pillButton(this, "Copy",
-                UiKit.CHIP_OFF, UiKit.INK);
+        Button copyBtn = UiKit.iconButton(this, "Copy",
+                UiKit.CHIP_OFF, UiKit.INK, "copy", UiKit.INK);
         copyBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -227,6 +227,10 @@ public class SignupPresetsActivity extends Activity {
                 ? UiKit.pillBg(this, UiKit.BLUE)
                 : UiKit.pillBg(this, UiKit.CHIP_OFF));
         femaleBtn.setTextColor("Female".equals(g) ? 0xFFFFFFFF : UiKit.INK);
+        UiKit.setIcon(maleBtn, this, "user",
+                "Male".equals(g) ? 0xFFFFFFFF : UiKit.INK);
+        UiKit.setIcon(femaleBtn, this, "user",
+                "Female".equals(g) ? 0xFFFFFFFF : UiKit.INK);
     }
 
     private void paintCountries() {
@@ -236,6 +240,8 @@ public class SignupPresetsActivity extends Activity {
                     ? UiKit.pillBg(this, UiKit.BLUE)
                     : UiKit.pillBg(this, UiKit.CHIP_OFF));
             countryBtns[i].setTextColor(sel ? 0xFFFFFFFF : UiKit.INK);
+            UiKit.setIcon(countryBtns[i], this, "globe",
+                    sel ? 0xFFFFFFFF : UiKit.INK);
         }
     }
 
@@ -254,7 +260,7 @@ public class SignupPresetsActivity extends Activity {
         namesList.removeAllViews();
         for (int i = 0; i < FIRST[chosenCountry].length; i++) {
             final String n = fullName(chosenCountry, i);
-            Button b = UiKit.pillButton(this, n, 0xFFFFFFFF, UiKit.INK);
+            Button b = UiKit.iconButton(this, n, 0xFFFFFFFF, UiKit.INK, "copy", UiKit.INK);
             b.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
