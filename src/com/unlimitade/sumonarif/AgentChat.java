@@ -1,0 +1,785 @@
+package com.unlimitade.sumonarif;
+
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.Settings;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+/**
+ * Group 5 — Agent chat command engine.
+ *
+ * On-device keyword matching only (normalized contains, Arabic +
+ * English), no AI server, no network beyond the app's own APIs.
+ * Every command maps to a real wired function. Two execution classes:
+ *
+ * (A) Direct actions — executed right here in the chat and answered
+ *     here: open screens, copy latest code, forward to Telegram, open
+ *     the floating window, pull temp-mail code, copy current TOTP,
+ *     strongest range, today's summary, live status, help.
+ *
+ * (B) MainActivity actions — get / delete / change number, clear tabs
+ *     touch MainActivity's in-memory slots, so this class cannot do
+ *     them directly. It writes the command string to prefs taker_agent
+ *     key "agent_pending_command", replies that it is happening, and
+ *     the caller finishes to the main screen; MainActivity.onResume
+ *     reads the key, clears it, runs the real method, and appends the
+ *     outcome to AgentLog. The reply NEVER says "done" — only that
+ *     the work started and the main screen opened.
+ *
+ * Replies are in the language of the command (Arabic characters in
+ * the input → Arabic reply, else English). Unknown commands get an
+ * honest "I can't do that yet" + the command list — never a fake
+ * reply, never a pretended action. Every executed command + its
+ * outcome is logged to AgentLog.
+ *
+ * The chat itself is a normal in-app screen inside AutomationActivity
+ * (the Agent tab) — never a floating window, never launched through
+ * FloatingService. Only the "open facebook window" command opens a
+ * FloatingService window, for the real Facebook site.
+ */
+public final class AgentChat {
+
+    private static final String PKG = "com.unlimitade.sumonarif";
+    private static final String CHAT_KEY = "chat_log";
+    private static final int MAX_CHAT = 50;
+    private static final String FLOAT_ACTION =
+            "com.unlimitade.sumonarif.OPEN_URL";
+    private static final String FLOAT_EXTRA_TITLE = "title";
+    private static final String FLOAT_EXTRA_URL = "url";
+
+    private static final Handler MAIN = new Handler(Looper.getMainLooper());
+
+    /** Reply callback. openMainScreen=true means the caller should
+     *  finish to the main screen (class B handoff). */
+    public interface ReplyListener {
+        void onReply(String text, boolean openMainScreen);
+    }
+
+    public static class Msg {
+        public String who; // "user" or "agent"
+        public String text;
+        public long timeMs;
+
+        public Msg() {
+            who = "";
+            text = "";
+            timeMs = 0;
+        }
+
+        public Msg(String who, String text, long timeMs) {
+            this.who = who == null ? "" : who;
+            this.text = text == null ? "" : text;
+            this.timeMs = timeMs;
+        }
+    }
+
+    private AgentChat() {}
+
+    // ---------- Chat log persistence (prefs taker_agent) ----------
+
+    /** Chronological (oldest first), newest at the bottom. Capped at 50. */
+    public static List<Msg> loadChat(Context ctx) {
+        List<Msg> out = new ArrayList<Msg>();
+        if (ctx == null) return out;
+        String raw = ctx.getSharedPreferences(AgentPrefs.PREFS,
+                Context.MODE_PRIVATE).getString(CHAT_KEY, "");
+        if (raw == null || raw.length() == 0) return out;
+        try {
+            JSONArray arr = new JSONArray(raw);
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.optJSONObject(i);
+                if (o == null) continue;
+                out.add(new Msg(o.optString("who", ""),
+                        o.optString("text", ""), o.optLong("timeMs", 0)));
+            }
+        } catch (Exception ignored) {
+            // Corrupt JSON: treat as empty rather than crashing.
+        }
+        return out;
+    }
+
+    public static void saveMessage(Context ctx, String who, String text) {
+        if (ctx == null || text == null || text.length() == 0) return;
+        List<Msg> list = loadChat(ctx);
+        list.add(new Msg(who, text, System.currentTimeMillis()));
+        while (list.size() > MAX_CHAT) list.remove(0);
+        JSONArray arr = new JSONArray();
+        for (Msg m : list) {
+            try {
+                JSONObject o = new JSONObject();
+                o.put("who", m.who);
+                o.put("text", m.text);
+                o.put("timeMs", m.timeMs);
+                arr.put(o);
+            } catch (Exception ignored) {}
+        }
+        ctx.getSharedPreferences(AgentPrefs.PREFS, Context.MODE_PRIVATE)
+                .edit().putString(CHAT_KEY, arr.toString()).apply();
+    }
+
+    public static void clearChat(Context ctx) {
+        if (ctx == null) return;
+        ctx.getSharedPreferences(AgentPrefs.PREFS, Context.MODE_PRIVATE)
+                .edit().remove(CHAT_KEY).apply();
+    }
+
+    // ---------- Language + normalization ----------
+
+    /** True when the text contains any Arabic letter. */
+    public static boolean isArabic(String s) {
+        if (s == null) return false;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c >= 0x0600 && c <= 0x06FF) return true;
+        }
+        return false;
+    }
+
+    private static String norm(String s) {
+        if (s == null) return "";
+        String t = s.trim().toLowerCase(Locale.US);
+        StringBuilder out = new StringBuilder();
+        boolean lastSpace = false;
+        for (int i = 0; i < t.length(); i++) {
+            char c = t.charAt(i);
+            if (c == ' ' || c == '\t' || c == '\n' || c == '\r') {
+                if (!lastSpace) out.append(' ');
+                lastSpace = true;
+            } else {
+                out.append(c);
+                lastSpace = false;
+            }
+        }
+        return out.toString();
+    }
+
+    private static boolean has(String n, String... keys) {
+        for (int i = 0; i < keys.length; i++) {
+            if (n.contains(keys[i])) return true;
+        }
+        return false;
+    }
+
+    // ---------- Entry point ----------
+
+    public static void handle(final Context ctx, final String input,
+            final ReplyListener listener) {
+        if (ctx == null || listener == null) return;
+        final String raw = input == null ? "" : input.trim();
+        if (raw.length() == 0) {
+            reply(listener, isArabic(raw) ? "اكتب أمر — أو اكتب مساعدة"
+                    : "Type a command — or type help", false);
+            return;
+        }
+        final boolean ar = isArabic(raw);
+        final String n = norm(raw);
+
+        // Help — list what the agent can do.
+        if (has(n, "help", "مساعدة", "مساعده", "what can you do",
+                "بتقدر تعمل شنو")) {
+            reply(listener, ar ? helpAr() : helpEn(), false);
+            AgentLog.append(ctx, "Chat: help asked");
+            return;
+        }
+
+        // (A) Open Facebook floating window — checked BEFORE get-number,
+        // because both mention Facebook.
+        if (has(n, "open facebook", "facebook window", "افتح نافذة فيسبوك",
+                "افتح فيسبوك", "نافذة فيسبوك")) {
+            openFloatWindow(ctx, ar, listener);
+            return;
+        }
+
+        // (B) Get number — MainActivity slots, via pending handoff.
+        if (has(n, "جيب لي رقم", "جيب رقم", "get number", "new number",
+                "give me a number", "عايز رقم")) {
+            String svc = "";
+            if (has(n, "فيسبوك", "facebook")) svc = "facebook";
+            else if (has(n, "واتساب", "whatsapp")) svc = "whatsapp";
+            String cmd = "get_number" + (svc.length() > 0 ? ":" + svc : "");
+            AgentPrefs.setPendingCommand(ctx, cmd);
+            AgentLog.append(ctx, "Chat: get number"
+                    + (svc.length() > 0 ? " (" + svc + ")" : "")
+                    + " — handed to main screen");
+            if (ar) {
+                reply(listener, "facebook".equals(svc)
+                        ? "حاضر، بجيب ليك رقم فيسبوك هسي — بفتح الشاشة الرئيسية."
+                        : "whatsapp".equals(svc)
+                        ? "حاضر، بجيب ليك رقم واتساب هسي — بفتح الشاشة الرئيسية."
+                        : "حاضر، بجيب ليك رقم هسي — بفتح الشاشة الرئيسية.",
+                        true);
+            } else {
+                reply(listener, "facebook".equals(svc)
+                        ? "Taking a Facebook number now — opening the main screen."
+                        : "whatsapp".equals(svc)
+                        ? "Taking a WhatsApp number now — opening the main screen."
+                        : "Taking a number now — opening the main screen.",
+                        true);
+            }
+            return;
+        }
+
+        // (B) Delete number.
+        if (has(n, "احذف الرقم", "احذف رقم", "delete number",
+                "remove number", "delete the number")) {
+            AgentPrefs.setPendingCommand(ctx, "delete_number");
+            AgentLog.append(ctx, "Chat: delete number — handed to main screen");
+            reply(listener, ar
+                    ? "حاضر، بحذف الرقم هسي — بفتح الشاشة الرئيسية."
+                    : "Deleting the number now — opening the main screen.",
+                    true);
+            return;
+        }
+
+        // (B) Change number.
+        if (has(n, "غيّر الرقم", "غير الرقم", "غيّر رقم", "change number",
+                "change the number")) {
+            AgentPrefs.setPendingCommand(ctx, "change_number");
+            AgentLog.append(ctx, "Chat: change number — handed to main screen");
+            reply(listener, ar
+                    ? "حاضر، بغيّر الرقم هسي — بفتح الشاشة الرئيسية."
+                    : "Changing the number now — opening the main screen.",
+                    true);
+            return;
+        }
+
+        // (B) Clear tabs.
+        if (has(n, "امسح التبويبات", "امسح كل التبويبات", "clear tabs",
+                "clear all tabs", "مسح التبويبات")) {
+            AgentPrefs.setPendingCommand(ctx, "clear_tabs");
+            AgentLog.append(ctx, "Chat: clear tabs — handed to main screen");
+            reply(listener, ar
+                    ? "حاضر، بمسح كل التبويبات هسي — بفتح الشاشة الرئيسية."
+                    : "Clearing all tabs now — opening the main screen.",
+                    true);
+            return;
+        }
+
+        // (A) Temp-mail code — checked before copy-code (both say code).
+        if (has(n, "جيب كود الإيميل", "كود الإيميل", "كود الايميل",
+                "temp mail code", "temp-mail code", "email code")) {
+            pullMailCode(ctx, ar, listener);
+            return;
+        }
+
+        // (A) Copy latest code.
+        if (has(n, "انسخ الكود", "انسخ كود", "copy code", "copy otp",
+                "copy the code")) {
+            List<OtpHistoryStore.Entry> hist = OtpHistoryStore.list(ctx);
+            if (hist.isEmpty()) {
+                reply(listener, ar
+                        ? "لسه ما وصل كود — ما في كود وصل لحد هسي."
+                        : "No code yet — no code has arrived.", false);
+                AgentLog.append(ctx, "Chat: copy code — no code yet");
+            } else {
+                String code = hist.get(0).code;
+                UiKit.copyText(ctx, code, null);
+                reply(listener, ar ? "نسخت الكود: " + code
+                        : "Copied: " + code, false);
+                AgentLog.append(ctx, "Chat: copied latest code " + code);
+            }
+            return;
+        }
+
+        // (A) Forward latest code to Telegram.
+        if (has(n, "حوّل الكود", "حول الكود", "forward to telegram",
+                "send to telegram", "send code to telegram",
+                "forward code")) {
+            forwardCode(ctx, ar, listener);
+            return;
+        }
+
+        // (A) TOTP.
+        if (has(n, "جيب كود 2fa", "كود 2fa", "totp", "2fa code", "2fa")) {
+            String[] first = firstTotp(ctx);
+            if (first == null) {
+                reply(listener, ar ? "ما في سر 2FA محفوظ."
+                        : "No 2FA secret saved.", false);
+                AgentLog.append(ctx, "Chat: 2FA code — no secret saved");
+            } else {
+                String code = Totp.code(first[1],
+                        System.currentTimeMillis());
+                if (code.length() == 0) {
+                    reply(listener, ar ? "السر المحفوظ ما بيعمل كود — تحقق منه."
+                            : "The saved secret does not make a code — check it.",
+                            false);
+                } else {
+                    reply(listener, ar
+                            ? "كود 2FA (" + first[0] + "): " + code
+                            : "2FA code (" + first[0] + "): " + code, false);
+                    AgentLog.append(ctx, "Chat: 2FA code for " + first[0]);
+                }
+            }
+            return;
+        }
+
+        // (A) Strongest range.
+        if (has(n, "أقوى نطاق", "اقوى نطاق", "strongest range",
+                "best range")) {
+            strongestRange(ctx, ar, listener);
+            return;
+        }
+
+        // (A) Summary.
+        if (has(n, "ملخص", "summary", "today")) {
+            summary(ctx, ar, listener);
+            return;
+        }
+
+        // (A) Status.
+        if (has(n, "شنو شغال", "status", "الحالة")) {
+            reply(listener, ar ? statusAr(ctx) : statusEn(ctx), false);
+            AgentLog.append(ctx, "Chat: status asked");
+            return;
+        }
+
+        // (A) Show history.
+        if (has(n, "وريّني السجل", "وريني السجل", "show history",
+                "history", "السجل")) {
+            launch(ctx, "OtpHistoryActivity");
+            reply(listener, ar ? "بفتح ليك السجل."
+                    : "Opening your history.", false);
+            AgentLog.append(ctx, "Chat: opened history");
+            return;
+        }
+
+        // (A) Open console / settings / tools.
+        if (has(n, "open console", "افتح الكونسول", "console")) {
+            launch(ctx, "ConsoleActivity");
+            reply(listener, ar ? "بفتح ليك الكونسول."
+                    : "Opening the console.", false);
+            AgentLog.append(ctx, "Chat: opened console");
+            return;
+        }
+        if (has(n, "open settings", "افتح الإعدادات", "settings")) {
+            launch(ctx, "SettingsActivity");
+            reply(listener, ar ? "بفتح ليك الإعدادات."
+                    : "Opening Settings.", false);
+            AgentLog.append(ctx, "Chat: opened settings");
+            return;
+        }
+        if (has(n, "open tools", "افتح الأدوات", "tools")) {
+            launch(ctx, "ToolsActivity");
+            reply(listener, ar ? "بفتح ليك الأدوات."
+                    : "Opening Tools.", false);
+            AgentLog.append(ctx, "Chat: opened tools");
+            return;
+        }
+
+        // Unknown — honest, with the command list. Never faked.
+        reply(listener, ar ? unknownAr() : unknownEn(), false);
+        AgentLog.append(ctx, "Chat: unknown command — \"" + raw + "\"");
+    }
+
+    // ---------- (A) actions ----------
+
+    private static void reply(final ReplyListener listener,
+            final String text, final boolean openMain) {
+        MAIN.post(new Runnable() {
+            @Override
+            public void run() {
+                listener.onReply(text, openMain);
+            }
+        });
+    }
+
+    /** Open a real Facebook floating window — the same intent
+     *  MainActivity.openFloat sends. The chat itself stays in-app. */
+    private static void openFloatWindow(final Context ctx, final boolean ar,
+            final ReplyListener listener) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+                && !Settings.canDrawOverlays(ctx)) {
+            reply(listener, ar
+                    ? "النوافذ العائمة محتاجة إذن “العرض فوق التطبيقات” — "
+                    + "فعّلو من إعدادات التطبيق أول."
+                    : "Floating windows need the “Display over other apps” "
+                    + "permission — enable it in the app settings first.",
+                    false);
+            return;
+        }
+        try {
+            Intent i = new Intent();
+            i.setComponent(new ComponentName(PKG, PKG + ".FloatingService"));
+            i.setAction(FLOAT_ACTION);
+            i.putExtra(FLOAT_EXTRA_TITLE, "Facebook");
+            i.putExtra(FLOAT_EXTRA_URL, "https://m.facebook.com");
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                ctx.startForegroundService(i);
+            } else {
+                ctx.startService(i);
+            }
+            AgentPrefs.setLastFloatMs(ctx, System.currentTimeMillis());
+            AgentLog.append(ctx, "Chat: opened Facebook floating window");
+            reply(listener, ar ? "فتحت نافذة فيسبوك."
+                    : "Facebook window opened.", false);
+        } catch (Exception e) {
+            reply(listener, ar ? "ما قدرت أفتح النافذة — حاول تاني."
+                    : "Could not open the floating window — try again.",
+                    false);
+        }
+    }
+
+    /** Temp-mail code via the shared MailCodeAgent helper. */
+    private static void pullMailCode(final Context ctx, final boolean ar,
+            final ReplyListener listener) {
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                final String code = MailCodeAgent.pullLatestCode(ctx);
+                MAIN.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (code.length() > 0) {
+                            UiKit.copyText(ctx, code, null);
+                            AgentPrefs.setLastMailPullMs(ctx,
+                                    System.currentTimeMillis());
+                            AgentLog.append(ctx,
+                                    "Chat: temp-mail code " + code
+                                    + " pulled and copied");
+                            reply(listener, ar
+                                    ? "كود الإيميل: " + code + " (نسختو)"
+                                    : "Temp-mail code: " + code + " (copied)",
+                                    false);
+                        } else {
+                            AgentLog.append(ctx,
+                                    "Chat: temp-mail pull — no code found");
+                            reply(listener, ar
+                                    ? "لسه ما في كود في الإيميل المؤقت."
+                                    : "No code in the temp-mail inbox yet.",
+                                    false);
+                        }
+                    }
+                });
+            }
+        }).start();
+    }
+
+    /** Forward the latest code to Telegram via the saved token/chatId. */
+    private static void forwardCode(final Context ctx, final boolean ar,
+            final ReplyListener listener) {
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                List<OtpHistoryStore.Entry> hist = OtpHistoryStore.list(ctx);
+                if (hist.isEmpty()) {
+                    reply(listener, ar ? "ما في كود أحوّلو لسه."
+                            : "No code to forward yet.", false);
+                    AgentLog.append(ctx, "Chat: forward — no code yet");
+                    return;
+                }
+                final String code = hist.get(0).code;
+                final String number = hist.get(0).number;
+                String token = SettingsActivity.tgToken(ctx);
+                String chat = SettingsActivity.tgChatId(ctx);
+                if (token.length() == 0 || chat.length() == 0) {
+                    reply(listener, ar
+                            ? "الصق توكن البوت ومعرّف المحادثة في الإعدادات أول."
+                            : "Paste your bot token and chat ID in Settings first.",
+                            false);
+                    AgentLog.append(ctx,
+                            "Chat: forward — no Telegram token saved");
+                    return;
+                }
+                boolean ok = TelegramForward.sendViaBot(token, chat,
+                        "Code " + code + " arrived for +" + number);
+                if (ok) {
+                    AgentPrefs.setLastForwardMs(ctx,
+                            System.currentTimeMillis());
+                    AgentLog.append(ctx, "Chat: forwarded code " + code
+                            + " to Telegram");
+                    reply(listener, ar
+                            ? "حوّلت الكود للتليجرام: " + code
+                            : "Forwarded to Telegram: " + code, false);
+                } else {
+                    AgentLog.append(ctx,
+                            "Chat: Telegram forward failed for code " + code);
+                    reply(listener, ar
+                            ? "فشل الإرسال للتليجرام — تحقق من التوكن ومعرّف المحادثة."
+                            : "Telegram send failed — check the token and chat ID.",
+                            false);
+                }
+            }
+        }).start();
+    }
+
+    /** Strongest ranges, live from /api/services + /api/console/logs;
+     *  falls back to the main screen's last-loaded strongest range. */
+    private static void strongestRange(final Context ctx, final boolean ar,
+            final ReplyListener listener) {
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                String fb = "";
+                String fbHits = "";
+                String wa = "";
+                String waHits = "";
+                try {
+                    ApiClient api = new ApiClient();
+                    ProxyPrefs.applyTo(api, ctx);
+                    String[] dFb = AutomationActivity.strongestRangeDetail(
+                            api, "facebook");
+                    if (dFb != null) {
+                        fb = dFb[0];
+                        fbHits = dFb[1];
+                    }
+                    String[] dWa = AutomationActivity.strongestRangeDetail(
+                            api, "whatsapp");
+                    if (dWa != null) {
+                        wa = dWa[0];
+                        waHits = dWa[1];
+                    }
+                } catch (Exception ignored) {
+                    // Fall through to the saved snapshot below.
+                }
+                final String fFb = fb;
+                final String fFbHits = fbHits;
+                final String fWa = wa;
+                final String fWaHits = waHits;
+                MAIN.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (fFb.length() == 0 && fWa.length() == 0) {
+                            String saved =
+                                    MainActivity.agentStrongestRange();
+                            if (saved.length() > 0) {
+                                AgentLog.append(ctx,
+                                        "Chat: strongest range (last loaded): "
+                                        + saved);
+                                reply(listener, ar
+                                        ? "أقوى نطاق (آخر تحميل): " + saved
+                                        : "Strongest (last loaded): " + saved,
+                                        false);
+                            } else {
+                                AgentLog.append(ctx,
+                                        "Chat: strongest range — could not load");
+                                reply(listener, ar
+                                        ? "ما قدرت أجيب النطاقات هسي — "
+                                        + "تحقق من الاتصال وحاول تاني."
+                                        : "Could not load ranges right now — "
+                                        + "check the connection and try again.",
+                                        false);
+                            }
+                            return;
+                        }
+                        StringBuilder en = new StringBuilder("Strongest now: ");
+                        StringBuilder arb = new StringBuilder("أقوى نطاق هسي: ");
+                        boolean needComma = false;
+                        if (fFb.length() > 0) {
+                            en.append("Facebook ").append(fFb)
+                                    .append(" (").append(fFbHits).append(" hits)");
+                            arb.append("فيسبوك ").append(fFb)
+                                    .append(" (").append(fFbHits).append(")");
+                            needComma = true;
+                        }
+                        if (fWa.length() > 0) {
+                            if (needComma) {
+                                en.append(", ");
+                                arb.append("، ");
+                            }
+                            en.append("WhatsApp ").append(fWa)
+                                    .append(" (").append(fWaHits).append(" hits)");
+                            arb.append("واتساب ").append(fWa)
+                                    .append(" (").append(fWaHits).append(")");
+                        }
+                        AgentLog.append(ctx, "Chat: strongest range — "
+                                + en.toString());
+                        reply(listener, ar ? arb.toString() : en.toString(),
+                                false);
+                    }
+                });
+            }
+        }).start();
+    }
+
+    /** Today's summary, answered in the chat (no notification). */
+    private static void summary(final Context ctx, final boolean ar,
+            final ReplyListener listener) {
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                final int today = AutomationActivity.countTodayCodes(ctx);
+                String fb = "";
+                String wa = "";
+                try {
+                    ApiClient api = new ApiClient();
+                    ProxyPrefs.applyTo(api, ctx);
+                    fb = AutomationActivity.strongestRangeFor(
+                            api, "facebook");
+                    wa = AutomationActivity.strongestRangeFor(
+                            api, "whatsapp");
+                } catch (Exception ignored) {
+                    // Ranges unavailable — the count is still real.
+                }
+                final String fFb = fb;
+                final String fWa = wa;
+                MAIN.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        StringBuilder en = new StringBuilder();
+                        StringBuilder arb = new StringBuilder();
+                        en.append("Today: ").append(today)
+                                .append(today == 1 ? " code" : " codes");
+                        arb.append("اليوم: ").append(today)
+                                .append(today == 1 ? " كود" : " أكواد");
+                        if (fFb.length() > 0 || fWa.length() > 0) {
+                            en.append(". Strongest: ");
+                            arb.append(". أقوى نطاق: ");
+                            boolean needComma = false;
+                            if (fFb.length() > 0) {
+                                en.append("Facebook ").append(fFb);
+                                arb.append("فيسبوك ").append(fFb);
+                                needComma = true;
+                            }
+                            if (fWa.length() > 0) {
+                                if (needComma) {
+                                    en.append(", ");
+                                    arb.append("، ");
+                                }
+                                en.append("WhatsApp ").append(fWa);
+                                arb.append("واتساب ").append(fWa);
+                            }
+                        }
+                        AgentLog.append(ctx, "Chat: summary — "
+                                + en.toString());
+                        reply(listener, ar ? arb.toString() : en.toString(),
+                                false);
+                    }
+                });
+            }
+        }).start();
+    }
+
+    // ---------- Status text (same real sources as the Agent screen) ----------
+
+    private static String statusEn(Context ctx) {
+        int live = MainActivity.agentLiveNumbers();
+        boolean polling = MainActivity.agentPollActive();
+        StringBuilder sb = new StringBuilder();
+        sb.append(polling
+                ? "Poll: running every 8s — watching " + live + " number(s)"
+                : (live == 0 ? "Poll: idle — no numbers"
+                        : "Poll: idle — " + live + " number(s), all have codes"));
+        List<OtpHistoryStore.Entry> hist = OtpHistoryStore.list(ctx);
+        if (hist.isEmpty()) {
+            sb.append("\nLast code: none received yet");
+        } else {
+            OtpHistoryStore.Entry e = hist.get(0);
+            sb.append("\nLast code: ").append(e.code)
+                    .append(" for +").append(e.number)
+                    .append(" at ").append(fmtTime(e.timeMs));
+        }
+        String range = MainActivity.agentStrongestRange();
+        sb.append("\nStrongest range: ")
+                .append(range.length() > 0 ? range : "not loaded yet");
+        sb.append("\nLive numbers: ").append(live);
+        return sb.toString();
+    }
+
+    private static String statusAr(Context ctx) {
+        int live = MainActivity.agentLiveNumbers();
+        boolean polling = MainActivity.agentPollActive();
+        StringBuilder sb = new StringBuilder();
+        sb.append(polling
+                ? "الفحص: شغال كل 8 ثواني — براقب " + live + " أرقام"
+                : (live == 0 ? "الفحص: واقف — ما في أرقام"
+                        : "الفحص: واقف — " + live + " أرقام، كلها وصلها كود"));
+        List<OtpHistoryStore.Entry> hist = OtpHistoryStore.list(ctx);
+        if (hist.isEmpty()) {
+            sb.append("\nآخر كود: لسه ما وصل كود");
+        } else {
+            OtpHistoryStore.Entry e = hist.get(0);
+            sb.append("\nآخر كود: ").append(e.code)
+                    .append(" للرقم +").append(e.number)
+                    .append(" الساعة ").append(fmtTime(e.timeMs));
+        }
+        String range = MainActivity.agentStrongestRange();
+        sb.append("\nأقوى نطاق: ")
+                .append(range.length() > 0 ? range : "لسه ما تحمل");
+        sb.append("\nالأرقام الحية: ").append(live);
+        return sb.toString();
+    }
+
+    /** First saved 2FA secret, by label (deterministic): {label, secret}
+     *  or null. Same store TotpActivity uses ("taker_tools_web",
+     *  keys "totp_<label>"). */
+    private static String[] firstTotp(Context ctx) {
+        SharedPreferences p = ctx.getSharedPreferences(
+                "taker_tools_web", Context.MODE_PRIVATE);
+        Map<String, ?> all = p.getAll();
+        List<String> labels = new ArrayList<String>();
+        for (String k : all.keySet()) {
+            if (k != null && k.startsWith("totp_")) {
+                labels.add(k.substring("totp_".length()));
+            }
+        }
+        if (labels.isEmpty()) return null;
+        Collections.sort(labels);
+        String label = labels.get(0);
+        Object v = all.get("totp_" + label);
+        String secret = v == null ? "" : String.valueOf(v);
+        if (secret.length() == 0) return null;
+        return new String[]{label, secret};
+    }
+
+    /** Launch another tool screen by class name (ToolsActivity pattern):
+     *  a missing target does nothing instead of crashing. */
+    private static void launch(Context ctx, String className) {
+        try {
+            Class.forName(PKG + "." + className);
+            Intent i = new Intent();
+            i.setComponent(new ComponentName(PKG, PKG + "." + className));
+            ctx.startActivity(i);
+        } catch (Exception ignored) {}
+    }
+
+    // ---------- Reply texts ----------
+
+    private static String helpEn() {
+        return "I can do: get number, delete number, change number, "
+                + "clear tabs, copy code, forward to Telegram, open "
+                + "Facebook window, show history, strongest range, "
+                + "temp-mail code, 2FA code, summary, status. "
+                + "Tell me in Arabic or English.";
+    }
+
+    private static String helpAr() {
+        return "أقدر أعمل: أجيب رقم، أحذف الرقم، أغيّر الرقم، أمسح "
+                + "التبويبات، أنسخ الكود، أحوّل الكود للتليجرام، أفتح "
+                + "نافذة فيسبوك، أوريك السجل، أقوى نطاق، كود الإيميل "
+                + "المؤقت، كود 2FA، ملخص، الحالة. كلمني بالعربي أو بالإنجليزي.";
+    }
+
+    private static String unknownEn() {
+        return "I can't do that yet — try: get number, copy code, "
+                + "show history, strongest range, summary, status, help.";
+    }
+
+    private static String unknownAr() {
+        return "لسه ما بقدر أعمل كده — جرّب: جيب رقم، انسخ الكود، "
+                + "وريني السجل، أقوى نطاق، ملخص، الحالة، مساعدة.";
+    }
+
+    private static String fmtTime(long ms) {
+        try {
+            return new SimpleDateFormat("HH:mm", Locale.US)
+                    .format(new Date(ms));
+        } catch (Exception e) {
+            return "";
+        }
+    }
+}
