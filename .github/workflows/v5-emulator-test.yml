@@ -109,6 +109,13 @@ jobs:
             # load — screenshotting at 20s caught only its loading spinner.
             # Wait until it has actually rendered before capturing.
             sleep 25
+            # The emulator sometimes kills the app as collateral when the
+            # Google Play Services persistent process dies during boot
+            # settling (run 48021240400: "Killing 3017 ... depends on
+            # provider ...FontsProvider in dying proc ...gms.persistent" —
+            # NO app crash, no FATAL EXCEPTION). If the process is gone,
+            # relaunch it and wait again before capturing.
+            adb shell pidof com.unlimitade.sumonarif || { adb shell am start -n com.unlimitade.sumonarif/.MainActivity; sleep 20; }
             adb shell screencap -p /sdcard/screen-main.png
             adb shell uiautomator dump /sdcard/ui-main.xml || true
             adb pull /sdcard/screen-main.png ./screen-main.png || true
@@ -131,7 +138,12 @@ jobs:
             # NOTE: uiautomator dump is a SINGLE-LINE xml file — split it into
             # one node per line first, or grep/sed match the LAST bounds in
             # the file (the navigation bar) instead of the button's.
-            LINE=$(sed 's/></>\n</g' ui-main.xml | grep 'content-desc="float_facebook"' | head -1); [ -n "$LINE" ] || { echo "::error::float_facebook button not found in UI dump"; exit 1; }; B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping float_facebook at $X,$Y"; adb shell input tap $X $Y
+            # Fresh UI dump right before the tap (the earlier dump may be
+            # stale if the app was relaunched by the guard above). If the
+            # button is still missing, relaunch once and retry once.
+            adb shell uiautomator dump /sdcard/ui-main.xml || true
+            adb pull /sdcard/ui-main.xml ./ui-main.xml || true
+            LINE=$(sed 's/></>\n</g' ui-main.xml | grep 'content-desc="float_facebook"' | head -1); if [ -z "$LINE" ]; then echo "float button missing — relaunching app and retrying once"; adb shell am start -n com.unlimitade.sumonarif/.MainActivity; sleep 10; adb shell uiautomator dump /sdcard/ui-main.xml || true; adb pull /sdcard/ui-main.xml ./ui-main.xml || true; LINE=$(sed 's/></>\n</g' ui-main.xml | grep 'content-desc="float_facebook"' | head -1); fi; [ -n "$LINE" ] || { echo "::error::float_facebook button not found in UI dump"; exit 1; }; B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping float_facebook at $X,$Y"; adb shell input tap $X $Y
             sleep 5
             adb shell screencap -p /sdcard/screen-float.png
             adb shell uiautomator dump /sdcard/ui-float.xml || true
