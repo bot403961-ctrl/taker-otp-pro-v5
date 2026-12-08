@@ -1,16 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- TAKER OTP Pro 5.0 — clean from-scratch rebuild. Package kept so it
-     updates over the installed 4.5. Framework APIs only, no SDKs. -->
+<!-- TAKER OTP Pro 6.0 — clean rebuild modeled on DGD/XWD. Package kept so it
+     updates over the installed 5.1. Framework APIs only, no SDKs. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.unlimitade.sumonarif"
-    android:versionCode="27"
-    android:versionName="5.1">
+    android:versionCode="28"
+    android:versionName="6.0">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="33" />
 
@@ -33,6 +34,13 @@
             android:name=".WebViewActivity"
             android:exported="false"
             android:configChanges="orientation|screenSize|keyboardHidden" />
+        <receiver
+            android:name=".CopyReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.unlimitade.sumonarif.COPY_OTP" />
+            </intent-filter>
+        </receiver>
         <service
             android:name=".FloatingService"
             android:enabled="true"
