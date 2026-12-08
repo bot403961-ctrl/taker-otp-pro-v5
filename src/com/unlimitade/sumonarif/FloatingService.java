@@ -11,6 +11,7 @@ import android.os.Build;
 import android.os.IBinder;
 import android.provider.Settings;
 import android.view.WindowManager;
+import android.widget.Toast;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -57,7 +58,13 @@ public class FloatingService extends Service implements FloatWindow.Listener {
                 if (title == null || title.isEmpty()) title = url;
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
                         && !Settings.canDrawOverlays(this)) {
-                    // No overlay permission: nothing to show.
+                    // No overlay permission: say so instead of failing
+                    // silently (the 5.1 bug: windows never appeared and
+                    // nothing explained why).
+                    Toast.makeText(this,
+                            "النوافذ العائمة تحتاج إذن «العرض فوق التطبيقات» — "
+                            + "فعّله من إعدادات التطبيق",
+                            Toast.LENGTH_LONG).show();
                     return START_STICKY;
                 }
                 int id = nextId++;
@@ -65,6 +72,12 @@ public class FloatingService extends Service implements FloatWindow.Listener {
                         this, windowManager, id, title, url, this);
                 windows.put(id, w);
                 w.show();
+                if (!w.isShown()) {
+                    windows.remove(id);
+                    Toast.makeText(this,
+                            "تعذر فتح النافذة العائمة — حاول مجدداً",
+                            Toast.LENGTH_LONG).show();
+                }
             }
         } else if (ACTION_CLOSE_ALL.equals(action)) {
             closeAll();
