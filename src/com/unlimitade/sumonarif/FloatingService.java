@@ -56,6 +56,14 @@ public class FloatingService extends Service implements FloatWindow.Listener {
             String title = intent.getStringExtra(EXTRA_TITLE);
             if (url != null && !url.isEmpty()) {
                 if (title == null || title.isEmpty()) title = url;
+                // Reopen the same service's window where he stopped
+                // instead of stacking a duplicate on top of it.
+                for (FloatWindow w : windows.values()) {
+                    if (title.equals(w.getTitle())) {
+                        w.restore();
+                        return START_STICKY;
+                    }
+                }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
                         && !Settings.canDrawOverlays(this)) {
                     // No overlay permission: say so instead of failing
