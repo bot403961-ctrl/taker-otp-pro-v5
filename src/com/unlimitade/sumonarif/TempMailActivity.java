@@ -50,8 +50,9 @@ public class TempMailActivity extends Activity {
     private static final String GM_BASE =
             "https://api.guerrillamail.com/ajax.php";
 
-    /** Other temp-mail sites — every URL verified HTTP 200 on 2026-12-08. */
-    private static final String[][] SITES = {
+    /** Other temp-mail sites — every URL verified HTTP 200 on 2026-12-08.
+     *  Public: the Temp Mail floating window lists these same sites. */
+    public static final String[][] SITES = {
             {"Yopmail", "https://yopmail.com"},
             {"Fviainboxes", "https://fviainboxes.com"},
             {"Mail.CX", "https://mail.cx"},
@@ -123,7 +124,7 @@ public class TempMailActivity extends Activity {
         card.setPadding(UiKit.dp(this, 12), UiKit.dp(this, 10),
                 UiKit.dp(this, 12), UiKit.dp(this, 10));
         addrView = UiKit.body(this, "No address yet");
-        addrView.setTextSize(15);
+        addrView.setTextSize(13);
         addrView.setTypeface(null, android.graphics.Typeface.BOLD);
         card.addView(addrView);
 
@@ -131,6 +132,7 @@ public class TempMailActivity extends Activity {
         addrRow.setPadding(0, UiKit.dp(this, 8), 0, 0);
         Button genBtn = UiKit.pillButton(this, "Generate Address",
                 UiKit.BLUE, 0xFFFFFFFF);
+        UiKit.setIcon(genBtn, this, "plus", 0xFFFFFFFF, 12);
         genBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -139,6 +141,7 @@ public class TempMailActivity extends Activity {
         });
         Button copyAddrBtn = UiKit.pillButton(this, "Copy Address",
                 UiKit.CHIP_OFF, UiKit.INK);
+        UiKit.setIcon(copyAddrBtn, this, "copy", UiKit.INK, 12);
         copyAddrBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -148,6 +151,7 @@ public class TempMailActivity extends Activity {
         });
         Button refreshBtn = UiKit.pillButton(this, "Refresh Inbox",
                 UiKit.CHIP_OFF, UiKit.INK);
+        UiKit.setIcon(refreshBtn, this, "refresh", UiKit.INK, 12);
         refreshBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -193,7 +197,7 @@ public class TempMailActivity extends Activity {
         msgCard.addView(msgBodyView);
         LinearLayout codeRow = UiKit.row(this);
         msgCodeView = UiKit.body(this, "");
-        msgCodeView.setTextSize(20);
+        msgCodeView.setTextSize(14);
         msgCodeView.setTextColor(UiKit.BLUE_DARK);
         msgCodeView.setTypeface(null, android.graphics.Typeface.BOLD);
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
@@ -202,6 +206,7 @@ public class TempMailActivity extends Activity {
         codeRow.addView(msgCodeView);
         copyCodeBtn = UiKit.pillButton(this, "Copy Code",
                 UiKit.BLUE, 0xFFFFFFFF);
+        UiKit.setIcon(copyCodeBtn, this, "copy", 0xFFFFFFFF, 12);
         copyCodeBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -223,6 +228,7 @@ public class TempMailActivity extends Activity {
             final String url = SITES[i][1];
             Button b = UiKit.pillButton(this, name,
                     UiKit.CHIP_OFF, UiKit.INK);
+            UiKit.setIcon(b, this, "mail", UiKit.INK, 12);
             b.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
