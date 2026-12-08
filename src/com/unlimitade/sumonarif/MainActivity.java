@@ -9,6 +9,7 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
@@ -19,6 +20,8 @@ import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
 import android.webkit.CookieManager;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -34,7 +37,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * TAKER OTP Pro 6.0.2 — modern single-flow app.
+ * TAKER OTP Pro 6.1.0 — modern single-flow app.
  *
  * ONE workflow, top to bottom, exactly like the originals work:
  *   service + range chip → "Get Number Manually" → ONE live card
@@ -43,26 +46,34 @@ import org.json.JSONObject;
  *   → notification + auto-copy → paste it in the Facebook WebView.
  * Counters read the same live activity; tabs are the same slots.
  *
- * Nothing here is a standalone panel. Anything that could not connect
- * into this flow was removed: temp-mail links, TOTP, proxy, traffic
- * and history panels, the 4-tab bar, the separate "Code" box.
- * Every button does a real API or local action — no website links.
+ * 6.1.0: the tools that were cut in 6.0 are back as REAL tools, reached
+ * from the "Tools" button (hub): temp-mail, TOTP, proxy, OTP history,
+ * console, FB tools, presets, settings. Every button does a real API
+ * or local action — no website links, no decorative panels.
  */
 public class MainActivity extends Activity {
 
     private static final String[] SERVICES = {"facebook", "whatsapp"};
     private static final String[] SERVICE_NAMES = {"Facebook", "WhatsApp"};
     private static final String FB_SIGNUP_URL = "https://m.facebook.com/reg";
+    private static final String DESKTOP_UA = "Mozilla/5.0 (X11; Linux x86_64) "
+            + "AppleWebKit/537.36 (KHTML, like Gecko) "
+            + "Chrome/120.0.0.0 Safari/537.36";
+    private static final String MOBILE_UA = "Mozilla/5.0 (Linux; Android 13; Pixel 6) "
+            + "AppleWebKit/537.36 (KHTML, like Gecko) "
+            + "Chrome/120.0 Mobile Safari/537.36";
+    private static final int REQ_FILE_CHOOSER = 7101;
     private static final long POLL_TICK_MS = 8000;
     private static final String OTP_CHANNEL_ID = "taker_otp_arrival";
 
     private static final int BLUE = 0xFF2563EB;
     private static final int BLUE_DARK = 0xFF1D4ED8;
-    private static final int INK = 0xFF0F172A;
-    private static final int GRAY = 0xFF64748B;
-    private static final int LINE = 0xFFE2E8F0;
-    private static final int BG = 0xFFF8FAFC;
-    private static final int CHIP_OFF = 0xFFE2E8F0;
+    // 6.1.0: theme-able — Theme sets these in onCreate (dark or light).
+    private static int INK = 0xFF0F172A;
+    private static int GRAY = 0xFF64748B;
+    private static int LINE = 0xFFE2E8F0;
+    private static int BG = 0xFFF8FAFC;
+    private static int CHIP_OFF = 0xFFE2E8F0;
     private static final int GREEN = 0xFF16A34A;
 
     private ApiClient api;
@@ -90,6 +101,19 @@ public class MainActivity extends Activity {
     private boolean pollRunning = false;
     private int pollSlotIdx = 0;
 
+    // Group 5 (Automation Agent) - live snapshot the agent screen
+    // reads. Updated at the same points the main UI updates, so it
+    // is never stale by more than one render.
+    private static int agentLiveNumbers = 0;
+    private static boolean agentPollActive = false;
+    private static String agentStrongestRange = "";
+    private static long agentSnapshotMs = 0;
+
+    public static int agentLiveNumbers() { return agentLiveNumbers; }
+    public static boolean agentPollActive() { return agentPollActive; }
+    public static String agentStrongestRange() { return agentStrongestRange; }
+    public static long agentSnapshotMs() { return agentSnapshotMs; }
+
     // Live data.
     private String[] liveRanges = new String[0];
     private int[] liveHits = new int[0];
@@ -112,23 +136,215 @@ public class MainActivity extends Activity {
     private Button copyOtpBtn;
     private Button delNumBtn;
     private LinearLayout tabsRow;
+    private Button clearAllBtn;
+    private Button tabDetailsBtn;
+    private Button changeNumBtn;
     private WebView webView;
+    private ValueCallback<Uri[]> fileChooserCallback;
     private TextView overlayStateView;
     private LinearLayout overlayRow;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // 6.1.0: apply the saved theme before building the layout.
+        BG = Theme.bg(this);
+        INK = Theme.ink(this);
+        GRAY = Theme.gray(this);
+        LINE = Theme.line(this);
+        CHIP_OFF = Theme.chipOff(this);
         setContentView(buildMainLayout());
         api = new ApiClient();
+        ProxyPrefs.applyTo(api, this);
         restoreLiveNumbers();
         pickStrongestRange();
+        // Group 5: daily summary, once per day on launch (toggle-gated
+        // inside - does nothing unless the user turned it on).
+        AutomationActivity.maybeDailySummary(this);
     }
 
     @Override
     protected void onResume() {
         super.onResume();
         refreshOverlayState();
+        loadPendingCustomUrl();
+        // Group 5: Agent chat handoff - a command the user gave the
+        // agent in the Agent tab. Read it, clear it first (so it can
+        // never run twice), then run the real method.
+        String pending = AgentPrefs.getPendingCommand(this);
+        if (pending.length() > 0) {
+            AgentPrefs.clearPendingCommand(this);
+            runAgentCommand(pending);
+        }
+        String cp = NumTools.consolePrefix(this);
+        if (cp.length() > 0) {
+            selectedChipPrefix = cp;
+            paintChips();
+            setStatus("Range selected from console: " + cp);
+        }
+    }
+
+    /** Group 5: run one command handed off from the Agent chat.
+     *  The chat already told the user the work started; the outcome
+     *  is verified against the REAL slot state after the async work
+     *  should have finished, and logged to AgentLog. Nothing here
+     *  claims "done" before the real method ran. */
+    private void runAgentCommand(String cmd) {
+        if ("get_number".equals(cmd) || cmd.startsWith("get_number:")) {
+            final int before = countLiveSlots();
+            String svc = "";
+            if (cmd.startsWith("get_number:")) {
+                svc = cmd.substring("get_number:".length());
+            }
+            if ("facebook".equals(svc) || "whatsapp".equals(svc)) {
+                chosenService = "facebook".equals(svc) ? 0 : 1;
+                selectedChipPrefix = "";
+                paintServices();
+                pickStrongestRange();
+                AgentLog.append(this,
+                        "Agent chat: taking a "
+                        + ("facebook".equals(svc) ? "Facebook" : "WhatsApp")
+                        + " number - waiting for the strongest range");
+                uiHandler.postDelayed(new Runnable() {
+                    @Override
+                    public void run() {
+                        getNumberManual();
+                    }
+                }, 12000);
+                uiHandler.postDelayed(new Runnable() {
+                    @Override
+                    public void run() {
+                        verifyAgentNumber(before);
+                    }
+                }, 27000);
+            } else {
+                AgentLog.append(this, "Agent chat: taking a new number");
+                getNumberManual();
+                uiHandler.postDelayed(new Runnable() {
+                    @Override
+                    public void run() {
+                        verifyAgentNumber(before);
+                    }
+                }, 22000);
+            }
+        } else if ("delete_number".equals(cmd)) {
+            int filled = firstFilledSlot();
+            if (filled < 0) {
+                AgentLog.append(this, "Agent chat: no number to delete");
+                toast("No number to delete");
+                return;
+            }
+            activeSlot = filled;
+            final String num = slots[filled].number;
+            AgentLog.append(this, "Agent chat: deleting +" + num);
+            deleteNumber();
+            uiHandler.postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    if (slotHasNumber(num)) {
+                        AgentLog.append(MainActivity.this,
+                                "Agent chat: could not delete +" + num
+                                + " - see the status line");
+                    } else {
+                        AgentLog.append(MainActivity.this,
+                                "Agent chat: number +" + num + " deleted");
+                    }
+                }
+            }, 18000);
+        } else if ("change_number".equals(cmd)) {
+            int filled = firstFilledSlot();
+            if (filled < 0) {
+                AgentLog.append(this, "Agent chat: no number to change");
+                toast("No number to change");
+                return;
+            }
+            activeSlot = filled;
+            final String num = slots[filled].number;
+            AgentLog.append(this, "Agent chat: changing number +" + num);
+            changeTabNumber();
+            uiHandler.postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    if (slotHasNumber(num)) {
+                        AgentLog.append(MainActivity.this,
+                                "Agent chat: could not change +" + num
+                                + " - see the status line");
+                    } else {
+                        AgentLog.append(MainActivity.this,
+                                "Agent chat: number changed (old +" + num
+                                + " gone)");
+                    }
+                }
+            }, 40000);
+        } else if ("clear_tabs".equals(cmd)) {
+            AgentLog.append(this, "Agent chat: clearing all tabs");
+            clearAllTabs();
+            uiHandler.postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    if (countLiveSlots() == 0) {
+                        AgentLog.append(MainActivity.this,
+                                "Agent chat: all tabs cleared");
+                    } else {
+                        AgentLog.append(MainActivity.this,
+                                "Agent chat: could not clear all tabs - "
+                                + "see the status line");
+                    }
+                }
+            }, 35000);
+        } else {
+            AgentLog.append(this,
+                    "Agent chat: unknown command ignored: " + cmd);
+        }
+    }
+
+    /** Delayed outcome check for a get-number command: a new number
+     *  is really there only if the live slot count grew. */
+    private void verifyAgentNumber(int before) {
+        if (countLiveSlots() > before) {
+            AgentLog.append(this, "Agent chat: new number received");
+        } else {
+            AgentLog.append(this,
+                    "Agent chat: could not get a number - "
+                    + "see the status line");
+        }
+    }
+
+    private int firstFilledSlot() {
+        for (int i = 0; i < 3; i++) {
+            if (slots[i].hasNumber()) return i;
+        }
+        return -1;
+    }
+
+    private int countLiveSlots() {
+        int n = 0;
+        for (int i = 0; i < 3; i++) {
+            if (slots[i].hasNumber()) n++;
+        }
+        return n;
+    }
+
+    private boolean slotHasNumber(String num) {
+        for (int i = 0; i < 3; i++) {
+            if (slots[i].hasNumber() && slots[i].number.equals(num)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_FILE_CHOOSER && fileChooserCallback != null) {
+            Uri[] result = null;
+            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+                result = new Uri[]{data.getData()};
+            }
+            fileChooserCallback.onReceiveValue(result);
+            fileChooserCallback = null;
+        }
     }
 
     @Override
@@ -148,30 +364,83 @@ public class MainActivity extends Activity {
 
         // Header: title + status line (status carries the live info).
         TextView title = new TextView(this);
-        title.setText("TAKER OTP Pro 6.0.2");
+        title.setText(Lang.get(this, "app_title"));
         title.setTextSize(18);
         title.setTextColor(INK);
         title.setTypeface(null, android.graphics.Typeface.BOLD);
         root.addView(title);
 
         statusView = new TextView(this);
-        statusView.setText("Loading");
+        statusView.setText(Lang.get(this, "status_loading"));
         statusView.setTextSize(12);
         statusView.setTextColor(GRAY);
         statusView.setPadding(0, dp(2), 0, dp(6));
         root.addView(statusView);
 
         // Toolbar: one small real action (clear the WebView's cookies +
-        // cache to start a fresh signup), right-aligned via gravity.
-        // NOTE: do NOT use a weighted spacer View here — a plain View
-        // with weight measured to the full remaining height and ate the
-        // whole screen (run 48038912725: toolbar 2040px tall, everything
-        // below it pushed off-screen, float button missing from the dump).
+        // cache to start a fresh signup), right-aligned. (No Facebook
+        // button here — Facebook is already the service selector below.)
         LinearLayout toolbar = new LinearLayout(this);
         toolbar.setOrientation(LinearLayout.HORIZONTAL);
-        toolbar.setGravity(Gravity.END);
         toolbar.setPadding(0, 0, 0, dp(8));
-        Button clearBtn = makePillButton("Clear Web", 0xFFFFFFFF, INK);
+        View spacer = new View(this);
+        spacer.setLayoutParams(new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        toolbar.addView(spacer);
+        Button toolsBtn = makePillButton("Tools", Theme.card(this), INK);
+        toolsBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                startActivity(new Intent(MainActivity.this, ToolsActivity.class));
+            }
+        });
+        toolbar.addView(toolsBtn);
+        Button consoleBtn = makePillButton("Ranges", Theme.card(this), INK);
+        consoleBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                startActivity(new Intent(MainActivity.this, ConsoleActivity.class));
+            }
+        });
+        toolbar.addView(consoleBtn);
+        Button historyBtn = makePillButton("History", Theme.card(this), INK);
+        historyBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                startActivity(new Intent(MainActivity.this, OtpHistoryActivity.class));
+            }
+        });
+        toolbar.addView(historyBtn);
+        Button tempMailBtn = makePillButton("Temp Mail", Theme.card(this), INK);
+        tempMailBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                startActivity(new Intent(MainActivity.this, TempMailActivity.class));
+            }
+        });
+        toolbar.addView(tempMailBtn);
+        Button menuBtn = makePillButton("•••", Theme.card(this), INK);
+        menuBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+                        && !Settings.canDrawOverlays(MainActivity.this)) {
+                    toastLong("Floating menu needs the “Display over other apps” permission — "
+                            + "tap “Grant Permission” first");
+                    grantOverlay();
+                    return;
+                }
+                Intent i = new Intent(MainActivity.this, FloatMenuService.class);
+                i.setAction(FloatMenuService.ACTION_SHOW);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    startForegroundService(i);
+                } else {
+                    startService(i);
+                }
+            }
+        });
+        toolbar.addView(menuBtn);
+        Button clearBtn = makePillButton(Lang.get(this, "clear_web"), Theme.card(this), INK);
         clearBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -187,7 +456,7 @@ public class MainActivity extends Activity {
         svcRow.setPadding(0, 0, 0, dp(6));
         for (int i = 0; i < 2; i++) {
             final int idx = i;
-            Button b = makePillButton(SERVICE_NAMES[i], 0xFFFFFFFF, INK);
+            Button b = makePillButton(SERVICE_NAMES[i], Theme.card(this), INK);
             b.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -220,8 +489,40 @@ public class MainActivity extends Activity {
         chipsRow.setPadding(0, 0, 0, dp(6));
         root.addView(chipsRow);
 
+        // Manual range input: type a range prefix (digits) and use it
+        // for "Get Number Manually" instead of a chip.
+        LinearLayout rangeRow = new LinearLayout(this);
+        rangeRow.setOrientation(LinearLayout.HORIZONTAL);
+        rangeRow.setPadding(0, 0, 0, dp(6));
+        final android.widget.EditText rangeInput =
+                new android.widget.EditText(this);
+        rangeInput.setHint("Range prefix, e.g. 38267");
+        rangeInput.setTextSize(13);
+        rangeInput.setInputType(
+                android.text.InputType.TYPE_CLASS_NUMBER);
+        rangeInput.setSingleLine(true);
+        LinearLayout.LayoutParams rip = new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        rangeInput.setLayoutParams(rip);
+        rangeRow.addView(rangeInput);
+        Button rangeBtn = makePillButton("Use Range", CHIP_OFF, INK);
+        rangeBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                String p = rangeInput.getText().toString().trim();
+                if (p.length() == 0) {
+                    toast("Type a range prefix first");
+                    return;
+                }
+                selectedChipPrefix = p;
+                paintChips();
+                setStatus("Selected range: " + p);
+            }
+        });
+        rangeRow.addView(rangeBtn);
+        root.addView(rangeRow);
         // Manual get-number — the only way to take a number.
-        Button getBtn = makePillButton("Get Number Manually", BLUE, 0xFFFFFFFF);
+        Button getBtn = makePillButton(Lang.get(this, "get_number"), BLUE, 0xFFFFFFFF);
         getBtn.setTextSize(14);
         getBtn.setPadding(0, dp(8), 0, dp(8));
         getBtn.setOnClickListener(new View.OnClickListener() {
@@ -244,7 +545,7 @@ public class MainActivity extends Activity {
         card.setLayoutParams(clp);
 
         cardNumberView = new TextView(this);
-        cardNumberView.setText("No number yet — tap “Get Number Manually”");
+        cardNumberView.setText(Lang.get(this, "no_number_yet"));
         cardNumberView.setTextSize(20);
         cardNumberView.setTextColor(INK);
         cardNumberView.setTypeface(null, android.graphics.Typeface.BOLD);
@@ -271,21 +572,21 @@ public class MainActivity extends Activity {
 
         LinearLayout cardActions = new LinearLayout(this);
         cardActions.setOrientation(LinearLayout.HORIZONTAL);
-        copyNumBtn = makePillButton("Copy Number", CHIP_OFF, INK);
+        copyNumBtn = makePillButton(Lang.get(this, "copy_number"), CHIP_OFF, INK);
         copyNumBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 copySlotNumber();
             }
         });
-        copyOtpBtn = makePillButton("Copy Code", CHIP_OFF, INK);
+        copyOtpBtn = makePillButton(Lang.get(this, "copy_code"), CHIP_OFF, INK);
         copyOtpBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 copySlotOtp();
             }
         });
-        delNumBtn = makePillButton("Delete Number", 0xFFFEE2E2, 0xFFB91C1C);
+        delNumBtn = makePillButton(Lang.get(this, "delete_number"), 0xFFFEE2E2, 0xFFB91C1C);
         delNumBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -296,6 +597,25 @@ public class MainActivity extends Activity {
         addWeighted(cardActions, copyOtpBtn);
         addWeighted(cardActions, delNumBtn);
         card.addView(cardActions);
+        LinearLayout cardActions2 = new LinearLayout(this);
+        cardActions2.setOrientation(LinearLayout.HORIZONTAL);
+        tabDetailsBtn = makePillButton("Tab Details", CHIP_OFF, INK);
+        tabDetailsBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                editTabDetails();
+            }
+        });
+        changeNumBtn = makePillButton("Change Number", CHIP_OFF, INK);
+        changeNumBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                changeTabNumber();
+            }
+        });
+        addWeighted(cardActions2, tabDetailsBtn);
+        addWeighted(cardActions2, changeNumBtn);
+        card.addView(cardActions2);
         root.addView(card);
 
 
@@ -305,6 +625,17 @@ public class MainActivity extends Activity {
         tabsRow.setPadding(0, 0, 0, dp(4));
         tabsRow.setVisibility(View.GONE);
         root.addView(tabsRow);
+        // Clear all tabs: delete every slot number, same delete API
+        // flow as deleteNumber(). Only visible when a tab exists.
+        clearAllBtn = makePillButton("Clear All Tabs", 0xFFFEE2E2, 0xFFB91C1C);
+        clearAllBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                clearAllTabs();
+            }
+        });
+        clearAllBtn.setVisibility(View.GONE);
+        root.addView(clearAllBtn);
 
         // Floating windows — the real sites, actually floating. Placed
         // ABOVE the WebView so they can never be pushed off-screen.
@@ -328,7 +659,7 @@ public class MainActivity extends Activity {
         for (int i = 0; i < 4; i++) {
             final String floatTitle = floatNames[i];
             final String url = floatUrls[i];
-            Button b = makePillButton(floatTitle, 0xFFFFFFFF, INK);
+            Button b = makePillButton(floatTitle, Theme.card(this), INK);
             b.setContentDescription(floatDescs[i]);
             b.setOnClickListener(new View.OnClickListener() {
                 @Override
@@ -352,7 +683,7 @@ public class MainActivity extends Activity {
         overlayStateView.setTextColor(GRAY);
         overlayStateView.setGravity(Gravity.CENTER);
         overlayStateView.setPadding(0, 0, 0, dp(4));
-        Button grantBtn = makePillButton("Grant Permission", CHIP_OFF, INK);
+        Button grantBtn = makePillButton(Lang.get(this, "grant_permission"), CHIP_OFF, INK);
         grantBtn.setLayoutParams(new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT));
@@ -384,19 +715,84 @@ public class MainActivity extends Activity {
         ws.setDomStorageEnabled(true);
         ws.setUseWideViewPort(true);
         ws.setLoadWithOverviewMode(true);
-        ws.setUserAgentString("Mozilla/5.0 (Linux; Android 13; Pixel 6) "
-                + "AppleWebKit/537.36 (KHTML, like Gecko) "
-                + "Chrome/120.0 Mobile Safari/537.36");
+        ws.setUserAgentString(webToolsPrefs().getBoolean("web_desktop_ua", false)
+                ? DESKTOP_UA : SettingsActivity.resolveUa(this));
         webView.setWebViewClient(new WebViewClient() {
             @Override
             public void onPageFinished(WebView view, String url) {
                 setStatus("Facebook page ready — fill in the details yourself");
             }
         });
-        webView.loadUrl(FB_SIGNUP_URL);
+        webView.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onShowFileChooser(WebView view,
+                    ValueCallback<Uri[]> filePathCallback,
+                    WebChromeClient.FileChooserParams params) {
+                if (fileChooserCallback != null) {
+                    fileChooserCallback.onReceiveValue(null);
+                }
+                fileChooserCallback = filePathCallback;
+                Intent i = new Intent(Intent.ACTION_GET_CONTENT);
+                i.addCategory(Intent.CATEGORY_OPENABLE);
+                i.setType("image/*");
+                startActivityForResult(
+                        Intent.createChooser(i, "Choose a photo"), REQ_FILE_CHOOSER);
+                return true;
+            }
+        });
+        loadStartUrl();
+        // WebView navigation: Home reloads the start URL/variant,
+        // Back goes back in the WebView history when possible.
+        LinearLayout navRow = new LinearLayout(this);
+        navRow.setOrientation(LinearLayout.HORIZONTAL);
+        navRow.setPadding(0, dp(4), 0, dp(4));
+        Button homeBtn = makePillButton("Home", Theme.card(this), INK);
+        homeBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                loadStartUrl();
+            }
+        });
+        Button backBtn = makePillButton("Back", Theme.card(this), INK);
+        backBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (webView.canGoBack()) webView.goBack();
+            }
+        });
+        addWeighted(navRow, homeBtn);
+        addWeighted(navRow, backBtn);
+        root.addView(navRow);
         root.addView(webView);
 
         return root;
+    }
+
+    private SharedPreferences webToolsPrefs() {
+        return getSharedPreferences("taker_tools_web", MODE_PRIVATE);
+    }
+
+    /** Start URL: a one-shot custom URL first (consumed on use), else
+     *  the saved site variant, else the Facebook signup page. */
+    private void loadStartUrl() {
+        SharedPreferences p = webToolsPrefs();
+        String custom = p.getString("fb_custom_url", "");
+        if (custom.length() > 0) {
+            p.edit().remove("fb_custom_url").apply();
+            webView.loadUrl(custom);
+            return;
+        }
+        String variant = p.getString("fb_variant", FB_SIGNUP_URL);
+        webView.loadUrl(variant.length() > 0 ? variant : FB_SIGNUP_URL);
+    }
+
+    /** A tools screen stored a URL while this activity was behind it:
+     *  load it once when coming back. */
+    private void loadPendingCustomUrl() {
+        if (webView == null) return;
+        if (webToolsPrefs().getString("fb_custom_url", "").length() > 0) {
+            loadStartUrl();
+        }
     }
 
     private void addWeighted(LinearLayout row, View v) {
@@ -431,7 +827,7 @@ public class MainActivity extends Activity {
         GradientDrawable d = new GradientDrawable();
         d.setShape(GradientDrawable.RECTANGLE);
         d.setCornerRadius(dp(16));
-        d.setColor(0xFFFFFFFF);
+        d.setColor(Theme.card(this));
         d.setStroke(dp(1), LINE);
         return d;
     }
@@ -457,7 +853,7 @@ public class MainActivity extends Activity {
                 for (int i = 0; i < 2; i++) {
                     boolean sel = (i == chosenService);
                     serviceBtns[i].setBackground(sel
-                            ? pillBg(BLUE) : pillBgStroke(0xFFFFFFFF, LINE));
+                            ? pillBg(BLUE) : pillBgStroke(Theme.card(MainActivity.this), LINE));
                     serviceBtns[i].setTextColor(
                             sel ? 0xFFFFFFFF : INK);
                 }
@@ -551,7 +947,7 @@ public class MainActivity extends Activity {
             webView.clearCache(true);
             webView.clearHistory();
         } catch (Exception ignored) {}
-        webView.loadUrl(FB_SIGNUP_URL);
+        loadStartUrl();
         toast("Web data cleared");
     }
 
@@ -619,7 +1015,7 @@ public class MainActivity extends Activity {
                     filled++;
                     final int idx = i;
                     Button b = makePillButton(
-                            "Tab " + (i + 1)
+                            Lang.get(MainActivity.this, "tab") + " " + (i + 1)
                                     + (slots[i].otp.length() > 0 ? " ✓" : ""),
                             i == activeSlot ? BLUE : CHIP_OFF,
                             i == activeSlot ? 0xFFFFFFFF : INK);
@@ -632,20 +1028,43 @@ public class MainActivity extends Activity {
                     });
                     addWeighted(tabsRow, b);
                 }
-                tabsRow.setVisibility(filled > 0 ? View.VISIBLE : View.GONE);
+                // Group 5: the Agent tab is ALWAYS visible, even with no
+                // numbers - it is how the user opens the agent. Slot tab
+                // buttons still only appear for slots holding a number.
+                Button agentBtn = makePillButton("Agent", CHIP_OFF, INK);
+                agentBtn.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        startActivity(new Intent(MainActivity.this,
+                                AutomationActivity.class));
+                    }
+                });
+                addWeighted(tabsRow, agentBtn);
+                // Group 5: snapshot for the Automation Agent screen.
+                agentLiveNumbers = filled;
+                agentPollActive = autoPoll && hasPendingSlot();
+                agentSnapshotMs = System.currentTimeMillis();
+                tabsRow.setVisibility(View.VISIBLE);
+                if (clearAllBtn != null) {
+                    clearAllBtn.setVisibility(filled > 0 ? View.VISIBLE : View.GONE);
+                }
 
                 Slot s = slots[activeSlot];
                 if (s.hasNumber()) {
                     cardNumberView.setText("+" + s.number);
+                    String meta = "";
                     if (s.country.length() > 0 || s.operator.length() > 0) {
-                        cardMetaView.setText("Country: " + s.country
+                        meta = "Country: " + s.country
                                 + (s.operator.length() > 0
-                                        ? "  |  Network: " + s.operator : ""));
+                                        ? "  |  Network: " + s.operator : "");
                     } else {
                         String p = s.number.length() >= 5
                                 ? s.number.substring(0, 5) + "XXX" : s.number;
-                        cardMetaView.setText("Range: " + p);
+                        meta = "Range: " + p;
                     }
+                    String tabName = NumTools.getSlotName(MainActivity.this, activeSlot);
+                    if (tabName.length() > 0) meta += "  |  Name: " + tabName;
+                    cardMetaView.setText(meta);
                     cardStatusView.setText("Status: " + s.status);
                     cardStatusView.setTextColor(
                             s.otp.length() > 0 ? GREEN : GRAY);
@@ -654,7 +1073,7 @@ public class MainActivity extends Activity {
                     cardOtpView.setTextColor(
                             s.otp.length() > 0 ? GREEN : BLUE_DARK);
                 } else {
-                    cardNumberView.setText("No number yet — tap “Get Number Manually”");
+                    cardNumberView.setText(Lang.get(MainActivity.this, "no_number_yet"));
                     cardMetaView.setText("");
                     cardStatusView.setText("Status: —");
                     cardStatusView.setTextColor(GRAY);
@@ -671,6 +1090,10 @@ public class MainActivity extends Activity {
                 copyOtpBtn.setAlpha(hasOtp ? 1f : 0.4f);
                 delNumBtn.setEnabled(hasNum);
                 delNumBtn.setAlpha(hasNum ? 1f : 0.4f);
+                tabDetailsBtn.setEnabled(hasNum);
+                tabDetailsBtn.setAlpha(hasNum ? 1f : 0.4f);
+                changeNumBtn.setEnabled(hasNum);
+                changeNumBtn.setAlpha(hasNum ? 1f : 0.4f);
             }
         });
     }
@@ -796,13 +1219,22 @@ public class MainActivity extends Activity {
                             s.country = o.optString("country", "");
                             s.operator = o.optString("operator", "");
                             s.otp = "";
-                            s.status = "Waiting for code";
+                            s.status = Lang.get(MainActivity.this, "waiting_code");
                         }
                     }
                     if (n > 0) {
                         setStatus("Loaded " + n + " live numbers from your account");
                     } else {
                         setStatus("No numbers assigned to you right now");
+                    }
+                    if (n == 0 && NumTools.autoNumOn(MainActivity.this)) {
+                        if (selectedChipPrefix.length() > 0
+                                || strongestPrefix.length() > 0
+                                || NumTools.consolePrefix(MainActivity.this).length() > 0) {
+                            getNumberManual();
+                        } else {
+                            setStatus("Auto Num is on — waiting for the strongest range");
+                        }
                     }
                     renderSlots();
                     schedulePoll();
@@ -881,6 +1313,7 @@ public class MainActivity extends Activity {
                     }
                     strongestRange = ranges.optString(best, "");
                     strongestPrefix = stripX(strongestRange);
+                    agentStrongestRange = strongestRange;
                     String[] lr = new String[ranges.length()];
                     for (int k = 0; k < ranges.length(); k++) {
                         lr[k] = ranges.optString(k, "");
@@ -917,8 +1350,11 @@ public class MainActivity extends Activity {
             toast("No API key built in — cannot get a number");
             return;
         }
-        final String prefix = selectedChipPrefix.length() > 0
-                ? selectedChipPrefix : strongestPrefix;
+        final String consolePrefix = NumTools.consolePrefix(this);
+        final String prefix = consolePrefix.length() > 0
+                ? consolePrefix
+                : (selectedChipPrefix.length() > 0
+                        ? selectedChipPrefix : strongestPrefix);
         if (prefix.length() == 0) {
             toast("Wait for the strongest range first");
             pickStrongestRange();
@@ -966,8 +1402,9 @@ public class MainActivity extends Activity {
                     slot.operator = o.optString("operator", "");
                     slot.numberId = "";
                     slot.otp = "";
-                    slot.status = "Waiting for code";
+                    slot.status = Lang.get(MainActivity.this, "waiting_code");
                     activeSlot = slotIdx;
+                    NumTools.setConsolePrefix(MainActivity.this, "");
                     setStatus("Number received — waiting for code");
                     renderSlots();
                     schedulePoll();
@@ -1050,6 +1487,22 @@ public class MainActivity extends Activity {
                         onOtpArrived(slot, s, code);
                     }
                 }
+                // Watch list: numbers the user pasted to watch — not our
+                // slots, so no onOtpArrived; just toast + save to history.
+                boolean seen = false;
+                for (OtpHistoryStore.Entry e
+                        : OtpHistoryStore.list(MainActivity.this)) {
+                    if (e.number.equals(num) && e.code.equals(code)) {
+                        seen = true;
+                        break;
+                    }
+                }
+                if (!seen && WatchStore.list(MainActivity.this).contains(num)) {
+                    OtpHistoryStore.record(MainActivity.this, num, code, "Watch");
+                    AgentLog.append(MainActivity.this,
+                            "Watched +" + num + " got code " + code);
+                    toast("Watched number +" + num + " got code " + code);
+                }
             }
         } catch (Exception ignored) {
             // Silent: the next tick retries.
@@ -1125,12 +1578,59 @@ public class MainActivity extends Activity {
             public void run() {
                 if (slot.otp.length() > 0) return; // already handled
                 slot.otp = code;
+                // Group 5: history save is gated by BOTH the arrival
+                // toggle (rule 1) and the history toggle (rule 4).
+                if (AgentPrefs.historyOn(MainActivity.this)
+                        && AgentPrefs.arrivalOn(MainActivity.this)) {
+                    OtpHistoryStore.record(MainActivity.this, slot.number,
+                            code, SERVICE_NAMES[chosenService]);
+                }
+                AgentLog.append(MainActivity.this,
+                        "Code " + code + " arrived for +" + slot.number);
                 slot.status = "Code arrived ✓";
                 activeSlot = slotIdx;
                 renderSlots();
                 copyText(code, "Code arrived and copied: " + code);
                 setStatus("Code arrived for number +" + slot.number);
                 notifyOtp(slot, code);
+                // Group 5: the number did its job. Offer the next one
+                // from the strongest range - or take it automatically
+                // (opt-in only, and only because a code arrived).
+                if (AgentPrefs.autoTakeOn(MainActivity.this)) {
+                    AgentLog.append(MainActivity.this,
+                            "Auto-take: code arrived for +" + slot.number
+                            + " - taking a new number in 15s");
+                    changeTabNumber();
+                } else if (AgentPrefs.offerNextOn(MainActivity.this)) {
+                    AgentLog.append(MainActivity.this,
+                            "Offered next number from strongest range for +"
+                            + slot.number);
+                    toast("Next number ready from strongest range - "
+                            + "tap Get Number Manually");
+                }
+                // Group 5: forward is gated by the arrival toggle (rule 1).
+                if (AgentPrefs.arrivalOn(MainActivity.this)) {
+                    bg.execute(new Runnable() {
+                        @Override
+                        public void run() {
+                            String token = SettingsActivity.tgToken(MainActivity.this);
+                            String chat = SettingsActivity.tgChatId(MainActivity.this);
+                            if (token.length() > 0 && chat.length() > 0) {
+                                boolean ok = TelegramForward.sendViaBot(token, chat,
+                                        "Code " + code + " arrived for +" + slot.number);
+                                if (ok) {
+                                    AgentPrefs.setLastForwardMs(MainActivity.this,
+                                            System.currentTimeMillis());
+                                    AgentLog.append(MainActivity.this,
+                                            "Code " + code + " forwarded to Telegram");
+                                } else {
+                                    AgentLog.append(MainActivity.this,
+                                            "Telegram forward failed for code " + code);
+                                }
+                            }
+                        }
+                    });
+                }
             }
         });
     }
@@ -1191,6 +1691,117 @@ public class MainActivity extends Activity {
         copyText(slots[activeSlot].otp, "Code copied");
     }
 
+    /** Delete every slot number, one by one, using the same delete
+     *  API flow as deleteNumber() (resolve id, POST /api/numbers/delete). */
+    private void clearAllTabs() {
+        bg.execute(new Runnable() {
+            @Override
+            public void run() {
+                for (int i = 0; i < 3; i++) {
+                    final Slot slot = slots[i];
+                    if (!slot.hasNumber()) continue;
+                    try {
+                        String id = slot.numberId;
+                        if (id.length() == 0) {
+                            ApiClient.Result rl = api.takerGet("/api/numbers/list", true);
+                            if (rl.code == 200) {
+                                JSONObject j = new JSONObject(rl.body);
+                                JSONArray arr = j.optJSONArray("numbers");
+                                if (arr != null) {
+                                    for (int k = 0; k < arr.length(); k++) {
+                                        JSONObject o = arr.optJSONObject(k);
+                                        if (o != null && slot.number.equals(o.optString("number", ""))) {
+                                            id = String.valueOf(o.optInt("id", 0));
+                                            break;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if (id.length() == 0 || "0".equals(id)) continue;
+                        ApiClient.Result r = api.takerPost("/api/numbers/delete",
+                                "{\"number_id\":" + id + "}", true);
+                        if (r.code == 200) {
+                            slot.number = "";
+                            slot.numberId = "";
+                            slot.country = "";
+                            slot.operator = "";
+                            slot.otp = "";
+                            slot.status = "";
+                        }
+                    } catch (Exception ignored) {}
+                }
+                activeSlot = 0;
+                for (int i = 0; i < 3; i++) {
+                    if (slots[i].hasNumber()) { activeSlot = i; break; }
+                }
+                setStatus("All tabs cleared");
+                renderSlots();
+            }
+        });
+    }
+
+    /** Edit the active tab's saved name + password (local only, kept
+     *  in prefs per slot index). Plain framework dialog, no new libs. */
+    private void editTabDetails() {
+        final Slot s = slots[activeSlot];
+        if (!s.hasNumber()) {
+            toast("No number in this tab yet");
+            return;
+        }
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(16), dp(8), dp(16), dp(8));
+        final android.widget.EditText nameIn = new android.widget.EditText(this);
+        nameIn.setHint("Name for this tab");
+        nameIn.setText(NumTools.getSlotName(this, activeSlot));
+        nameIn.setSingleLine(true);
+        final android.widget.EditText passIn = new android.widget.EditText(this);
+        passIn.setHint("Password for this tab");
+        passIn.setText(NumTools.getSlotPass(this, activeSlot));
+        passIn.setSingleLine(true);
+        passIn.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        form.addView(nameIn);
+        form.addView(passIn);
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("Tab Details — Tab " + (activeSlot + 1))
+                .setView(form)
+                .setPositiveButton("Save", new android.content.DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(android.content.DialogInterface d, int which) {
+                        NumTools.setSlotName(MainActivity.this, activeSlot,
+                                nameIn.getText().toString().trim());
+                        NumTools.setSlotPass(MainActivity.this, activeSlot,
+                                passIn.getText().toString().trim());
+                        renderSlots();
+                        toast("Tab details saved");
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    /** Change number = delete this tab's number, then take a new one. */
+    private void changeTabNumber() {
+        final Slot s = slots[activeSlot];
+        if (!s.hasNumber()) {
+            toast("No number in this tab yet");
+            return;
+        }
+        setStatus("Changing number — deleting the old one first");
+        deleteNumber();
+        // deleteNumber() runs in the background (list + delete calls,
+        // ~6 s throttle each); take the new number after a delay so
+        // the delete reaches the server first.
+        uiHandler.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                getNumberManual();
+            }
+        }, 15000);
+    }
+
     private void deleteNumber() {
         final Slot slot = slots[activeSlot];
         if (!slot.hasNumber()) {
@@ -1235,6 +1846,8 @@ public class MainActivity extends Activity {
                         slot.operator = "";
                         slot.otp = "";
                         slot.status = "";
+                        NumTools.setSlotName(MainActivity.this, activeSlot, "");
+                        NumTools.setSlotPass(MainActivity.this, activeSlot, "");
                         // Point the card at the first remaining number.
                         for (int i = 0; i < 3; i++) {
                             if (slots[i].hasNumber()) {
