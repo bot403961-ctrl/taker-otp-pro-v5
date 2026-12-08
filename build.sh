@@ -21,7 +21,7 @@ JAVA="$HOME/workspace/apk-build/jdk17/bin"
 export PATH="$JAVA:$PATH"
 ANDROID_JAR="$SDK/platforms/android-34/android.jar"
 OUT="$PWD/build"
-APK_OUT="$HOME/workspace/apk-build/pg-otp/pg-otp-6.0.1-aligned.apk"
+APK_OUT="$HOME/workspace/apk-build/pg-otp/pg-otp-6.0.2-aligned.apk"
 
 if [ -z "$TAKER_API_KEY_OBF" ]; then
   echo "ERROR: TAKER_API_KEY_OBF env var is empty — refusing to build without a key." >&2
