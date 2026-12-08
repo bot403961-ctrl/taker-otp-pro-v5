@@ -18,7 +18,7 @@ import java.util.Map;
 
 /**
  * Foreground service that owns all floating windows and keeps them alive
- * with a small control notification ("إغلاق الكل" action).
+ * with a small control notification ("Close All" action).
  * One service, many windows: each OPEN_URL intent adds another window.
  */
 public class FloatingService extends Service implements FloatWindow.Listener {
@@ -70,8 +70,8 @@ public class FloatingService extends Service implements FloatWindow.Listener {
                     // silently (the 5.1 bug: windows never appeared and
                     // nothing explained why).
                     Toast.makeText(this,
-                            "النوافذ العائمة تحتاج إذن «العرض فوق التطبيقات» — "
-                            + "فعّله من إعدادات التطبيق",
+                            "Floating windows need the “Display over other apps” permission — "
+                            + "enable it in the app settings",
                             Toast.LENGTH_LONG).show();
                     return START_STICKY;
                 }
@@ -83,7 +83,7 @@ public class FloatingService extends Service implements FloatWindow.Listener {
                 if (!w.isShown()) {
                     windows.remove(id);
                     Toast.makeText(this,
-                            "تعذر فتح النافذة العائمة — حاول مجدداً",
+                            "Could not open the floating window — try again",
                             Toast.LENGTH_LONG).show();
                 }
             }
@@ -125,9 +125,9 @@ public class FloatingService extends Service implements FloatWindow.Listener {
     private void startForegroundWithNotification() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel ch = new NotificationChannel(
-                    CHANNEL_ID, "النوافذ العائمة",
+                    CHANNEL_ID, "Floating windows",
                     NotificationManager.IMPORTANCE_LOW);
-            ch.setDescription("تظهر أثناء عمل النوافذ العائمة.");
+            ch.setDescription("Shown while floating windows are running.");
             NotificationManager nm =
                     (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
             if (nm != null) nm.createNotificationChannel(ch);
@@ -154,11 +154,11 @@ public class FloatingService extends Service implements FloatWindow.Listener {
             b = new Notification.Builder(this);
         }
         Notification notif = b
-                .setContentTitle("TAKER OTP Pro يعمل")
-                .setContentText("النوافذ العائمة مفتوحة — انقر للعودة إلى التطبيق")
+                .setContentTitle("TAKER OTP Pro is running")
+                .setContentText("Floating windows are open — tap to return to the app")
                 .setSmallIcon(android.R.drawable.ic_dialog_info)
                 .setContentIntent(pi)
-                .addAction(0, "إغلاق الكل", closePi)
+                .addAction(0, "Close All", closePi)
                 .setOngoing(true)
                 .build();
 
