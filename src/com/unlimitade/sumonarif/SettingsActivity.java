@@ -116,11 +116,11 @@ public class SettingsActivity extends Activity {
 
         // ---- Theme + language ----
         root.addView(section(Lang.get(this, "theme")));
-        final Button themeBtn = UiKit.pillButton(this,
+        final Button themeBtn = UiKit.iconButton(this,
                 Theme.darkEnabled(this)
                         ? Lang.get(this, "theme_on")
                         : Lang.get(this, "theme_off"),
-                Theme.chipOff(this), Theme.ink(this));
+                Theme.chipOff(this), Theme.ink(this), "theme", Theme.ink(this));
         themeBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -133,8 +133,10 @@ public class SettingsActivity extends Activity {
 
         root.addView(section(Lang.get(this, "language")));
         LinearLayout langRow = UiKit.row(this);
-        Button enBtn = UiKit.pillButton(this, "English",
+        Button enBtn = UiKit.iconButton(this, "English",
                 "en".equals(Lang.lang(this)) ? UiKit.BLUE : 0xFFFFFFFF,
+                "en".equals(Lang.lang(this)) ? 0xFFFFFFFF : Theme.ink(this),
+                "globe",
                 "en".equals(Lang.lang(this)) ? 0xFFFFFFFF : Theme.ink(this));
         enBtn.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -143,8 +145,10 @@ public class SettingsActivity extends Activity {
                 recreate();
             }
         });
-        Button arBtn = UiKit.pillButton(this, "العربية",
+        Button arBtn = UiKit.iconButton(this, "العربية",
                 "ar".equals(Lang.lang(this)) ? UiKit.BLUE : 0xFFFFFFFF,
+                "ar".equals(Lang.lang(this)) ? 0xFFFFFFFF : Theme.ink(this),
+                "globe",
                 "ar".equals(Lang.lang(this)) ? 0xFFFFFFFF : Theme.ink(this));
         arBtn.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -160,12 +164,12 @@ public class SettingsActivity extends Activity {
         // ---- (11) Data usage ----
         root.addView(section(Lang.get(this, "data_usage")));
         dataView = new TextView(this);
-        dataView.setTextSize(13);
+        dataView.setTextSize(12);
         dataView.setTextColor(Theme.ink(this));
         root.addView(dataView);
-        Button dataRefresh = UiKit.pillButton(this,
+        Button dataRefresh = UiKit.iconButton(this,
                 Lang.get(this, "refresh"), Theme.chipOff(this),
-                Theme.ink(this));
+                Theme.ink(this), "refresh", Theme.ink(this));
         dataRefresh.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -189,11 +193,11 @@ public class SettingsActivity extends Activity {
         proxyPassField = field(p.getString(ProxyPrefs.KEY_PASS, ""));
         proxyPassField.setHint(Lang.get(this, "proxy_pass"));
         root.addView(proxyPassField);
-        proxyToggleBtn = UiKit.pillButton(this,
+        proxyToggleBtn = UiKit.iconButton(this,
                 ProxyPrefs.enabled(this)
                         ? Lang.get(this, "proxy_enabled")
                         : Lang.get(this, "proxy_disabled"),
-                Theme.chipOff(this), Theme.ink(this));
+                Theme.chipOff(this), Theme.ink(this), "power", Theme.ink(this));
         proxyToggleBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -201,8 +205,8 @@ public class SettingsActivity extends Activity {
             }
         });
         root.addView(proxyToggleBtn);
-        Button proxySave = UiKit.pillButton(this,
-                Lang.get(this, "save"), UiKit.BLUE, 0xFFFFFFFF);
+        Button proxySave = UiKit.iconButton(this,
+                Lang.get(this, "save"), UiKit.BLUE, 0xFFFFFFFF, "save", 0xFFFFFFFF);
         proxySave.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -212,9 +216,9 @@ public class SettingsActivity extends Activity {
             }
         });
         root.addView(proxySave);
-        Button proxyTest = UiKit.pillButton(this,
+        Button proxyTest = UiKit.iconButton(this,
                 Lang.get(this, "test"), Theme.chipOff(this),
-                Theme.ink(this));
+                Theme.ink(this), "check", Theme.ink(this));
         proxyTest.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -223,14 +227,14 @@ public class SettingsActivity extends Activity {
         });
         root.addView(proxyTest);
         proxyResultView = new TextView(this);
-        proxyResultView.setTextSize(13);
+        proxyResultView.setTextSize(12);
         proxyResultView.setTextColor(Theme.ink(this));
         root.addView(proxyResultView);
 
         // ---- (26) UA settings ----
         root.addView(section(Lang.get(this, "user_agent")));
         uaModeView = new TextView(this);
-        uaModeView.setTextSize(13);
+        uaModeView.setTextSize(12);
         uaModeView.setTextColor(Theme.ink(this));
         root.addView(uaModeView);
         refreshUaModeLabel();
@@ -245,8 +249,8 @@ public class SettingsActivity extends Activity {
         uaCustomField = field(p.getString(KEY_UA_CUSTOM, ""));
         uaCustomField.setHint(Lang.get(this, "ua_custom_hint"));
         root.addView(uaCustomField);
-        Button uaSave = UiKit.pillButton(this,
-                Lang.get(this, "save"), UiKit.BLUE, 0xFFFFFFFF);
+        Button uaSave = UiKit.iconButton(this,
+                Lang.get(this, "save"), UiKit.BLUE, 0xFFFFFFFF, "save", 0xFFFFFFFF);
         uaSave.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -261,12 +265,12 @@ public class SettingsActivity extends Activity {
         // ---- (34) Version check ----
         root.addView(section(Lang.get(this, "version_check")));
         versionView = new TextView(this);
-        versionView.setTextSize(13);
+        versionView.setTextSize(12);
         versionView.setTextColor(Theme.ink(this));
         root.addView(versionView);
-        Button versionBtn = UiKit.pillButton(this,
+        Button versionBtn = UiKit.iconButton(this,
                 Lang.get(this, "version_check"), Theme.chipOff(this),
-                Theme.ink(this));
+                Theme.ink(this), "refresh", Theme.ink(this));
         versionBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -283,8 +287,8 @@ public class SettingsActivity extends Activity {
         tgChatField = field(p.getString(KEY_TG_CHAT, ""));
         tgChatField.setHint(Lang.get(this, "chat_id"));
         root.addView(tgChatField);
-        Button tgSave = UiKit.pillButton(this,
-                Lang.get(this, "save"), UiKit.BLUE, 0xFFFFFFFF);
+        Button tgSave = UiKit.iconButton(this,
+                Lang.get(this, "save"), UiKit.BLUE, 0xFFFFFFFF, "save", 0xFFFFFFFF);
         tgSave.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -299,9 +303,9 @@ public class SettingsActivity extends Activity {
             }
         });
         root.addView(tgSave);
-        Button tgTest = UiKit.pillButton(this,
+        Button tgTest = UiKit.iconButton(this,
                 Lang.get(this, "test"), Theme.chipOff(this),
-                Theme.ink(this));
+                Theme.ink(this), "check", Theme.ink(this));
         tgTest.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -310,7 +314,7 @@ public class SettingsActivity extends Activity {
         });
         root.addView(tgTest);
         forwardResultView = new TextView(this);
-        forwardResultView.setTextSize(13);
+        forwardResultView.setTextSize(12);
         forwardResultView.setTextColor(Theme.ink(this));
         root.addView(forwardResultView);
 
@@ -322,8 +326,8 @@ public class SettingsActivity extends Activity {
         ledgerNumberField = field("");
         ledgerNumberField.setHint(Lang.get(this, "ledger_number"));
         root.addView(ledgerNumberField);
-        Button ledgerAdd = UiKit.pillButton(this,
-                Lang.get(this, "ledger_add"), UiKit.BLUE, 0xFFFFFFFF);
+        Button ledgerAdd = UiKit.iconButton(this,
+                Lang.get(this, "ledger_add"), UiKit.BLUE, 0xFFFFFFFF, "plus", 0xFFFFFFFF);
         ledgerAdd.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -332,23 +336,23 @@ public class SettingsActivity extends Activity {
         });
         root.addView(ledgerAdd);
         ledgerView = new TextView(this);
-        ledgerView.setTextSize(13);
+        ledgerView.setTextSize(12);
         ledgerView.setTextColor(Theme.ink(this));
         root.addView(ledgerView);
         refreshLedgerView();
         LinearLayout ledgerRow = UiKit.row(this);
-        Button exportBtn = UiKit.pillButton(this,
+        Button exportBtn = UiKit.iconButton(this,
                 Lang.get(this, "export_csv"), Theme.chipOff(this),
-                Theme.ink(this));
+                Theme.ink(this), "download", Theme.ink(this));
         exportBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 exportLedger();
             }
         });
-        Button shareBtn = UiKit.pillButton(this,
+        Button shareBtn = UiKit.iconButton(this,
                 Lang.get(this, "share"), Theme.chipOff(this),
-                Theme.ink(this));
+                Theme.ink(this), "send", Theme.ink(this));
         shareBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -358,9 +362,9 @@ public class SettingsActivity extends Activity {
         UiKit.addWeighted(ledgerRow, exportBtn, this);
         UiKit.addWeighted(ledgerRow, shareBtn, this);
         root.addView(ledgerRow);
-        Button sheetsBtn = UiKit.pillButton(this,
+        Button sheetsBtn = UiKit.iconButton(this,
                 Lang.get(this, "open_sheets"), Theme.chipOff(this),
-                Theme.ink(this));
+                Theme.ink(this), "sheet", Theme.ink(this));
         sheetsBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -371,9 +375,9 @@ public class SettingsActivity extends Activity {
 
         // ---- (16)/(35)/(40) Telegram links ----
         root.addView(section("Telegram"));
-        Button eventsBtn = UiKit.pillButton(this,
+        Button eventsBtn = UiKit.iconButton(this,
                 Lang.get(this, "telegram_events"), Theme.chipOff(this),
-                Theme.ink(this));
+                Theme.ink(this), "calendar", Theme.ink(this));
         eventsBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -381,9 +385,9 @@ public class SettingsActivity extends Activity {
             }
         });
         root.addView(eventsBtn);
-        Button channelBtn = UiKit.pillButton(this,
+        Button channelBtn = UiKit.iconButton(this,
                 Lang.get(this, "telegram_channel"), Theme.chipOff(this),
-                Theme.ink(this));
+                Theme.ink(this), "bell", Theme.ink(this));
         channelBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -391,8 +395,8 @@ public class SettingsActivity extends Activity {
             }
         });
         root.addView(channelBtn);
-        Button botBtn = UiKit.pillButton(this,
-                Lang.get(this, "telegram_bot"), UiKit.BLUE, 0xFFFFFFFF);
+        Button botBtn = UiKit.iconButton(this,
+                Lang.get(this, "telegram_bot"), UiKit.BLUE, 0xFFFFFFFF, "robot", 0xFFFFFFFF);
         botBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -401,9 +405,9 @@ public class SettingsActivity extends Activity {
         });
         root.addView(botBtn);
 
-        Button backBtn = UiKit.pillButton(this,
+        Button backBtn = UiKit.iconButton(this,
                 Lang.get(this, "back"), Theme.chipOff(this),
-                Theme.ink(this));
+                Theme.ink(this), "back", Theme.ink(this));
         backBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -417,7 +421,7 @@ public class SettingsActivity extends Activity {
     private TextView titleView(String text) {
         TextView t = new TextView(this);
         t.setText(text);
-        t.setTextSize(18);
+        t.setTextSize(15);
         t.setTextColor(Theme.ink(this));
         t.setTypeface(null, android.graphics.Typeface.BOLD);
         return t;
@@ -426,7 +430,7 @@ public class SettingsActivity extends Activity {
     private TextView section(String text) {
         TextView t = new TextView(this);
         t.setText(text);
-        t.setTextSize(14);
+        t.setTextSize(12);
         t.setTextColor(Theme.ink(this));
         t.setTypeface(null, android.graphics.Typeface.BOLD);
         t.setPadding(0, UiKit.dp(this, 16), 0, UiKit.dp(this, 4));
@@ -437,13 +441,13 @@ public class SettingsActivity extends Activity {
         EditText e = new EditText(this);
         e.setText(value);
         e.setTextColor(Theme.ink(this));
-        e.setTextSize(13);
+        e.setTextSize(12);
         return e;
     }
 
     private Button uaBtn(String label, final String mode) {
-        Button b = UiKit.pillButton(this, label, 0xFFFFFFFF,
-                Theme.ink(this));
+        Button b = UiKit.iconButton(this, label, 0xFFFFFFFF,
+                Theme.ink(this), "globe", Theme.ink(this));
         b.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
