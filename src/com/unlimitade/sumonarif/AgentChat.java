@@ -531,17 +531,16 @@ public final class AgentChat {
                 try {
                     ApiClient api = new ApiClient();
                     ProxyPrefs.applyTo(api, ctx);
-                    String[] dFb = AutomationActivity.strongestRangeDetail(
-                            api, "facebook");
-                    if (dFb != null) {
-                        fb = dFb[0];
-                        fbHits = dFb[1];
-                    }
-                    String[] dWa = AutomationActivity.strongestRangeDetail(
-                            api, "whatsapp");
-                    if (dWa != null) {
-                        wa = dWa[0];
-                        waHits = dWa[1];
+                    // One shared fetch (2 throttled calls) instead of
+                    // one per service (4 calls, up to ~18s) — the old
+                    // shape answered after the 10s check.
+                    String[] both =
+                            AutomationActivity.strongestRangesBoth(api);
+                    if (both != null) {
+                        fb = both[0];
+                        fbHits = both[1];
+                        wa = both[2];
+                        waHits = both[3];
                     }
                 } catch (Exception ignored) {
                     // Fall through to the saved snapshot below.
@@ -618,10 +617,14 @@ public final class AgentChat {
                 try {
                     ApiClient api = new ApiClient();
                     ProxyPrefs.applyTo(api, ctx);
-                    fb = AutomationActivity.strongestRangeFor(
-                            api, "facebook");
-                    wa = AutomationActivity.strongestRangeFor(
-                            api, "whatsapp");
+                    // One shared fetch (2 throttled calls) instead of
+                    // one per service (4 calls, up to ~18s).
+                    String[] both =
+                            AutomationActivity.strongestRangesBoth(api);
+                    if (both != null) {
+                        fb = both[0];
+                        wa = both[2];
+                    }
                 } catch (Exception ignored) {
                     // Ranges unavailable — the count is still real.
                 }
