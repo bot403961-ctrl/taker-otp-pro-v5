@@ -18,6 +18,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
+import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
 import android.webkit.CookieManager;
@@ -1505,6 +1506,12 @@ public class MainActivity extends Activity {
                     if (slots[activeSlot].hasNumber()) {
                         copyText("+" + slots[activeSlot].number,
                                 "Number copied to clipboard");
+                        // CI proof (logcat): the restore auto-copy ran
+                        // with this exact number. dumpsys clipboard
+                        // prints nothing on the emulator image, so the
+                        // run verifies this marker instead.
+                        Log.d("TakerOtpAutoCopy", "AUTO-COPY-NUMBER +"
+                                + slots[activeSlot].number);
                     }
                     schedulePoll();
                 } catch (Exception e) {
@@ -1669,6 +1676,8 @@ public class MainActivity extends Activity {
                     renderSlots();
                     // 6.1.1: the number copies itself — no button needed.
                     copyText("+" + slot.number, "Number copied to clipboard");
+                    Log.d("TakerOtpAutoCopy", "AUTO-COPY-NUMBER +"
+                            + slot.number);
                     schedulePoll();
                 } catch (Exception e) {
                     setStatus("Could not reach the server — " + diag(e));
@@ -1853,6 +1862,7 @@ public class MainActivity extends Activity {
                 activeSlot = slotIdx;
                 renderSlots();
                 copyText(code, "Code arrived and copied: " + code);
+                Log.d("TakerOtpAutoCopy", "AUTO-COPY-CODE " + code);
                 setStatus("Code arrived for number +" + slot.number);
                 notifyOtp(slot, code);
                 // Group 5: the number did its job. Offer the next one
