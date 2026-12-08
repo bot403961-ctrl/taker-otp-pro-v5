@@ -51,6 +51,10 @@ public class FloatWindow {
     private static final int CORNER_DP = 16;
     private static final String PREFS = "taker_float_windows";
 
+    /** Special start URL for the Temp Mail window: open the local
+     *  list of the temp-mail services instead of a real site. */
+    public static final String TEMPMAIL_LIST_URL = "taker://tempmail";
+
     // Light modern palette (matches the app's light UI).
     private static final int WHITE = 0xFFFFFFFF;
     private static final int HEADER_BG = 0xFFF8FAFC;
@@ -93,6 +97,10 @@ public class FloatWindow {
     private int savedScrollY;
     private boolean scrollRestored;
     private long lastScrollSaveMs;
+
+    /** True while the Temp Mail list page (a local page, not a URL)
+     *  is showing — saved as the sentinel, never as a data: URL. */
+    private boolean showingList = false;
 
     public FloatWindow(Context ctx, WindowManager wm, int id,
                        String title, String url, Listener listener) {
@@ -182,7 +190,11 @@ public class FloatWindow {
             e.putInt(key + "_by", bubbleParams.y);
         }
         String cur = null;
-        if (webView != null && webView.getUrl() != null) {
+        if (showingList) {
+            // The list page is local, not a URL — reopening must
+            // show the list again, never a data: URL.
+            cur = TEMPMAIL_LIST_URL;
+        } else if (webView != null && webView.getUrl() != null) {
             cur = webView.getUrl();
         }
         if (cur == null || cur.isEmpty()) cur = startUrl;
@@ -269,6 +281,29 @@ public class FloatWindow {
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         titleView.setLayoutParams(titleLp);
         header.addView(titleView);
+
+        // Temp Mail window: a small "Sites" button back to the
+        // services list, so he is never stuck on one site.
+        if ("Temp Mail".equals(title)) {
+            Button sitesBtn = new Button(ctx);
+            sitesBtn.setText("Sites");
+            sitesBtn.setTextSize(12);
+            sitesBtn.setTextColor(MUTED);
+            sitesBtn.setBackgroundColor(0x00000000);
+            sitesBtn.setMinWidth(0);
+            sitesBtn.setMinimumWidth(0);
+            sitesBtn.setCompoundDrawables(
+                    Icons.drawable(ctx, "list", MUTED, 12),
+                    null, null, null);
+            sitesBtn.setCompoundDrawablePadding(dp(4));
+            sitesBtn.setPadding(dp(6), 0, dp(6), 0);
+            sitesBtn.setLayoutParams(new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, dp(44)));
+            sitesBtn.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { showSiteList(); }
+            });
+            header.addView(sitesBtn);
+        }
 
         Button minBtn = new Button(ctx);
         minBtn.setText("\u2212"); // minus = minimize
@@ -357,6 +392,11 @@ public class FloatWindow {
             public void onPageStarted(WebView view, String u, Bitmap favicon) {
                 super.onPageStarted(view, u, favicon);
                 scrollRestored = false;
+                // The list page is local (data:/about:blank) — any
+                // other URL is a real site opened from the list.
+                showingList = (u == null || u.startsWith("data:")
+                        || "about:blank".equals(u)
+                        || TEMPMAIL_LIST_URL.equals(u));
                 if (loadingView != null) {
                     loadingView.setVisibility(View.VISIBLE);
                 }
@@ -430,7 +470,7 @@ public class FloatWindow {
         // Overlay windows can leave WebView content blank on some
         // devices without a hardware layer.
         webView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
-        webView.loadUrl(startUrl);
+        loadStart();
         root.addView(webView, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.MATCH_PARENT, 1f));
@@ -523,6 +563,50 @@ public class FloatWindow {
         }
     }
 
+    /** First load: the mail-services list for the Temp Mail window,
+     *  the real URL for every other window. */
+    private void loadStart() {
+        if (TEMPMAIL_LIST_URL.equals(startUrl)) {
+            showSiteList();
+        } else {
+            webView.loadUrl(startUrl);
+        }
+    }
+
+    /** Compact list of the temp-mail services (feature 36): tap one
+     *  to open that real site in this same window and read its codes. */
+    private void showSiteList() {
+        showingList = true;
+        webView.loadDataWithBaseURL(null, buildTempMailListHtml(),
+                "text/html", "UTF-8", null);
+    }
+
+    private static String buildTempMailListHtml() {
+        StringBuilder h = new StringBuilder();
+        h.append("<html><head><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">");
+        h.append("<style>body{margin:0;font-family:sans-serif;background:#fff;color:#111827;}");
+        h.append("h1{font-size:13px;margin:0;padding:10px 12px 4px;color:#6B7280;}");
+        h.append("a{display:block;padding:9px 12px;border-bottom:1px solid #E5E7EB;color:#2563EB;text-decoration:none;font-size:14px;}");
+        h.append("a span.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#2563EB;margin-right:8px;}");
+        h.append("p{font-size:11px;color:#6B7280;padding:8px 12px;}</style></head><body>");
+        h.append("<h1>Temp Mail — pick a site</h1>");
+        for (int i = 0; i < TempMailActivity.SITES.length; i++) {
+            String name = TempMailActivity.SITES[i][0];
+            String url = TempMailActivity.SITES[i][1];
+            h.append("<a href=\"").append(url).append("\"><span class=\"dot\"></span>")
+                    .append(escapeHtml(name)).append("</a>");
+        }
+        h.append("<p>Tap a site to open it in this window and read its codes. "
+                + "Use the Sites button above to come back to this list.</p>");
+        h.append("</body></html>");
+        return h.toString();
+    }
+
+    private static String escapeHtml(String s) {
+        if (s == null) return "";
+        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+    }
+
     /** Park the bubble at the nearest screen edge (left or right).
      *  The bubble must never rest in the middle of the screen over the
      *  app's main controls. y is kept (clamped), x snaps to an edge. */
@@ -568,13 +652,14 @@ public class FloatWindow {
         if (iconRes != 0) {
             b.setImageResource(iconRes);
         } else {
-            // No icon bundled (must never happen — verify.sh gates on
-            // the four drawables): plain white circle, still tappable.
+            // No brand PNG for this window (Temp Mail): white circle
+            // with the drawn mail glyph — never a blank bubble.
             GradientDrawable bg = new GradientDrawable();
             bg.setShape(GradientDrawable.OVAL);
             bg.setColor(WHITE);
             bg.setStroke(dp(1), BORDER);
             b.setBackground(bg);
+            b.setImageDrawable(Icons.drawable(ctx, "mail", ACCENT, 26));
         }
         b.setScaleType(ImageView.ScaleType.FIT_CENTER);
 
