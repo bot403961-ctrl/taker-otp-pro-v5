@@ -364,14 +364,21 @@ public class MainActivity extends Activity {
         // Toolbar: one small real action (clear the WebView's cookies +
         // cache to start a fresh signup), right-aligned. (No Facebook
         // button here — Facebook is already the service selector below.)
+        // 6.1.0: scrollable toolbar - six small buttons with icons
+        // must never push each other off a narrow screen.
+        android.widget.HorizontalScrollView toolScroll =
+                new android.widget.HorizontalScrollView(this);
+        toolScroll.setHorizontalScrollBarEnabled(false);
+        toolScroll.setFillViewport(true);
+        toolScroll.setPadding(0, 0, 0, dp(8));
         LinearLayout toolbar = new LinearLayout(this);
         toolbar.setOrientation(LinearLayout.HORIZONTAL);
-        toolbar.setPadding(0, 0, 0, dp(8));
-        View spacer = new View(this);
-        spacer.setLayoutParams(new LinearLayout.LayoutParams(
-                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        toolbar.addView(spacer);
+        toolbar.setGravity(Gravity.END);
+        toolbar.setLayoutParams(new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
         Button toolsBtn = makePillButton("Tools", Theme.card(this), INK);
+        UiKit.setIcon(toolsBtn, this, "grid", INK, 12);
         toolsBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -380,6 +387,7 @@ public class MainActivity extends Activity {
         });
         toolbar.addView(toolsBtn);
         Button consoleBtn = makePillButton("Ranges", Theme.card(this), INK);
+        UiKit.setIcon(consoleBtn, this, "signal", INK, 12);
         consoleBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -388,6 +396,7 @@ public class MainActivity extends Activity {
         });
         toolbar.addView(consoleBtn);
         Button historyBtn = makePillButton("History", Theme.card(this), INK);
+        UiKit.setIcon(historyBtn, this, "clock", INK, 12);
         historyBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -396,6 +405,7 @@ public class MainActivity extends Activity {
         });
         toolbar.addView(historyBtn);
         Button tempMailBtn = makePillButton("Temp Mail", Theme.card(this), INK);
+        UiKit.setIcon(tempMailBtn, this, "mail", INK, 12);
         tempMailBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -404,6 +414,7 @@ public class MainActivity extends Activity {
         });
         toolbar.addView(tempMailBtn);
         Button menuBtn = makePillButton("•••", Theme.card(this), INK);
+        UiKit.setIcon(menuBtn, this, "menu", INK, 12);
         menuBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -425,6 +436,7 @@ public class MainActivity extends Activity {
         });
         toolbar.addView(menuBtn);
         Button clearBtn = makePillButton(Lang.get(this, "clear_web"), Theme.card(this), INK);
+        UiKit.setIcon(clearBtn, this, "broom", INK, 12);
         clearBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -432,7 +444,8 @@ public class MainActivity extends Activity {
             }
         });
         toolbar.addView(clearBtn);
-        root.addView(toolbar);
+        toolScroll.addView(toolbar);
+        root.addView(toolScroll);
 
         // Service segmented control - compact centered pair, not
         // two half-page bars.
@@ -443,6 +456,9 @@ public class MainActivity extends Activity {
         for (int i = 0; i < 2; i++) {
             final int idx = i;
             Button b = makePillButton(SERVICE_NAMES[i], Theme.card(this), INK);
+            // 6.1.0: real brand icon on the service button itself.
+            UiKit.setBrandIcon(b, this,
+                    i == 0 ? "ic_float_facebook" : "ic_float_whatsapp", 16);
             b.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -493,7 +509,7 @@ public class MainActivity extends Activity {
         final android.widget.EditText rangeInput =
                 new android.widget.EditText(this);
         rangeInput.setHint("Range prefix, e.g. 38267");
-        rangeInput.setTextSize(13);
+        rangeInput.setTextSize(12);
         rangeInput.setInputType(
                 android.text.InputType.TYPE_CLASS_NUMBER);
         rangeInput.setSingleLine(true);
@@ -502,6 +518,7 @@ public class MainActivity extends Activity {
         rangeInput.setLayoutParams(rip);
         rangeRow.addView(rangeInput);
         Button rangeBtn = makePillButton("Use Range", CHIP_OFF, INK);
+        UiKit.setIcon(rangeBtn, this, "signal", INK, 12);
         rangeBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -520,8 +537,9 @@ public class MainActivity extends Activity {
         // Manual get-number - compact, centered, wrap-content:
         // NOT a giant full-width bar.
         Button getBtn = makePillButton(Lang.get(this, "get_number"), BLUE, 0xFFFFFFFF);
-        getBtn.setTextSize(12);
+        getBtn.setTextSize(11);
         getBtn.setPadding(dp(10), dp(5), dp(10), dp(5));
+        UiKit.setIcon(getBtn, this, "phone", 0xFFFFFFFF, 14);
         getBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -552,7 +570,7 @@ public class MainActivity extends Activity {
         topRow.setOrientation(LinearLayout.HORIZONTAL);
         cardNumberView = new TextView(this);
         cardNumberView.setText(Lang.get(this, "no_number_yet"));
-        cardNumberView.setTextSize(15);
+        cardNumberView.setTextSize(13);
         cardNumberView.setTextColor(INK);
         cardNumberView.setTypeface(null, android.graphics.Typeface.BOLD);
         LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(
@@ -562,7 +580,7 @@ public class MainActivity extends Activity {
 
         cardOtpView = new TextView(this);
         cardOtpView.setText("OTP: —");
-        cardOtpView.setTextSize(13);
+        cardOtpView.setTextSize(12);
         cardOtpView.setTextColor(BLUE_DARK);
         cardOtpView.setTypeface(null, android.graphics.Typeface.BOLD);
         topRow.addView(cardOtpView);
@@ -570,7 +588,7 @@ public class MainActivity extends Activity {
 
         // ONE short detail line: country • operator • status.
         cardMetaView = new TextView(this);
-        cardMetaView.setTextSize(12);
+        cardMetaView.setTextSize(11);
         cardMetaView.setTextColor(GRAY);
         cardMetaView.setPadding(0, dp(2), 0, dp(4));
         card.addView(cardMetaView);
@@ -579,6 +597,7 @@ public class MainActivity extends Activity {
         cardActions.setOrientation(LinearLayout.HORIZONTAL);
         cardActions.setGravity(Gravity.CENTER_HORIZONTAL);
         copyNumBtn = makePillButton(Lang.get(this, "copy_number"), CHIP_OFF, INK);
+        UiKit.setIcon(copyNumBtn, this, "copy", INK, 12);
         copyNumBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -586,6 +605,7 @@ public class MainActivity extends Activity {
             }
         });
         copyOtpBtn = makePillButton(Lang.get(this, "copy_code"), CHIP_OFF, INK);
+        UiKit.setIcon(copyOtpBtn, this, "copy", INK, 12);
         copyOtpBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -593,6 +613,7 @@ public class MainActivity extends Activity {
             }
         });
         delNumBtn = makePillButton(Lang.get(this, "delete_number"), 0xFFFEE2E2, 0xFFB91C1C);
+        UiKit.setIcon(delNumBtn, this, "trash", 0xFFB91C1C, 12);
         delNumBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -607,6 +628,7 @@ public class MainActivity extends Activity {
         cardActions2.setOrientation(LinearLayout.HORIZONTAL);
         cardActions2.setGravity(Gravity.CENTER_HORIZONTAL);
         tabDetailsBtn = makePillButton("Tab Details", CHIP_OFF, INK);
+        UiKit.setIcon(tabDetailsBtn, this, "list", INK, 12);
         tabDetailsBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -614,6 +636,7 @@ public class MainActivity extends Activity {
             }
         });
         changeNumBtn = makePillButton("Change Number", CHIP_OFF, INK);
+        UiKit.setIcon(changeNumBtn, this, "swap", INK, 12);
         changeNumBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -636,6 +659,7 @@ public class MainActivity extends Activity {
         // Clear all tabs: delete every slot number, same delete API
         // flow as deleteNumber(). Only visible when a tab exists.
         clearAllBtn = makePillButton("Clear All Tabs", 0xFFFEE2E2, 0xFFB91C1C);
+        UiKit.setIcon(clearAllBtn, this, "close", 0xFFB91C1C, 12);
         clearAllBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -648,46 +672,67 @@ public class MainActivity extends Activity {
         // Floating windows — the real sites, actually floating. Placed
         // ABOVE the WebView so they can never be pushed off-screen.
         // 6.1.0: no label line - the site buttons are self-explanatory.
+        // One swipeable strip (like the ranges): five compact buttons
+        // with their real icons - the fifth is the Temp Mail window
+        // (taker://tempmail opens the mail-services list window).
+        android.widget.HorizontalScrollView floatScroll =
+                new android.widget.HorizontalScrollView(this);
+        floatScroll.setHorizontalScrollBarEnabled(false);
+        floatScroll.setFillViewport(true);
+        floatScroll.setPadding(0, 0, 0, dp(4));
         LinearLayout floatRow = new LinearLayout(this);
         floatRow.setOrientation(LinearLayout.HORIZONTAL);
-        floatRow.setPadding(0, 0, 0, dp(4));
-        String[] floatNames = {"Facebook", "Instagram", "Gmail", "TikTok"};
+        floatRow.setGravity(Gravity.CENTER_HORIZONTAL);
+        floatRow.setLayoutParams(new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
+        String[] floatNames = {"Facebook", "Instagram", "Gmail", "TikTok",
+                "Temp Mail"};
         String[] floatUrls = {"https://m.facebook.com",
                 "https://www.instagram.com",
                 "https://mail.google.com/mail/mu/mp/11/",
-                "https://m.tiktok.com"};
+                "https://m.tiktok.com",
+                "taker://tempmail"};
         String[] floatDescs = {"float_facebook", "float_instagram",
-                "float_gmail", "float_tiktok"};
-        for (int i = 0; i < 4; i++) {
+                "float_gmail", "float_tiktok", "float_mail"};
+        for (int i = 0; i < 5; i++) {
             final String floatTitle = floatNames[i];
             final String url = floatUrls[i];
             Button b = makePillButton(floatTitle, Theme.card(this), INK);
             b.setContentDescription(floatDescs[i]);
+            if (i < 4) {
+                UiKit.setBrandIcon(b, this, "ic_" + floatDescs[i], 16);
+            } else {
+                UiKit.setIcon(b, this, "mail", INK, 14);
+            }
             b.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
                     openFloat(floatTitle, url);
                 }
             });
-            addWeighted(floatRow, b);
+            addCompact(floatRow, b);
         }
-        root.addView(floatRow);
+        floatScroll.addView(floatRow);
+        root.addView(floatScroll);
 
         // Permission row — stacked vertically so the button can never be
         // cut at the screen edge. Hidden entirely once permission is
         // granted (6.0.2 audit): it only announced a background state.
         overlayRow = new LinearLayout(this);
         overlayRow.setOrientation(LinearLayout.VERTICAL);
+        overlayRow.setGravity(Gravity.CENTER_HORIZONTAL);
         overlayRow.setPadding(0, 0, 0, dp(4));
         overlayStateView = new TextView(this);
         overlayStateView.setText("Floating window permission: checking");
-        overlayStateView.setTextSize(12);
+        overlayStateView.setTextSize(11);
         overlayStateView.setTextColor(GRAY);
         overlayStateView.setGravity(Gravity.CENTER);
         overlayStateView.setPadding(0, 0, 0, dp(4));
         Button grantBtn = makePillButton(Lang.get(this, "grant_permission"), CHIP_OFF, INK);
+        UiKit.setIcon(grantBtn, this, "shield", INK, 12);
         grantBtn.setLayoutParams(new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT));
         grantBtn.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -702,7 +747,7 @@ public class MainActivity extends Activity {
         // Facebook WebView — the main working surface, fills the rest.
         TextView webLabel = new TextView(this);
         webLabel.setText("Facebook signup — fill in the details yourself");
-        webLabel.setTextSize(12);
+        webLabel.setTextSize(11);
         webLabel.setTextColor(GRAY);
         webLabel.setPadding(0, 0, 0, dp(4));
         root.addView(webLabel);
@@ -747,8 +792,10 @@ public class MainActivity extends Activity {
         // Back goes back in the WebView history when possible.
         LinearLayout navRow = new LinearLayout(this);
         navRow.setOrientation(LinearLayout.HORIZONTAL);
+        navRow.setGravity(Gravity.CENTER_HORIZONTAL);
         navRow.setPadding(0, dp(4), 0, dp(4));
         Button homeBtn = makePillButton("Home", Theme.card(this), INK);
+        UiKit.setIcon(homeBtn, this, "home", INK, 12);
         homeBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -756,14 +803,15 @@ public class MainActivity extends Activity {
             }
         });
         Button backBtn = makePillButton("Back", Theme.card(this), INK);
+        UiKit.setIcon(backBtn, this, "back", INK, 12);
         backBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 if (webView.canGoBack()) webView.goBack();
             }
         });
-        addWeighted(navRow, homeBtn);
-        addWeighted(navRow, backBtn);
+        addCompact(navRow, homeBtn);
+        addCompact(navRow, backBtn);
         root.addView(navRow);
         root.addView(webView);
 
@@ -846,16 +894,16 @@ public class MainActivity extends Activity {
     }
 
     // 6.0.2: small compact buttons — same size everywhere, no oversized
-    // pills dominating the screen.
+    // pills dominating the screen. 6.1.0: smaller still (11sp).
     private Button makePillButton(String text, int bg, int fg) {
         Button b = new Button(this);
         b.setText(text);
-        b.setTextSize(12);
+        b.setTextSize(11);
         b.setTextColor(fg);
         b.setBackground(pillBg(bg));
         b.setMinWidth(0);
         b.setMinimumWidth(0);
-        b.setPadding(dp(8), dp(6), dp(8), dp(6));
+        b.setPadding(dp(6), dp(4), dp(6), dp(4));
         return b;
     }
 
@@ -1039,6 +1087,8 @@ public class MainActivity extends Activity {
                     // wrap-content in one tight strip, never full-width.
                     b.setTextSize(11);
                     b.setPadding(dp(6), dp(3), dp(6), dp(3));
+                    UiKit.setIcon(b, MainActivity.this, "hash",
+                            i == activeSlot ? 0xFFFFFFFF : INK, 12);
                     b.setOnClickListener(new View.OnClickListener() {
                         @Override
                         public void onClick(View v) {
@@ -1054,6 +1104,7 @@ public class MainActivity extends Activity {
                 Button agentBtn = makePillButton("Agent", CHIP_OFF, INK);
                 agentBtn.setTextSize(11);
                 agentBtn.setPadding(dp(6), dp(3), dp(6), dp(3));
+                UiKit.setIcon(agentBtn, MainActivity.this, "robot", INK, 12);
                 agentBtn.setOnClickListener(new View.OnClickListener() {
                     @Override
                     public void onClick(View v) {
@@ -1129,7 +1180,7 @@ public class MainActivity extends Activity {
                 if (liveRanges.length == 0) {
                     TextView t = new TextView(MainActivity.this);
                     t.setText("No ranges for this service right now");
-                    t.setTextSize(13);
+                    t.setTextSize(12);
                     t.setTextColor(GRAY);
                     chipsRow.addView(t);
                     return;
@@ -1158,6 +1209,7 @@ public class MainActivity extends Activity {
                     Button b = makePillButton(range, CHIP_OFF, INK);
                     b.setTextSize(11);
                     b.setPadding(dp(6), dp(3), dp(6), dp(3));
+                    UiKit.setIcon(b, MainActivity.this, "signal", INK, 12);
                     LinearLayout.LayoutParams clp =
                             new LinearLayout.LayoutParams(
                                     LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -1197,6 +1249,10 @@ public class MainActivity extends Activity {
                             ? pillBg(BLUE) : pillBg(CHIP_OFF));
                     chipBtns[k].setTextColor(
                             sel ? 0xFFFFFFFF : INK);
+                    // 6.1.0: icon follows the selected state so it
+                    // stays visible on blue and on grey alike.
+                    UiKit.setIcon(chipBtns[k], MainActivity.this, "signal",
+                            sel ? 0xFFFFFFFF : INK, 12);
                 }
             }
         });
