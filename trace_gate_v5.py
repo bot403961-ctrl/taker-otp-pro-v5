@@ -12,7 +12,7 @@ import re
 import subprocess
 import sys
 
-DEX = sys.argv[1] if len(sys.argv) > 1 else "pg-otp-6.1.0-aligned.apk"
+DEX = sys.argv[1] if len(sys.argv) > 1 else "pg-otp-6.0.2-aligned.apk"
 TARGET = sys.argv[2] if len(sys.argv) > 2 else "com.unlimitade.sumonarif.MainActivity.onCreate:(Landroid/os/Bundle;)V"
 
 # ---- type lattice ----
