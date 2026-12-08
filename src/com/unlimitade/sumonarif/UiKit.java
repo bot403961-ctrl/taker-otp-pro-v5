@@ -3,6 +3,7 @@ package com.unlimitade.sumonarif;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.view.View;
 import android.widget.Button;
@@ -51,23 +52,87 @@ public final class UiKit {
         return d;
     }
 
-    /** Small compact button — the only button style in the app. */
+    /** Small compact button — the only button style in the app.
+     *  6.1.0: small shape + small font everywhere (user order:
+     *  "وشكل وخط صغير ليس كبير") — 11sp, tight padding. */
     public static Button pillButton(Context ctx, String text, int bg, int fg) {
         Button b = new Button(ctx);
         b.setText(text);
-        b.setTextSize(12);
+        b.setTextSize(11);
         b.setTextColor(fg);
         b.setBackground(pillBg(ctx, bg));
         b.setMinWidth(0);
         b.setMinimumWidth(0);
-        b.setPadding(dp(ctx, 8), dp(ctx, 6), dp(ctx, 8), dp(ctx, 6));
+        b.setPadding(dp(ctx, 6), dp(ctx, 4), dp(ctx, 6), dp(ctx, 4));
+        return b;
+    }
+
+    /** Small drawn icon (see Icons) as a bounded drawable. */
+    public static Drawable icon(Context ctx, String kind, int color,
+                                int sizeDp) {
+        return Icons.drawable(ctx, kind, color, sizeDp);
+    }
+
+    /** Real brand icon PNG (ic_float_facebook/whatsapp/instagram/gmail/
+     *  tiktok) as a bounded drawable, or null when not bundled. */
+    public static Drawable brandIcon(Context ctx, String name, int sizeDp) {
+        int res = ctx.getResources().getIdentifier(
+                name, "drawable", ctx.getPackageName());
+        if (res == 0) return null;
+        Drawable d = ctx.getResources().getDrawable(res);
+        int s = dp(ctx, sizeDp);
+        d.setBounds(0, 0, s, s);
+        return d;
+    }
+
+    /** Put a small drawn icon at the left of a button's label. */
+    public static void setIcon(Button b, Context ctx, String kind,
+                               int color) {
+        setIcon(b, ctx, kind, color, 14);
+    }
+
+    public static void setIcon(Button b, Context ctx, String kind,
+                               int color, int sizeDp) {
+        Drawable d = Icons.drawable(ctx, kind, color, sizeDp);
+        b.setCompoundDrawables(d, null, null, null);
+        b.setCompoundDrawablePadding(dp(ctx, 4));
+    }
+
+    /** Put a real brand icon at the left of a button's label. */
+    public static void setBrandIcon(Button b, Context ctx, String name) {
+        setBrandIcon(b, ctx, name, 16);
+    }
+
+    public static void setBrandIcon(Button b, Context ctx, String name,
+                                    int sizeDp) {
+        Drawable d = brandIcon(ctx, name, sizeDp);
+        if (d != null) {
+            b.setCompoundDrawables(d, null, null, null);
+            b.setCompoundDrawablePadding(dp(ctx, 4));
+        }
+    }
+
+    /** Pill button with a small drawn icon — the standard button
+     *  everywhere now: no text-only buttons left in the app. */
+    public static Button iconButton(Context ctx, String text, int bg,
+                                    int fg, String kind, int iconColor) {
+        Button b = pillButton(ctx, text, bg, fg);
+        setIcon(b, ctx, kind, iconColor);
+        return b;
+    }
+
+    /** Pill button with a real brand icon. */
+    public static Button brandButton(Context ctx, String text, int bg,
+                                     int fg, String brandName) {
+        Button b = pillButton(ctx, text, bg, fg);
+        setBrandIcon(b, ctx, brandName);
         return b;
     }
 
     public static TextView title(Context ctx, String text) {
         TextView t = new TextView(ctx);
         t.setText(text);
-        t.setTextSize(18);
+        t.setTextSize(15);
         t.setTextColor(INK);
         t.setTypeface(null, android.graphics.Typeface.BOLD);
         return t;
@@ -76,7 +141,7 @@ public final class UiKit {
     public static TextView label(Context ctx, String text) {
         TextView t = new TextView(ctx);
         t.setText(text);
-        t.setTextSize(12);
+        t.setTextSize(11);
         t.setTextColor(GRAY);
         return t;
     }
@@ -84,7 +149,7 @@ public final class UiKit {
     public static TextView body(Context ctx, String text) {
         TextView t = new TextView(ctx);
         t.setText(text);
-        t.setTextSize(13);
+        t.setTextSize(12);
         t.setTextColor(INK);
         return t;
     }
