@@ -235,17 +235,35 @@ public class ApiClient {
         throw new UnknownHostException("DoH: all resolved IPs failed");
     }
 
-    /** Minimal DoH lookup: GET https://dns.google/resolve?name=..&type=A */
+    /** Minimal DoH lookup. Tries dns.google first, then Cloudflare's
+     *  1.1.1.1 by IP literal (needs no DNS at all to reach). Both return
+     *  the same JSON shape (Answer array with type/data). */
     private List<String> dohResolve(String name) {
+        List<String> out = dohQuery(
+                "https://dns.google/resolve?name=" + dohEnc(name) + "&type=A");
+        if (!out.isEmpty()) return out;
+        return dohQuery(
+                "https://1.1.1.1/dns-query?name=" + dohEnc(name) + "&type=A");
+    }
+
+    private String dohEnc(String name) {
+        try {
+            return java.net.URLEncoder.encode(name, "UTF-8");
+        } catch (Exception e) {
+            return name;
+        }
+    }
+
+    private List<String> dohQuery(String urlStr) {
         List<String> out = new ArrayList<String>();
         HttpURLConnection c = null;
         try {
-            URL u = new URL("https://dns.google/resolve?name="
-                    + java.net.URLEncoder.encode(name, "UTF-8") + "&type=A");
+            URL u = new URL(urlStr);
             c = (HttpURLConnection) u.openConnection(proxy());
             c.setConnectTimeout(15000);
             c.setReadTimeout(15000);
             c.setRequestProperty("User-Agent", UA);
+            c.setRequestProperty("Accept", "application/dns-json");
             int code = c.getResponseCode();
             if (code != 200) return out;
             InputStream in = c.getInputStream();
