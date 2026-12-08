@@ -378,6 +378,8 @@ public class MainActivity extends Activity {
         overlayStateView.setText("إذن النوافذ العائمة: ...");
         overlayStateView.setTextSize(12);
         overlayStateView.setTextColor(GRAY);
+        overlayStateView.setSingleLine(true);
+        overlayStateView.setEllipsize(android.text.TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams olp = new LinearLayout.LayoutParams(
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         overlayStateView.setLayoutParams(olp);
@@ -646,13 +648,13 @@ public class MainActivity extends Activity {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                     if (Settings.canDrawOverlays(MainActivity.this)) {
                         overlayStateView.setText(
-                                "إذن النوافذ العائمة: ممنوح ✓ — اضغط أي نافذة لفتحها");
+                                "إذن النوافذ العائمة: ممنوح ✓");
                     } else {
                         overlayStateView.setText(
-                                "إذن النوافذ العائمة: غير ممنوح — اضغط «منح الإذن» أولاً");
+                                "إذن النوافذ العائمة: غير ممنوح");
                     }
                 } else {
-                    overlayStateView.setText("إذن النوافذ العائمة: غير مطلوب في هذا الإصدار");
+                    overlayStateView.setText("غير مطلوب في هذا الإصدار");
                 }
             }
         });
