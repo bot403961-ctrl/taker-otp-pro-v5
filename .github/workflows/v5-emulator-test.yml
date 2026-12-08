@@ -10,6 +10,15 @@
 # row and Agent-tab entry, a rule toggle with persistence check, the
 # in-app chat commands "show history" / "open facebook window" /
 # "strongest range", and a live-arrival proof (a number watched from
+# the live public feed must toast + save to history + log). The
+# floating-window test also proves the 6.1.0 bubble-edge fix: the
+# minimized bubble must park at a screen edge (never over the main
+# buttons) and snap back to an edge after a mid-screen drag. The
+# main screen must be clean: no title line, no Ready instruction,
+# no Service/Strongest line — toolbar, services, chips, Get Number
+# Manually, live-number card, tabs, floating-windows row. The ranges
+# must be ONE swipeable strip (single row, HorizontalScrollView),
+# not a grid; Get Number must be compact and centered.
 # the live public feed must toast + save to history + log). This file
 # lives on branch 6.1.0 and the run triggers from that branch.
 # Screenshots + UI dumps + logcat are uploaded.
@@ -462,14 +471,38 @@ jobs:
             adb shell uiautomator dump /sdcard/ui-float-bubble.xml || true
             adb pull /sdcard/screen-float-bubble.png ./screen-float-bubble.png || true
             adb pull /sdcard/ui-float-bubble.xml ./ui-float-bubble.xml || true
+            # ---------- Bubble-edge check (6.1.0 fix) ----------
+            # User report 2026-12-08: the minimized bubble sat mid-screen
+            # ON TOP of "GET NUMBER MANUALLY", covering its text. The fix
+            # parks the bubble at the nearest screen edge on minimize and
+            # snaps it back to an edge when a drag is released. Prove it:
+            # (1) the saved bubble x must be an edge (0 or screenW-48dp);
+            # (2) screen-float-bubble.png must show the main buttons
+            # uncovered (visual); (3) drag the bubble mid-screen, release,
+            # and it must snap back to an edge. Bubble position is read
+            # from SharedPreferences taker_float_windows (w_Facebook_bx/by)
+            # — the bubble itself is invisible to uiautomator.
+            adb shell "cat /data/data/com.unlimitade.sumonarif/shared_prefs/taker_float_windows.xml 2>/dev/null || run-as com.unlimitade.sumonarif cat /data/data/com.unlimitade.sumonarif/shared_prefs/taker_float_windows.xml 2>/dev/null" > bubble-prefs.xml || true
+            adb shell wm size > wm-size.txt; adb shell wm density > wm-density.txt; cat wm-size.txt wm-density.txt
+            python3 -c "import re; d=open('bubble-prefs.xml',encoding='utf-8',errors='replace').read(); m=re.search(r'name=\"w_Facebook_bx\" value=\"(-?\d+)\"', d); print('bubble bx:', m.group(1) if m else 'NOT FOUND'); open('bubble-bx.txt','w').write(m.group(1) if m else '')"
+            python3 -c "import re; s=open('wm-size.txt').read(); w=int(re.search(r'(\d+)x(\d+)', s).group(1)); den=open('wm-density.txt').read(); d=int(re.search(r'(\d+)', den).group(1)); px=round(48*d/160); bx=open('bubble-bx.txt').read().strip(); bx=int(bx) if bx not in ('', '-') else -999; ok=(0 <= bx <= 15) or (abs(bx-(w-px)) <= 15); print(f'screenW={w} density={d} bubblePx={px} bx={bx} atEdge={ok}'); open('bubble-edge.txt','w').write('OK' if ok else 'FAIL')"
+            grep -q OK bubble-edge.txt && echo "OK FloatBubbleEdge" >> screen-results.txt || echo "FAIL FloatBubbleEdge" >> screen-results.txt
+            # Drag the bubble to mid-screen and release — it must snap
+            # back to the nearest edge. Center = saved (bx+63, by+63).
+            python3 -c "import re; d=open('bubble-prefs.xml',encoding='utf-8',errors='replace').read(); bx=re.search(r'name=\"w_Facebook_bx\" value=\"(-?\d+)\"', d); by=re.search(r'name=\"w_Facebook_by\" value=\"(-?\d+)\"', d); print(f\"{int(bx.group(1))+63} {int(by.group(1))+63}\" if bx and by else '')" > bubble-center.txt; cat bubble-center.txt
+            set -- $(cat bubble-center.txt); if [ -n "$1" ]; then echo "dragging bubble from $1,$2 to mid-screen 540,1200"; adb shell input swipe $1 $2 540 1200 800; sleep 2; else echo "bubble center unknown — cannot drag"; echo "FAIL FloatBubbleSnap" >> screen-results.txt; fi
+            adb shell screencap -p /sdcard/screen-float-bubble-dragged.png
+            adb pull /sdcard/screen-float-bubble-dragged.png ./screen-float-bubble-dragged.png || true
+            adb shell "cat /data/data/com.unlimitade.sumonarif/shared_prefs/taker_float_windows.xml 2>/dev/null || run-as com.unlimitade.sumonarif cat /data/data/com.unlimitade.sumonarif/shared_prefs/taker_float_windows.xml 2>/dev/null" > bubble-prefs2.xml || true
+            python3 -c "import re; d=open('bubble-prefs2.xml',encoding='utf-8',errors='replace').read(); m=re.search(r'name=\"w_Facebook_bx\" value=\"(-?\d+)\"', d); print('bubble bx after drag:', m.group(1) if m else 'NOT FOUND'); open('bubble-bx2.txt','w').write(m.group(1) if m else '')"
+            python3 -c "import re; s=open('wm-size.txt').read(); w=int(re.search(r'(\d+)x(\d+)', s).group(1)); den=open('wm-density.txt').read(); d=int(re.search(r'(\d+)', den).group(1)); px=round(48*d/160); bx=open('bubble-bx2.txt').read().strip(); bx=int(bx) if bx not in ('', '-') else -999; ok=(0 <= bx <= 15) or (abs(bx-(w-px)) <= 15); print(f'after drag: bx={bx} atEdge={ok}'); open('bubble-edge2.txt','w').write('OK' if ok else 'FAIL')"
+            grep -q OK bubble-edge2.txt && echo "OK FloatBubbleSnap" >> screen-results.txt || echo "FAIL FloatBubbleSnap" >> screen-results.txt
             # Restore: the bubble is NOT in the uiautomator dump, so tap
-            # it by computed coordinates. The bubble (48dp = 126px) opens
-            # at the window's last top-left, so its center is
-            # (windowLeft+63, windowTop+63); windowLeft = title left - 32
-            # (12dp header padding), windowTop = minimize-button top.
-            # Verified against run 48030990387: window (205,680) gave a
-            # bubble at (278,753) — matches the screenshot measurement.
-            python3 -c "import re; d=open('ui-float-dragged.xml',encoding='utf-8',errors='replace').read(); ts=[re.search(r'bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\"',n).groups() for n in re.findall(r'<node [^>]*text=\"Facebook\"[^>]*>',d)]; t=min(ts,key=lambda b:(int(b[2])-int(b[0]))*(int(b[3])-int(b[1]))); m=[re.search(r'bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\"',n).groups() for n in re.findall(r'<node [^>]*text=\"−\"[^>]*>',d)][0]; wl=int(t[0])-32; wt=int(m[1]); print(f'{wl+63} {wt+63}')" > bubble-coords.txt; cat bubble-coords.txt; set -- $(cat bubble-coords.txt); echo "tapping bubble at $1,$2 (computed from dragged window position)"; adb shell input tap $1 $2
+            # it by computed coordinates. Since 6.1.0 the bubble parks at
+            # a screen edge, so its center comes from the SAVED bubble
+            # position (w_Facebook_bx/by), NOT from the window's last
+            # position. Center = (bx+63, by+63).
+            python3 -c "import re; d=open('bubble-prefs2.xml',encoding='utf-8',errors='replace').read(); bx=re.search(r'name=\"w_Facebook_bx\" value=\"(-?\d+)\"', d); by=re.search(r'name=\"w_Facebook_by\" value=\"(-?\d+)\"', d); print(f\"{int(bx.group(1))+63} {int(by.group(1))+63}\" if bx and by else '')" > bubble-coords.txt; cat bubble-coords.txt; if [ ! -s bubble-coords.txt ]; then echo "prefs unreadable — falling back to window-based bubble coords"; python3 -c "import re; d=open('ui-float-dragged.xml',encoding='utf-8',errors='replace').read(); ts=[re.search(r'bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\"',n).groups() for n in re.findall(r'<node [^>]*text=\"Facebook\"[^>]*>',d)]; t=min(ts,key=lambda b:(int(b[2])-int(b[0]))*(int(b[3])-int(b[1]))); m=[re.search(r'bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\"',n).groups() for n in re.findall(r'<node [^>]*text=\"−\"[^>]*>',d)][0]; wl=int(t[0])-32; wt=int(m[1]); print(f'{wl+63} {wt+63}')" > bubble-coords.txt; fi; set -- $(cat bubble-coords.txt); echo "tapping bubble at $1,$2 (saved edge position)"; adb shell input tap $1 $2
             sleep 3
             adb shell screencap -p /sdcard/screen-float-restored.png
             adb shell uiautomator dump /sdcard/ui-float-restored.xml || true
@@ -538,6 +571,69 @@ jobs:
               open("tempmail-check.txt", "a").write(f"welcome_in_inbox={'Welcome' in d}\n")
           else:
               note(False, "TempMail ui-tempmail-inbox.xml missing")
+          # --- Clean main screen (6.1.0): NO title line, NO "Ready..."
+          # instruction, NO "Service: ... Strongest range..." line — only
+          # toolbar, service buttons, range chips, Get Number Manually,
+          # live-number card, tabs, floating-windows row (permission row
+          # only when permission is not granted). Checked on the main UI
+          # dump; the screenshots are the visual proof.
+          if os.path.exists("ui-main.xml"):
+              d = open("ui-main.xml", encoding="utf-8", errors="replace").read()
+              note("TAKER OTP Pro" not in d, "Main screen has no title line")
+              note("Ready" not in d, "Main screen has no Ready instruction line")
+              note("Strongest range now" not in d, "Main screen has no Service/Strongest line")
+              note("Get Number Manually" in d, "Main screen shows Get Number Manually")
+              note("Facebook" in d, "Main screen shows Facebook service button")
+              open("mainscreen-check.txt", "w").write(
+                  "title_absent=" + str("TAKER OTP Pro" not in d)
+                  + " ready_absent=" + str("Ready" not in d)
+                  + " strongest_absent=" + str("Strongest range now" not in d)
+                  + " get_number_present=" + str("Get Number Manually" in d)
+                  + " facebook_present=" + str("Facebook" in d) + "\n")
+          else:
+              note(False, "Main screen ui-main.xml missing")
+              open("mainscreen-check.txt", "w").write("ui-main.xml missing\n")
+          # --- Swipeable ranges strip (6.1.0): the range chips must be
+          # ONE single compact row inside a HorizontalScrollView (swipe
+          # left/right to see them all) — NOT a grid, NOT two rows. Chips
+          # are small (11sp, wrap-content): each <= 320px wide. The Get
+          # Number button must be compact + centered (width < 700 of 1080,
+          # center within 150px of screen center). Checked on ui-main.xml;
+          # the screenshots are the visual proof.
+          if os.path.exists("ui-main.xml"):
+              d = open("ui-main.xml", encoding="utf-8", errors="replace").read()
+              nodes = re.findall(r'<node [^>]*>', d)
+              def bnds(n):
+                  m = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n)
+                  return tuple(int(x) for x in m.groups()) if m else None
+              def txt(n):
+                  m = re.search(r'text="([^"]*)"', n)
+                  return m.group(1) if m else ""
+              chips = [(txt(n), bnds(n)) for n in nodes
+                       if re.match(r'^\d+XXX$', txt(n)) and bnds(n)]
+              note(len(chips) >= 2, f"Range chips present: {len(chips)}")
+              if chips:
+                  tops = [b[1] for _, b in chips]
+                  widths = [b[2] - b[0] for _, b in chips]
+                  note(max(tops) - min(tops) <= 10,
+                       f"Chips in ONE row (tops spread {max(tops)-min(tops)}px)")
+                  note(max(widths) <= 320,
+                       f"Chips compact (max width {max(widths)}px)")
+                  note(any('HorizontalScrollView' in n for n in nodes),
+                       "Ranges live in a HorizontalScrollView (swipeable strip)")
+              gb = [bnds(n) for n in nodes if txt(n) == "Get Number Manually" and bnds(n)]
+              if gb:
+                  x1, y1, x2, y2 = gb[0]
+                  w, cx = x2 - x1, (x1 + x2) // 2
+                  note(w < 700 and abs(cx - 540) <= 150,
+                       f"Get Number button compact+centered (w={w} cx={cx})")
+              else:
+                  note(False, "Get Number Manually button not found in main dump")
+              open("ranges-check.txt", "w").write(
+                  f"chips={len(chips)} tops={[b[1] for _, b in chips]} "
+                  f"widths={[b[2]-b[0] for _, b in chips]} getbtn={gb}\n")
+          else:
+              note(False, "Main screen ui-main.xml missing (ranges check)")
           # --- Screen results: any FAIL line fails the job.
           if os.path.exists("screen-results.txt"):
               res = open("screen-results.txt").read()
@@ -558,7 +654,8 @@ jobs:
                           "OK AgentChatHistory", "OK AgentChatFbWindow",
                           "OK AgentChatFbWindowReply",
                           "OK AgentChatFbWindowClose",
-                          "OK AgentChatStrongest"]
+                          "OK AgentChatStrongest",
+                          "OK FloatBubbleEdge", "OK FloatBubbleSnap"]
               for m in required:
                   note(m in res2, f"Automation marker present: {m}")
               if "FAIL AgentWatchNoFeed" not in res2:
@@ -579,6 +676,8 @@ jobs:
           path: |
             screen-main.png
             screen-main-late.png
+            mainscreen-check.txt
+            ranges-check.txt
             ui-main.xml
             logcat.txt
             screen-results.txt
@@ -618,6 +717,14 @@ jobs:
             screen-float-dragged.png
             ui-float-dragged.xml
             screen-float-bubble.png
+            screen-float-bubble-dragged.png
+            bubble-prefs.xml
+            bubble-prefs2.xml
+            bubble-bx.txt
+            bubble-bx2.txt
+            bubble-center.txt
+            wm-size.txt
+            wm-density.txt
             ui-float-bubble.xml
             screen-float-restored.png
             ui-float-restored.xml
