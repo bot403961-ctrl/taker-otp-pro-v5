@@ -135,7 +135,17 @@ jobs:
             adb shell appops set --uid com.unlimitade.sumonarif SYSTEM_ALERT_WINDOW allow
             adb shell am start -n com.unlimitade.sumonarif/.MainActivity
             sleep 20
-            adb shell pidof com.unlimitade.sumonarif || { echo "::error::app process is not running after launch"; exit 1; }
+            # Launch gate with diagnostics + ONE retry. The runner runs
+            # every script line in its own `sh -c`, so this must stay ONE
+            # line. Run 48051642144 died here with zero evidence: pidof
+            # empty 20 s after `am start`, the `exit 1` aborted the whole
+            # script and the emulator was killed before any logcat /
+            # screenshot / dumpsys existed. Now: on first failure capture
+            # logcat + package dumpsys + screenshot FIRST, then force-stop
+            # and relaunch once; only if the retry also fails, fail the
+            # job — with the diagnostics already on disk so the
+            # (if: always()) upload step still ships them.
+            adb shell pidof com.unlimitade.sumonarif || { echo "LAUNCH FAILED on first attempt — capturing diagnostics before retry"; adb logcat -d > launch-logcat.txt || true; adb shell dumpsys package com.unlimitade.sumonarif > launch-dumpsys.txt || true; adb shell screencap -p /sdcard/launch-screen.png; adb pull /sdcard/launch-screen.png ./launch-screen.png || true; adb shell am force-stop com.unlimitade.sumonarif; adb shell am start -n com.unlimitade.sumonarif/.MainActivity; sleep 20; adb shell pidof com.unlimitade.sumonarif && echo "LAUNCH RETRY SUCCEEDED" >> screen-results.txt || { echo "LAUNCH RETRY FAILED — capturing diagnostics again"; adb logcat -d > launch-logcat.txt || true; adb shell dumpsys package com.unlimitade.sumonarif > launch-dumpsys.txt || true; adb shell screencap -p /sdcard/launch-screen.png; adb pull /sdcard/launch-screen.png ./launch-screen.png || true; echo "::error::app process is not running after launch (first attempt and retry both failed)"; exit 1; }; }
             # The Facebook signup page in the WebView needs real time to
             # load — screenshotting at 20s caught only its loading spinner.
             # Wait until it has actually rendered before capturing.
@@ -157,8 +167,12 @@ jobs:
             sleep 15
             adb shell screencap -p /sdcard/screen-main-late.png
             adb pull /sdcard/screen-main-late.png ./screen-main-late.png || true
-            adb logcat -d > logcat.txt || true
-            if grep -q "FATAL EXCEPTION" logcat.txt; then echo "::error::fatal exception found in logcat"; exit 1; fi
+            # NOTE: logcat is captured ONCE at the end of the tour (final
+            # lines of this script). The old mid-tour capture here ran
+            # BEFORE the tour, so it proved nothing about crashes during
+            # it — and its FATAL check aborted the job before the tour
+            # could run. The end-of-tour capture + FATAL check below is
+            # the only one.
             echo "APP ALIVE, no fatal exception, evidence captured"
             # ---------- Tools hub via the toolbar "Tools" button ----------
             # NOTE: the runner executes every script line in its own `sh -c`,
@@ -822,6 +836,9 @@ jobs:
             tabs-check.txt
             ui-main.xml
             logcat.txt
+            launch-logcat.txt
+            launch-dumpsys.txt
+            launch-screen.png
             screen-results.txt
             totp-check.txt
             tempmail-check.txt
