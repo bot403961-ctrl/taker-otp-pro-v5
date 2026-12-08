@@ -20,6 +20,7 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -100,7 +101,20 @@ public class FloatWindow {
         this.id = id;
         this.title = title;
         this.url = url;
-        this.key = "w_" + title;
+        // 6.0.2: titles are English now, but 6.0.1 saved window state
+        // under the Arabic title — keep the old key when the new one
+        // has nothing saved, so the user does not lose where he stopped.
+        String effKey = "w_" + title;
+        String legacy = legacyTitle(title);
+        if (legacy != null) {
+            SharedPreferences p =
+                    ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+            if (p.getString(effKey + "_url", null) == null
+                    && p.getString("w_" + legacy + "_url", null) != null) {
+                effKey = "w_" + legacy;
+            }
+        }
+        this.key = effKey;
         this.listener = listener;
         DisplayMetrics dm = ctx.getResources().getDisplayMetrics();
         screenW = dm.widthPixels;
@@ -116,6 +130,24 @@ public class FloatWindow {
     public boolean isShown() { return added; }
 
     public boolean isBubbleShown() { return bubbleShown; }
+
+    /** 6.0.1 saved window state under the Arabic service title. */
+    private static String legacyTitle(String title) {
+        if ("Facebook".equals(title)) return "فيسبوك";
+        if ("Instagram".equals(title)) return "إنستغرام";
+        if ("Gmail".equals(title)) return "جيميل";
+        if ("TikTok".equals(title)) return "تيك توك";
+        return null;
+    }
+
+    /** Real brand icon for the minimize bubble — never a letter. */
+    private static String bubbleIconName(String title) {
+        if ("Facebook".equals(title)) return "ic_float_facebook";
+        if ("Instagram".equals(title)) return "ic_float_instagram";
+        if ("Gmail".equals(title)) return "ic_float_gmail";
+        if ("TikTok".equals(title)) return "ic_float_tiktok";
+        return null;
+    }
 
     private int dp(int v) {
         return Math.round(v * ctx.getResources().getDisplayMetrics().density);
@@ -295,7 +327,7 @@ public class FloatWindow {
         // ---- Loading indicator: visible while the page loads, so the
         // window is never a silent white box. ----
         loadingView = new TextView(ctx);
-        loadingView.setText("جاري التحميل...");
+        loadingView.setText("Loading...");
         loadingView.setTextColor(MUTED);
         loadingView.setTextSize(13);
         loadingView.setGravity(Gravity.CENTER);
@@ -413,7 +445,7 @@ public class FloatWindow {
         errorView.setVisibility(View.GONE);
 
         TextView errMsg = new TextView(ctx);
-        errMsg.setText("تعذّر تحميل الصفحة.\nتحقّق من الاتصال بالإنترنت ثم أعد المحاولة.");
+        errMsg.setText("Could not load the page.\nCheck your internet connection and try again.");
         errMsg.setTextColor(INK);
         errMsg.setTextSize(14);
         errMsg.setGravity(Gravity.CENTER);
@@ -421,7 +453,7 @@ public class FloatWindow {
         errorView.addView(errMsg);
 
         Button retryBtn = new Button(ctx);
-        retryBtn.setText("إعادة المحاولة");
+        retryBtn.setText("Retry");
         retryBtn.setTextSize(15);
         retryBtn.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -502,26 +534,35 @@ public class FloatWindow {
         int bx = p.getInt(key + "_bx", Math.max(0, params.x));
         int by = p.getInt(key + "_by", Math.max(0, params.y));
 
+        // Small compact bubble (48dp): the service's REAL brand icon.
         bubbleParams = new WindowManager.LayoutParams(
-                dp(56), dp(56), overlayType(),
+                dp(48), dp(48), overlayType(),
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
                         | WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
                 PixelFormat.TRANSLUCENT);
         bubbleParams.gravity = Gravity.TOP | Gravity.START;
-        bubbleParams.x = Math.max(0, Math.min(bx, screenW - dp(56)));
-        bubbleParams.y = Math.max(0, Math.min(by, screenH - dp(56)));
+        bubbleParams.x = Math.max(0, Math.min(bx, screenW - dp(48)));
+        bubbleParams.y = Math.max(0, Math.min(by, screenH - dp(48)));
 
-        TextView b = new TextView(ctx);
-        String letter = title.length() > 0 ? title.substring(0, 1) : "T";
-        b.setText(letter);
-        b.setTextColor(0xFFFFFFFF);
-        b.setTextSize(22);
-        b.setGravity(Gravity.CENTER);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setShape(GradientDrawable.OVAL);
-        bg.setColor(ACCENT);
-        bg.setStroke(dp(2), WHITE);
-        b.setBackground(bg);
+        ImageView b = new ImageView(ctx);
+        String iconName = bubbleIconName(title);
+        int iconRes = 0;
+        if (iconName != null) {
+            iconRes = ctx.getResources().getIdentifier(
+                    iconName, "drawable", ctx.getPackageName());
+        }
+        if (iconRes != 0) {
+            b.setImageResource(iconRes);
+        } else {
+            // No icon bundled (must never happen — verify.sh gates on
+            // the four drawables): plain white circle, still tappable.
+            GradientDrawable bg = new GradientDrawable();
+            bg.setShape(GradientDrawable.OVAL);
+            bg.setColor(WHITE);
+            bg.setStroke(dp(1), BORDER);
+            b.setBackground(bg);
+        }
+        b.setScaleType(ImageView.ScaleType.FIT_CENTER);
 
         final int[] down = new int[2];
         final float[] downTouch = new float[2];
