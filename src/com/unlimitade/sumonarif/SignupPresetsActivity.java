@@ -34,7 +34,7 @@ public class SignupPresetsActivity extends Activity {
     private static final String PREFS = "taker_tools_web";
 
     private static final String[] COUNTRIES = {
-            "Nepal", "India", "Bangladesh", "Pakistan", "Indonesia"};
+            Lang.t("Nepal"), Lang.t("India"), Lang.t("Bangladesh"), Lang.t("Pakistan"), Lang.t("Indonesia")};
 
     // Built-in first + last names, 8 each per country.
     private static final String[][] FIRST = {
@@ -75,28 +75,28 @@ public class SignupPresetsActivity extends Activity {
         root.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         scroll.addView(root);
 
-        root.addView(UiKit.title(this, "Signup Presets"));
+        root.addView(UiKit.title(this, Lang.t("Signup Presets")));
 
         statusView = UiKit.label(this,
-                "Copy only — paste the values yourself into the signup form");
+                Lang.t("Copy only — paste the values yourself into the signup form"));
         statusView.setPadding(0, UiKit.dp(this, 4), 0, UiKit.dp(this, 8));
         root.addView(statusView);
 
         // ---------- (22)/(41) Preset fields, each with a Copy button ----------
-        nameField = addField(root, "Full name", "preset_name");
-        passField = addField(root, "Password", "preset_password");
+        nameField = addField(root, Lang.t("Full name"), "preset_name");
+        passField = addField(root, Lang.t("Password"), "preset_password");
 
-        root.addView(UiKit.label(this, "Gender"));
+        root.addView(UiKit.label(this, Lang.t("Gender")));
         LinearLayout genderRow = UiKit.row(this);
         genderRow.setPadding(0, UiKit.dp(this, 4), 0, UiKit.dp(this, 8));
-        maleBtn = UiKit.iconButton(this, "Male", UiKit.CHIP_OFF, UiKit.INK, "user", UiKit.INK);
+        maleBtn = UiKit.iconButton(this, Lang.t("Male"), UiKit.CHIP_OFF, UiKit.INK, "user", UiKit.INK);
         maleBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 setGender("Male");
             }
         });
-        femaleBtn = UiKit.iconButton(this, "Female", UiKit.CHIP_OFF, UiKit.INK, "user", UiKit.INK);
+        femaleBtn = UiKit.iconButton(this, Lang.t("Female"), UiKit.CHIP_OFF, UiKit.INK, "user", UiKit.INK);
         femaleBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -108,13 +108,13 @@ public class SignupPresetsActivity extends Activity {
         root.addView(genderRow);
         paintGender();
 
-        countryField = addField(root, "Country", "preset_country");
-        proxyField = addField(root, "Proxy (host:port)", "preset_proxy");
-        rangeField = addField(root, "Range", "preset_range");
-        numbersField = addField(root, "Custom numbers", "preset_numbers");
+        countryField = addField(root, Lang.t("Country"), "preset_country");
+        proxyField = addField(root, Lang.t("Proxy (host:port)"), "preset_proxy");
+        rangeField = addField(root, Lang.t("Range"), "preset_range");
+        numbersField = addField(root, Lang.t("Custom numbers"), "preset_numbers");
 
         // ---------- (30) Built-in name lists ----------
-        root.addView(UiKit.label(this, "Name lists — tap a name to copy it"));
+        root.addView(UiKit.label(this, Lang.t("Name lists — tap a name to copy it")));
         LinearLayout cRowA = UiKit.row(this);
         cRowA.setPadding(0, UiKit.dp(this, 4), 0, UiKit.dp(this, 4));
         LinearLayout cRowB = UiKit.row(this);
@@ -137,13 +137,13 @@ public class SignupPresetsActivity extends Activity {
         root.addView(cRowA);
         root.addView(cRowB);
 
-        Button randomBtn = UiKit.iconButton(this, "Copy Random Name",
+        Button randomBtn = UiKit.iconButton(this, Lang.t("Copy Random Name"),
                 UiKit.BLUE, 0xFFFFFFFF, "copy", 0xFFFFFFFF);
         randomBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 String n = randomName();
-                UiKit.copyText(SignupPresetsActivity.this, n, "Copied: " + n);
+                UiKit.copyText(SignupPresetsActivity.this, n, Lang.t("Copied: ") + n);
             }
         });
         LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
@@ -181,18 +181,18 @@ public class SignupPresetsActivity extends Activity {
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         f.setLayoutParams(flp);
         row.addView(f);
-        Button copyBtn = UiKit.iconButton(this, "Copy",
+        Button copyBtn = UiKit.iconButton(this, Lang.t("Copy"),
                 UiKit.CHIP_OFF, UiKit.INK, "copy", UiKit.INK);
         copyBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 String val = f.getText().toString().trim();
                 if (val.length() == 0) {
-                    UiKit.toast(SignupPresetsActivity.this, "Nothing to copy — type it first");
+                    UiKit.toast(SignupPresetsActivity.this, Lang.t("Nothing to copy — type it first"));
                     return;
                 }
                 saveAll();
-                UiKit.copyText(SignupPresetsActivity.this, val, "Copied");
+                UiKit.copyText(SignupPresetsActivity.this, val, Lang.t("Copied"));
             }
         });
         row.addView(copyBtn);
@@ -214,7 +214,7 @@ public class SignupPresetsActivity extends Activity {
     private void setGender(String g) {
         prefs.edit().putString("preset_gender", g).apply();
         paintGender();
-        statusView.setText("Gender saved: " + g + " — copy it yourself when needed");
+        statusView.setText(Lang.tf("Gender saved: %s — copy it yourself when needed", g));
     }
 
     private void paintGender() {
@@ -264,7 +264,7 @@ public class SignupPresetsActivity extends Activity {
             b.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
-                    UiKit.copyText(SignupPresetsActivity.this, n, "Copied: " + n);
+                    UiKit.copyText(SignupPresetsActivity.this, n, Lang.t("Copied: ") + n);
                 }
             });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
