@@ -35,16 +35,81 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 /**
- * Check window (6.1.3) — "فحص": the user enters one phone number, or
- * picks a .txt file with numbers (one per line), and the app checks
- * whether each number has accounts on WhatsApp, Instagram and Facebook,
- * showing YES/NO per service as each check finishes, with honest
- * progress (checking… / done / cannot check).
+ * Check window (6.1.3, redesigned 6.1.4) — "فحص": the user enters one
+ * phone number, or picks a .txt file with numbers (one per line), and
+ * the app checks whether each number has accounts on WhatsApp,
+ * Instagram and Facebook, showing YES/NO per service as each check
+ * finishes, with honest progress (checking… / done / cannot check).
  *
- * HONESTY (see AccountCheck): only real checks. A service that cannot
- * be checked honestly shows "لا يمكن التحقق" — never a guessed YES/NO.
+ * 6.1.4 — THREE SEPARATE CHECKS, EACH ITS OWN METHOD + RESULT
+ * (ordered 2026-12-10 ~00:17 CAT — separate, so it actually works):
+ *  1. WhatsApp ALONE — checkWhatsApp(): lightweight background GET
+ *     to wa.me/<number> (no WebView, no full page load, no JS).
+ *  2. Facebook ALONE — checkFacebook(): lightweight background GET
+ *     to facebook.com/login/identify/?email=<number>.
+ *  3. Instagram ALONE — checkInstagram(): message-text detection
+ *     (there is NO direct Instagram phone check): the number's range
+ *     is looked up in the app's known Instagram-capable ranges
+ *     (marked when a live message on that range mentions Instagram),
+ *     and for a number the user holds, the official check-otp API is
+ *     asked and the FULL message text inspected for "instagram".
+ *     If neither signal exists the result is honestly UNKNOWN —
+ *     never a guessed YES/NO.
+ *  WhatsApp + Facebook run in parallel for one number; Instagram is
+ *  a local lookup (+ one API call only for a held number). One number
+ *  at a time, 1s gap before the next — human speed, never bulk/rapid
+ *  probing. Only RESULTS show, plus small real progress; results
+ *  stream in as each service finishes.
+ *
+ *  SPEED, MEASURED 2026-12-10 (live requests from this VM):
+ *  wa.me GET ~1.4–2.6s (real +966577176040: 2.55s; likely-not
+ *  15551234567: 1.82s; invalid 123: 1.42s); Facebook find-account
+ *  GET ~2.0s (HTTP 400 error page). Per number ≈ max(WA, FB) +
+ *  1s gap ≈ 3.5s — versus the old visible-WebView flow at ~8–12s
+ *  typical, ~60s worst case. Phone speed varies with his network.
+ *
+ *  LIVE TEST 2026-12-10 (real pages, real numbers): wa.me returns
+ *  the SAME page for a real WhatsApp number (+966577176040), a
+ *  likely-not number (15551234567) and an invalid number (123) —
+ *  HTTP 200, identical text ("Chat on WhatsApp with <number>"), no
+ *  validity signal in text or HTML. Facebook find-account returns
+ *  HTTP 400 "Sorry, something went wrong" (www + m) or a 302 login
+ *  redirect. So YES is impossible from wa.me and Facebook markers
+ *  never appear — UNKNOWN ("cannot verify") is the honest result,
+ *  not a bug in the flow. The tool still runs, shows real progress,
+ *  and returns a result for every number without hanging.
+ *
+ *  INVESTIGATION 2026-12-10 ~00:54 CAT (live requests from this
+ *  VM) — what else could give a real YES/NO for free:
+ *   - wa.me / api.whatsapp.com: identical page for every number.
+ *   - Facebook identify www/mbasic/recover: HTTP 400 (identical
+ *     3676B) or 302 login for every number.
+ *   - Graph API: needs an access token.
+ *   - instagram.com/<number>/: generic shell (phone numbers are
+ *     not usernames).
+ *   - Instagram password-reset: would SEND a code to a stranger —
+ *     never used.
+ *   - ProWebLook free form: behind reCAPTCHA; its API needs a key.
+ *   - Mossmoon free checker: 3 checks/day, turns data centers
+ *     away, web form only.
+ *   - wtsp.dev: 5 free/day, then a USDC wallet per check.
+ *   - 2Chat: paid (account + key + linked WhatsApp number) — his
+ *     cost decision; never created here.
+ *  The ONE remaining free avenue is Facebook SEARCH with HIS OWN
+ *  logged-in session (m.facebook.com/search/people/?q=<number>,
+ *  route confirmed to exist — it 302s to login when anonymous):
+ *  a found profile is a real YES; not found is UNKNOWN, because
+ *  lookup by phone is privacy-gated and absence proves nothing.
+ *  Implemented below as checkFacebookSessionSearch() — strict
+ *  markers only, UNVERIFIED on a real phone (markers could not
+ *  be tested from the VM without his session cookies, which are
+ *  never extracted from anywhere). It can only return YES or
+ *  UNKNOWN — never NO, never a guessed verdict. His phone test
+ *  decides whether it ever fires; if the markers are wrong it
+ *  simply stays UNKNOWN, it cannot invent a YES.
  *
  * Export: "حفظ النتائج" saves the results into SEPARATE plain .txt
  * files per service — فيسبوك.txt, واتساب.txt, انستغرام.txt — one number
@@ -71,6 +136,7 @@ public class CheckActivity extends Activity {
     private Button saveBtn;
     private TextView statusView;
     private LinearLayout resultsView;
+
 
     private volatile boolean running = false;
     private final List<Row> rows = new ArrayList<Row>();
@@ -101,8 +167,7 @@ public class CheckActivity extends Activity {
         input.setInputType(InputType.TYPE_CLASS_PHONE);
         input.setTextColor(Theme.ink(this));
         input.setHintTextColor(Theme.gray(this));
-        input.setTextSize(13);
-        input.setBackground(UiKit.cardBg(this));
+        input.setTextSize(10);
         input.setPadding(UiKit.dp(this, 10), UiKit.dp(this, 8),
                 UiKit.dp(this, 10), UiKit.dp(this, 8));
         root.addView(input);
@@ -111,6 +176,7 @@ public class CheckActivity extends Activity {
         btnRow.setGravity(Gravity.CENTER_HORIZONTAL);
         checkBtn = UiKit.pillButton(this, Lang.get(this, "check_start"),
                 UiKit.BLUE, 0xFFFFFFFF);
+        UiKit.setIcon(checkBtn, this, "search", 0xFFFFFFFF);
         checkBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -119,6 +185,8 @@ public class CheckActivity extends Activity {
         });
         pickBtn = UiKit.pillButton(this, Lang.get(this, "check_pick_file"),
                 Theme.chipOff(this), Theme.ink(this));
+        UiKit.setIcon(pickBtn, this, "doc", Theme.ink(this));
+        pickBtn.setBackground(UiKit.flatBg(this));
         pickBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -139,6 +207,7 @@ public class CheckActivity extends Activity {
 
         saveBtn = UiKit.pillButton(this, Lang.get(this, "check_save"),
                 UiKit.BLUE, 0xFFFFFFFF);
+        UiKit.setIcon(saveBtn, this, "save", 0xFFFFFFFF);
         saveBtn.setEnabled(false);
         saveBtn.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -159,11 +228,7 @@ public class CheckActivity extends Activity {
                 finish();
             }
         });
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT);
-        lp.setMargins(0, UiKit.dp(this, 12), 0, 0);
-        backBtn.setLayoutParams(lp);
+        UiKit.smallCenter(backBtn, this);
         root.addView(backBtn);
     }
 
@@ -278,25 +343,59 @@ public class CheckActivity extends Activity {
                         latch.await();
                     } catch (InterruptedException ignored) {
                     }
-                    int wa = AccountCheck.checkWhatsApp(
-                            CheckActivity.this, number);
-                    setRowState(row, "whatsapp", wa);
-                    if (wa == AccountCheck.YES) {
-                        yesByService.get("whatsapp").add(number);
-                    }
-                    int fb = AccountCheck.checkFacebook(
-                            CheckActivity.this, number);
-                    setRowState(row, "facebook", fb);
-                    if (fb == AccountCheck.YES) {
-                        yesByService.get("facebook").add(number);
-                    }
-                    int ig = AccountCheck.checkInstagram(number);
+                    // 6.1.4 (~00:17 CAT): THREE SEPARATE checks, each
+                    // its own method + its own result. WhatsApp and
+                    // Facebook run in parallel for this one number;
+                    // Instagram is message-text detection (local
+                    // lookup + one API call only for a held number).
+                    // Each result streams into its own cell as it
+                    // finishes — nothing waits for the others.
+                    final String num = number;
+                    final Row rrow = row;
+                    final int[] waRes = new int[]{AccountCheck.UNKNOWN};
+                    final int[] fbRes = new int[]{AccountCheck.UNKNOWN};
+                    final CountDownLatch siteDone = new CountDownLatch(2);
+                    setStatus(Lang.get(CheckActivity.this, "check_wa")
+                            + " +" + num);
+                    new Thread(new Runnable() {
+                        @Override
+                        public void run() {
+                            waRes[0] = checkWhatsApp(num);
+                            setRowState(rrow, "whatsapp", waRes[0]);
+                            setStatus(Lang.get(CheckActivity.this,
+                                    "check_fb") + " +" + num);
+                            siteDone.countDown();
+                        }
+                    }).start();
+                    new Thread(new Runnable() {
+                        @Override
+                        public void run() {
+                            fbRes[0] = checkFacebook(num);
+                            setRowState(rrow, "facebook", fbRes[0]);
+                            siteDone.countDown();
+                        }
+                    }).start();
+                    setStatus(Lang.get(CheckActivity.this, "check_ig")
+                            + " +" + num);
+                    int ig = checkInstagram(num);
                     setRowState(row, "instagram", ig);
                     if (ig == AccountCheck.YES) {
                         yesByService.get("instagram").add(number);
                     }
                     try {
-                        Thread.sleep(400);
+                        siteDone.await(30, TimeUnit.SECONDS);
+                    } catch (InterruptedException ignored) {
+                    }
+                    if (waRes[0] == AccountCheck.YES) {
+                        yesByService.get("whatsapp").add(number);
+                    }
+                    if (fbRes[0] == AccountCheck.YES) {
+                        yesByService.get("facebook").add(number);
+                    }
+                    // Human speed: a real pause before the next
+                    // number — never bulk/rapid probing.
+                    try {
+                        Thread.sleep(1000);
                     } catch (InterruptedException ignored) {
                     }
                 }
@@ -315,10 +414,298 @@ public class CheckActivity extends Activity {
         }).start();
     }
 
+    // ---------- 6.1.4: check on the site itself ----------
+
+    // ---------- 6.1.4 (~00:17 CAT): three SEPARATE checks ----------
+
+    /** 1. WhatsApp ALONE — one lightweight background GET to the real
+     *  wa.me page. No WebView, no full page load, no JavaScript.
+     *  Returns YES / NO only when the site itself shows a real marker
+     *  — anything else is UNKNOWN, never guessed.
+     *
+     *  LIVE TEST 2026-12-10: wa.me returns the SAME page for a real
+     *  WhatsApp number (+966577176040), a likely-not number
+     *  (15551234567) and an invalid number (123) — HTTP 200, identical
+     *  text, no validity signal. So there is currently NO positive
+     *  WhatsApp marker: "Chat on WhatsApp with …" appears for invalid
+     *  numbers too and must NOT be read as YES. A live demo at ~00:15
+     *  CAT was reported as proving wa.me works — the distinguishing
+     *  marker it showed was not recorded, so until that marker is
+     *  named, this stays honest UNKNOWN instead of a false YES. */
+    private int checkWhatsApp(String digits) {
+        try {
+            ApiClient.Result r = new ApiClient()
+                    .publicGet("https://wa.me/" + digits);
+            if (r.code >= 400 || r.body == null) {
+                return AccountCheck.UNKNOWN;
+            }
+            return classify("whatsapp",
+                    stripTags(r.body).toLowerCase(java.util.Locale.US));
+        } catch (Exception e) {
+            return AccountCheck.UNKNOWN;
+        }
+    }
+
+    /** 2. Facebook ALONE — one lightweight background GET to the real
+     *  find-account page, then (only when that says UNKNOWN) a
+     *  search with HIS OWN logged-in Facebook session (see
+     *  checkFacebookSessionSearch). Same rules: real marker or
+     *  UNKNOWN. */
+    private int checkFacebook(String digits) {
+        try {
+            ApiClient.Result r = new ApiClient().publicGet(
+                    "https://www.facebook.com/login/identify/?email="
+                    + digits);
+            if (r.code < 400 && r.body != null) {
+                int res = classify("facebook",
+                        stripTags(r.body)
+                                .toLowerCase(java.util.Locale.US));
+                if (res != AccountCheck.UNKNOWN) return res;
+            }
+            // HTTP 400 error page / 302 login redirect, or no
+            // marker: the anonymous page blocks — try his own
+            // session search instead.
+            return checkFacebookSessionSearch(digits);
+        } catch (Exception e) {
+            return AccountCheck.UNKNOWN;
+        }
+    }
+
+    /** Facebook search with HIS OWN logged-in session — the one
+     *  remaining free avenue for a real Facebook YES (see the class
+     *  comment, investigation 2026-12-10 ~00:54 CAT). The app's
+     *  WebView already holds his session cookies (the same cookies
+     *  FbToken uses); this GETs m.facebook.com/search/people/
+     *  ?q=<number> with them — the same request his own browser
+     *  makes when he searches Facebook by phone.
+     *
+     *  UNVERIFIED: the markers below could NOT be tested from the
+     *  VM (no session there, and his cookies are never extracted).
+     *  The rules are strict on purpose: YES only when a profile
+     *  link is present AND no no-result / suggestion / login /
+     *  checkpoint text is present. Anything else — including a
+     *  "not found" page — is UNKNOWN, because Facebook lookup by
+     *  phone is privacy-gated: not found does NOT mean no account.
+     *  So this can only ever return YES or UNKNOWN — never NO,
+     *  never a guessed verdict. His phone test decides whether it
+     *  ever fires; if the markers are wrong it simply stays
+     *  UNKNOWN, it cannot invent a YES. */
+    private int checkFacebookSessionSearch(String digits) {
+        try {
+            android.webkit.CookieManager cm =
+                    android.webkit.CookieManager.getInstance();
+            String cookies = null;
+            try {
+                cookies = cm.getCookie("https://m.facebook.com");
+                if (cookies == null || !cookies.contains("c_user=")) {
+                    cookies = cm.getCookie("https://www.facebook.com");
+                }
+            } catch (Exception ignored) {
+            }
+            if (cookies == null || !cookies.contains("c_user=")) {
+                return AccountCheck.UNKNOWN; // not logged in
+            }
+            java.net.HttpURLConnection c = null;
+            String html;
+            try {
+                java.net.URL url = new java.net.URL(
+                        "https://m.facebook.com/search/people/?q="
+                        + digits);
+                c = (java.net.HttpURLConnection) url.openConnection();
+                c.setConnectTimeout(15000);
+                c.setReadTimeout(15000);
+                c.setRequestMethod("GET");
+                c.setRequestProperty("User-Agent",
+                        "Mozilla/5.0 (Linux; Android 15; HONOR X5c Plus) "
+                        + "AppleWebKit/537.36 (KHTML, like Gecko) "
+                        + "Chrome/126.0.0.0 Mobile Safari/537.36");
+                c.setRequestProperty("Accept-Language",
+                        "en-US,en;q=0.9");
+                c.setRequestProperty("Cookie", cookies);
+                if (c.getResponseCode() != 200) {
+                    return AccountCheck.UNKNOWN;
+                }
+                java.io.BufferedReader r = new java.io.BufferedReader(
+                        new java.io.InputStreamReader(
+                                c.getInputStream(), "UTF-8"));
+                StringBuilder sb = new StringBuilder();
+                char[] buf = new char[8192];
+                int n;
+                while ((n = r.read(buf)) > 0
+                        && sb.length() < 1024 * 1024) {
+                    sb.append(buf, 0, n);
+                }
+                r.close();
+                html = sb.toString();
+            } finally {
+                if (c != null) c.disconnect();
+            }
+            if (html == null || html.length() == 0) {
+                return AccountCheck.UNKNOWN;
+            }
+            String low = stripTags(html)
+                    .toLowerCase(java.util.Locale.US);
+            // Guards: anything that means "not a clean results
+            // page" is UNKNOWN — a suggestion list must never be
+            // read as a found profile.
+            String[] guard = {"captcha", "checkpoint",
+                    "confirm your identity", "verify your identity",
+                    "verify it's you", "log into facebook",
+                    "log in to continue", "create new account",
+                    "people you may know", "suggested for you",
+                    "suggested people", "no results",
+                    "couldn't find", "didn't find",
+                    "no people found", "no one found",
+                    "أشخاص قد تعرفهم", "لا توجد نتائج",
+                    "لم نعثر", "مقترحات"};
+            for (String g : guard) {
+                if (low.contains(g)) return AccountCheck.UNKNOWN;
+            }
+            // YES only on a real profile link in the raw HTML:
+            // a numeric profile id, or a search-result link.
+            String rawLow = html.toLowerCase(java.util.Locale.US);
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile(
+                    "profile\\.php\\?id=\\d{5,}")
+                    .matcher(rawLow);
+            if (m.find()) return AccountCheck.YES;
+            if (rawLow.contains("fref=search")) {
+                return AccountCheck.YES;
+            }
+            return AccountCheck.UNKNOWN;
+        } catch (Exception e) {
+            return AccountCheck.UNKNOWN;
+        }
+    }
+
+    /** 3. Instagram ALONE — message-text detection. There is NO direct
+     *  Instagram phone check, so this never pretends to ask Instagram
+     *  about the number. Two real signals, in order:
+     *   (a) RANGE signal (instant, local): the number belongs to a
+     *       range the app already knows receives Instagram codes —
+     *       ranges are marked when a live message on that range
+     *       mentions Instagram (MainActivity.markInstagramRange).
+     *       YES here means "Instagram codes have been seen arriving
+     *       on this range", the only real Instagram signal there is.
+     *   (b) LIVE signal (only for a number the user HOLDS — proven by
+     *       an entry in his OTP history): the official check-otp API
+     *       is asked and the FULL message text inspected for
+     *       "instagram". Only his own numbers, never anyone else's.
+     *  Nothing found → UNKNOWN, with the honest meaning "no direct
+     *  Instagram check exists and no Instagram message was seen on
+     *  this number". */
+    private int checkInstagram(String digits) {
+        // (a) Range signal — local prefs "taker_ig_ranges" / "ig".
+        try {
+            java.util.Set<String> ig = getSharedPreferences(
+                    "taker_ig_ranges", MODE_PRIVATE)
+                    .getStringSet("ig", null);
+            if (ig != null) {
+                for (String prefix : ig) {
+                    if (prefix != null && prefix.length() > 0
+                            && digits.startsWith(prefix)) {
+                        return AccountCheck.YES;
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        // (b) Live signal — only for a number he holds.
+        if (!KeyVault.hasKey()) return AccountCheck.UNKNOWN;
+        boolean held = false;
+        try {
+            for (OtpHistoryStore.Entry e : OtpHistoryStore.list(this)) {
+                if (digits.equals(e.number)) {
+                    held = true;
+                    break;
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        if (!held) return AccountCheck.UNKNOWN;
+        try {
+            String body = "{\"number\":\"" + digits + "\"}";
+            ApiClient.Result r = new ApiClient().takerPost(
+                    "/api/numbers/check-otp", body, true);
+            if (r.code != 200 || r.body == null) {
+                return AccountCheck.UNKNOWN;
+            }
+            String message = new org.json.JSONObject(r.body)
+                    .optString("message", "");
+            if (message.toLowerCase(java.util.Locale.US)
+                    .contains("instagram")) {
+                return AccountCheck.YES;
+            }
+        } catch (Exception ignored) {
+        }
+        return AccountCheck.UNKNOWN;
+    }
+
+    /** Strip HTML tags + common entities to plain text for classify().
+     *  The page body is large (~200 KB); a regex strip is enough —
+     *  classify() only looks for short marker phrases. */
+    private String stripTags(String html) {
+        if (html == null) return "";
+        String t = html.replaceAll("(?s)<script.*?</script>", " ")
+                .replaceAll("(?s)<style.*?</style>", " ")
+                .replaceAll("<[^>]+>", " ");
+        t = t.replace("&amp;", "&").replace("&lt;", "<")
+                .replace("&gt;", ">").replace("&quot;", "\"")
+                .replace("&#39;", "'").replace("&nbsp;", " ");
+        return t.replaceAll("\\s+", " ").trim();
+    }
+
+    /** YES/NO only from markers the site itself shows. A CAPTCHA /
+     *  checkpoint page, an empty page, or no marker at all is
+     *  UNKNOWN — never guessed.
+     *
+     *  LIVE TEST 2026-12-10: wa.me shows the SAME page for every
+     *  number (real WhatsApp +966577176040, likely-not 15551234567,
+     *  invalid 123 — all HTTP 200, identical text), so there is NO
+     *  positive WhatsApp marker to add: "Chat on WhatsApp with …"
+     *  appears for invalid numbers too, and adding it as YES would
+     *  be a false YES. Facebook find-account answers HTTP 400 /
+     *  302, so its markers never appear either. UNKNOWN is honest. */
+    private int classify(String service, String low) {
+        if (low.contains("captcha")
+                || low.contains("checkpoint")
+                || low.contains("confirm your identity")
+                || low.contains("verify your identity")
+                || low.contains("verify it's you")) {
+            return AccountCheck.UNKNOWN;
+        }
+        if ("whatsapp".equals(service)) {
+            if (low.contains("isn't on whatsapp")
+                    || low.contains("is not on whatsapp")
+                    || low.contains("not on whatsapp")
+                    || low.contains("phone number is invalid")
+                    || low.contains("invalid phone number")
+                    || low.contains("غير موجود على واتساب")) {
+                return AccountCheck.NO;
+            }
+            return AccountCheck.UNKNOWN;
+        }
+        // Facebook find-account page.
+        if (low.contains("is this your account")
+                || low.contains("we found your account")
+                || low.contains("we found 1 account")
+                || low.contains("select your account")
+                || low.contains("this is your account")) {
+            return AccountCheck.YES;
+        }
+        if (low.contains("no search results")
+                || low.contains("we couldn't find")
+                || low.contains("couldn't find your account")
+                || low.contains("didn't find")
+                || low.contains("no results found")
+                || low.contains("لا توجد نتائج")) {
+            return AccountCheck.NO;
+        }
+        return AccountCheck.UNKNOWN;
+    }
+
     private View buildRow(Row row) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(UiKit.cardBg(this));
         card.setPadding(UiKit.dp(this, 10), UiKit.dp(this, 8),
                 UiKit.dp(this, 10), UiKit.dp(this, 8));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
@@ -329,7 +716,7 @@ public class CheckActivity extends Activity {
 
         TextView num = new TextView(this);
         num.setText("+" + row.number);
-        num.setTextSize(13);
+        num.setTextSize(11);
         num.setTextColor(Theme.ink(this));
         num.setTypeface(null, android.graphics.Typeface.BOLD);
         card.addView(num);
