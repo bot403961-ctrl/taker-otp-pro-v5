@@ -55,8 +55,7 @@ public class SettingsActivity extends Activity {
     private static final String KEY_TG_CHAT = "tg_forward_chat";
     private static final String KEY_LEDGER = "ledger_json";
     private static final String VERSION_URL =
-            "https://raw.githubusercontent.com/bot403961-ctrl/"
-            + "taker-otp-pro-v5/main/version.json";
+            Updater.MANIFEST_URL;
     public static final String CHANNEL_URL = "https://t.me/taker_sms";
     public static final String BOT_URL = "https://t.me/TAKER_SMS_BOT";
     public static final String SHEETS_URL = "https://sheets.google.com";
@@ -585,48 +584,13 @@ public class SettingsActivity extends Activity {
         }).start();
     }
 
-    // ---- (34) Version check ----
+    // ---- (34) Version check (6.1.3) ----
+    // Same check as the launch check, via Updater: if a newer version
+    // exists it shows the update dialog (with the changes); otherwise
+    // the result line below says so.
     private void checkVersion() {
         versionView.setText(Lang.get(this, "checking"));
-        new Thread(new Runnable() {
-            @Override
-            public void run() {
-                String msg;
-                try {
-                    ApiClient api = new ApiClient();
-                    ApiClient.Result r = api.publicGet(VERSION_URL);
-                    if (r.code != 200) {
-                        msg = Lang.get(SettingsActivity.this, "version_failed")
-                                + "HTTP " + r.code;
-                    } else {
-                        JSONObject j = new JSONObject(r.body);
-                        String remoteName = j.optString("versionName", "");
-                        int remoteCode = j.optInt("versionCode", 0);
-                        PackageInfo info = getPackageManager()
-                                .getPackageInfo(getPackageName(), 0);
-                        int localCode = info.versionCode;
-                        if (remoteCode > localCode) {
-                            msg = Lang.get(SettingsActivity.this, "new_version")
-                                    + remoteName + " (" + remoteCode + ")";
-                        } else {
-                            msg = Lang.get(SettingsActivity.this, "latest_version")
-                                    + " (" + info.versionName + ")";
-                        }
-                    }
-                } catch (Exception e) {
-                    String m = e.getMessage();
-                    msg = Lang.get(SettingsActivity.this, "version_failed")
-                            + (m == null ? e.getClass().getSimpleName() : m);
-                }
-                final String out = msg;
-                runOnUiThread(new Runnable() {
-                    @Override
-                    public void run() {
-                        versionView.setText(out);
-                    }
-                });
-            }
-        }).start();
+        Updater.checkNow(this, versionView);
     }
 
     // ---- (6) Telegram forwarding test ----
