@@ -278,12 +278,14 @@ public class CheckActivity extends Activity {
                         latch.await();
                     } catch (InterruptedException ignored) {
                     }
-                    int wa = AccountCheck.checkWhatsApp(number);
+                    int wa = AccountCheck.checkWhatsApp(
+                            CheckActivity.this, number);
                     setRowState(row, "whatsapp", wa);
                     if (wa == AccountCheck.YES) {
                         yesByService.get("whatsapp").add(number);
                     }
-                    int fb = AccountCheck.checkFacebook(number);
+                    int fb = AccountCheck.checkFacebook(
+                            CheckActivity.this, number);
                     setRowState(row, "facebook", fb);
                     if (fb == AccountCheck.YES) {
                         yesByService.get("facebook").add(number);
