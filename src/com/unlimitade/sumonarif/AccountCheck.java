@@ -1,6 +1,8 @@
 package com.unlimitade.sumonarif;
 
+import android.content.Context;
 import java.io.InputStream;
+import java.net.Proxy;
 import java.net.HttpURLConnection;
 import java.net.URL;
 
@@ -66,9 +68,10 @@ public final class AccountCheck {
         return d.length() >= 7 ? d : "";
     }
 
-    /** WhatsApp registration lookup — see the class comment. */
-    public static int checkWhatsApp(String digits) {
-        String page = fetch(
+    /** WhatsApp registration lookup — see the class comment.
+     *  Runs through the user's configured proxy when one is set. */
+    public static int checkWhatsApp(Context ctx, String digits) {
+        String page = fetch(ctx,
                 "https://api.whatsapp.com/send?phone=" + digits);
         if (page == null) return UNKNOWN;
         String low = page.toLowerCase();
@@ -83,9 +86,10 @@ public final class AccountCheck {
         return UNKNOWN;
     }
 
-    /** Facebook account lookup — see the class comment. */
-    public static int checkFacebook(String digits) {
-        String page = fetch(
+    /** Facebook account lookup — see the class comment.
+     *  Runs through the user's configured proxy when one is set. */
+    public static int checkFacebook(Context ctx, String digits) {
+        String page = fetch(ctx,
                 "https://www.facebook.com/login/identify/?email=" + digits);
         if (page == null) return UNKNOWN;
         String low = page.toLowerCase();
@@ -112,12 +116,14 @@ public final class AccountCheck {
         return UNKNOWN;
     }
 
-    /** Plain GET of a public page, first ~200 KB, or null on any error. */
-    private static String fetch(String urlStr) {
+    /** Plain GET of a public page, first ~200 KB, or null on any error.
+     *  Uses the user's configured proxy (HTTP or SOCKS5) when set. */
+    private static String fetch(Context ctx, String urlStr) {
         HttpURLConnection c = null;
         try {
             URL u = new URL(urlStr);
-            c = (HttpURLConnection) u.openConnection();
+            Proxy px = ctx == null ? Proxy.NO_PROXY : ProxyPrefs.proxy(ctx);
+            c = (HttpURLConnection) u.openConnection(px);
             c.setConnectTimeout(TIMEOUT_MS);
             c.setReadTimeout(TIMEOUT_MS);
             c.setInstanceFollowRedirects(true);
