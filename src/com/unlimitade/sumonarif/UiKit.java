@@ -18,6 +18,22 @@ import android.widget.Toast;
  */
 public final class UiKit {
 
+    // 6.1.4 (~00:18 CAT) — NO RANDOM SIZES: one size per role, used
+    // everywhere. Buttons/chips 10sp, section labels 11sp, screen
+    // titles 14sp, body text 10sp. Button padding 6dp/4dp, button
+    // icons 14dp (drawn and brand alike). Two deliberate exceptions
+    // only: the big TOTP code display (18sp, the code he reads) and
+    // the floating-window minimize/close title glyphs (18sp symbols,
+    // equal siblings) — everything else on this scale.
+    public static final int BTN_SP = 10;
+    public static final int CHIP_SP = 10;
+    public static final int SECTION_SP = 11;
+    public static final int BODY_SP = 10;
+    public static final int TITLE_SP = 14;
+    public static final int BTN_PAD_H = 6;
+    public static final int BTN_PAD_V = 4;
+    public static final int ICON_DP = 14;
+
     public static final int BLUE = 0xFF1A2448; // navy primary (launcher icon)
     public static final int BLUE_DARK = 0xFF1D4ED8;
     public static final int INK = 0xFF0F172A;
@@ -43,6 +59,14 @@ public final class UiKit {
         return d;
     }
 
+    /** Flat icon button background (6.1.4): NO card/fill behind an
+     *  icon item — the icon is enough; cards just fill space for
+     *  nothing. Transparent shape, ripple on press so it still
+     *  reads as a button. */
+    public static android.graphics.drawable.Drawable flatBg(Context ctx) {
+        return pressableBg(ctx, 0);
+    }
+
     /** Press feedback (6.1.3, real): a ripple over the pill shape so
      *  every button visibly answers a tap. The ripple only fires on
      *  a real press — nothing animates on its own. */
@@ -54,15 +78,6 @@ public final class UiKit {
         return new android.graphics.drawable.RippleDrawable(
                 android.content.res.ColorStateList.valueOf(rippleColor),
                 shape, mask);
-    }
-
-    public static GradientDrawable cardBg(Context ctx) {
-        GradientDrawable d = new GradientDrawable();
-        d.setShape(GradientDrawable.RECTANGLE);
-        d.setCornerRadius(dp(ctx, 16));
-        d.setColor(Theme.card(ctx));
-        d.setStroke(dp(ctx, 1), Theme.line(ctx));
-        return d;
     }
 
     /** AlertDialog builder that follows the app theme (6.1.3): dark
@@ -78,16 +93,17 @@ public final class UiKit {
 
     /** Small compact button — the only button style in the app.
      *  6.1.0: small shape + small font everywhere (user order:
-     *  "وشكل وخط صغير ليس كبير") — 11sp, tight padding. */
+     *  "وشكل وخط صغير ليس كبير"). 6.1.4: 10sp, tight padding —
+     *  ALL buttons in the app must be small, not big and not wide. */
     public static Button pillButton(Context ctx, String text, int bg, int fg) {
         Button b = new Button(ctx);
         b.setText(text);
-        b.setTextSize(11);
+        b.setTextSize(BTN_SP);
         b.setTextColor(fg);
         b.setBackground(pressableBg(ctx, bg));
         b.setMinWidth(0);
         b.setMinimumWidth(0);
-        b.setPadding(dp(ctx, 6), dp(ctx, 4), dp(ctx, 6), dp(ctx, 4));
+        b.setPadding(dp(ctx, BTN_PAD_H), dp(ctx, BTN_PAD_V), dp(ctx, BTN_PAD_H), dp(ctx, BTN_PAD_V));
         return b;
     }
 
@@ -97,8 +113,8 @@ public final class UiKit {
         return Icons.drawable(ctx, kind, color, sizeDp);
     }
 
-    /** Real brand icon PNG (ic_float_facebook/whatsapp/instagram/gmail/
-     *  tiktok) as a bounded drawable, or null when not bundled. */
+    /** Real brand icon PNG (ic_float_facebook/whatsapp/instagram/gmail)
+     *  as a bounded drawable, or null when not bundled. */
     public static Drawable brandIcon(Context ctx, String name, int sizeDp) {
         int res = ctx.getResources().getIdentifier(
                 name, "drawable", ctx.getPackageName());
@@ -112,7 +128,7 @@ public final class UiKit {
     /** Put a small drawn icon at the left of a button's label. */
     public static void setIcon(Button b, Context ctx, String kind,
                                int color) {
-        setIcon(b, ctx, kind, color, 14);
+        setIcon(b, ctx, kind, color, ICON_DP);
     }
 
     public static void setIcon(Button b, Context ctx, String kind,
@@ -124,7 +140,7 @@ public final class UiKit {
 
     /** Put a real brand icon at the left of a button's label. */
     public static void setBrandIcon(Button b, Context ctx, String name) {
-        setBrandIcon(b, ctx, name, 16);
+        setBrandIcon(b, ctx, name, ICON_DP);
     }
 
     public static void setBrandIcon(Button b, Context ctx, String name,
@@ -156,7 +172,7 @@ public final class UiKit {
     public static TextView title(Context ctx, String text) {
         TextView t = new TextView(ctx);
         t.setText(text);
-        t.setTextSize(15);
+        t.setTextSize(TITLE_SP);
         t.setTextColor(Theme.ink(ctx));
         t.setTypeface(null, android.graphics.Typeface.BOLD);
         return t;
@@ -173,7 +189,7 @@ public final class UiKit {
     public static TextView body(Context ctx, String text) {
         TextView t = new TextView(ctx);
         t.setText(text);
-        t.setTextSize(12);
+        t.setTextSize(BODY_SP);
         t.setTextColor(Theme.ink(ctx));
         return t;
     }
@@ -199,6 +215,18 @@ public final class UiKit {
         lp.setMargins(dp(ctx, 3), 0, dp(ctx, 3), 0);
         v.setLayoutParams(lp);
         row.addView(v);
+    }
+
+    /** 6.1.4: a button that must NOT stretch full-width — small,
+     *  wrap-content, centered. Use for every standalone action button
+     *  (Back, Save, Refresh, ...): no big wide buttons anywhere. */
+    public static void smallCenter(View v, Context ctx) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.gravity = android.view.Gravity.CENTER_HORIZONTAL;
+        lp.setMargins(0, dp(ctx, 6), 0, 0);
+        v.setLayoutParams(lp);
     }
 
     public static void toast(Context ctx, String msg) {
