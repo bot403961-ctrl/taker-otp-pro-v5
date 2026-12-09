@@ -51,6 +51,9 @@ public class ToolsActivity extends Activity {
         addRow(root,
                 btn(Lang.get(this, "signup_presets"), "SignupPresetsActivity", "list"),
                 btn(Lang.get(this, "old_accounts"), "AkunlamaActivity", "user"));
+        addRow(root,
+                btn(Lang.get(this, "wa_tools"), "WhatsAppActivity", "brand:ic_float_whatsapp"),
+                null);
 
         root.addView(sectionLabel(Lang.get(this, "mail_section")));
         addRow(root,
