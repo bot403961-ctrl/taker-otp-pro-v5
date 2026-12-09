@@ -823,7 +823,12 @@ jobs:
             adb shell dumpsys window windows > windows-floatmenu-open.txt || true
             python3 /tmp/bubble_parse.py windows-floatmenu-open.txt menu-edge.txt menu-center.txt FloatMenu menu || true
             adb logcat -d > logcat.txt || true
-            if grep -q "FATAL EXCEPTION" logcat.txt; then echo "FATAL EXCEPTION found in logcat"; echo "FAIL LogcatFatal" >> screen-results.txt; else echo "no FATAL EXCEPTION in logcat"; fi
+            # App-scoped: a FATAL EXCEPTION counts only when its crash block names
+            # our process (Process: com.unlimitade.sumonarif). The UiAutomator
+            # harness itself crashed once (run 48247035069, Bad file descriptor in
+            # UiAutomation) with no app crash — the old unscoped grep failed the
+            # run for a test-infra crash. Harness crashes are ignored.
+            if grep -q "FATAL EXCEPTION" logcat.txt && grep -q "Process: com.unlimitade.sumonarif" logcat.txt; then echo "FATAL EXCEPTION in the app found in logcat"; echo "FAIL LogcatFatal" >> screen-results.txt; else echo "no FATAL EXCEPTION in the app (harness crashes ignored)"; fi
             echo "ALL EMULATOR CHECKS DONE"; cat screen-results.txt
             # ---------- 6.1.2 device-language check: switch the emulator
             # to Arabic and prove the UI follows it (formal Arabic, no
