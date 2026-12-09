@@ -69,13 +69,15 @@ public class FloatWindow {
             + "AppleWebKit/537.36 (KHTML, like Gecko) "
             + "Chrome/120.0.0.0 Safari/537.36";
 
-    // Light modern palette (matches the app's light UI).
-    private static final int WHITE = 0xFFFFFFFF;
-    private static final int HEADER_BG = 0xFFF8FAFC;
-    private static final int INK = 0xFF111827;
-    private static final int MUTED = 0xFF6B7280;
-    private static final int FAINT = 0xFF9CA3AF;
-    private static final int BORDER = 0xFFE5E7EB;
+    // 6.1.3: palette follows the app theme (dark/light), resolved
+    // once when the window is built. CLOSE_RED / ACCENT are semantic
+    // and stay the same in both modes.
+    private final int WHITE;
+    private final int HEADER_BG;
+    private final int INK;
+    private final int MUTED;
+    private final int FAINT;
+    private final int BORDER;
     private static final int CLOSE_RED = 0xFFEF4444;
     private static final int ACCENT = 0xFF2563EB;
 
@@ -143,6 +145,13 @@ public class FloatWindow {
         }
         this.key = effKey;
         this.listener = listener;
+        boolean dark = Theme.darkEnabled(ctx);
+        WHITE = dark ? Theme.DARK_CARD : 0xFFFFFFFF;
+        HEADER_BG = dark ? Theme.DARK_BG : 0xFFF8FAFC;
+        INK = dark ? Theme.DARK_INK : 0xFF111827;
+        MUTED = dark ? Theme.DARK_GRAY : 0xFF6B7280;
+        FAINT = dark ? 0xFF64748B : 0xFF9CA3AF;
+        BORDER = dark ? Theme.DARK_LINE : 0xFFE5E7EB;
         DisplayMetrics dm = ctx.getResources().getDisplayMetrics();
         screenW = dm.widthPixels;
         screenH = dm.heightPixels;
@@ -161,6 +170,7 @@ public class FloatWindow {
     /** 6.0.1 saved window state under the Arabic service title. */
     private static String legacyTitle(String title) {
         if ("Facebook".equals(title)) return "فيسبوك";
+        if ("WhatsApp".equals(title)) return "واتساب";
         if ("Instagram".equals(title)) return "إنستغرام";
         if ("Gmail".equals(title)) return "جيميل";
         if ("TikTok".equals(title)) return "تيك توك";
@@ -170,6 +180,7 @@ public class FloatWindow {
     /** Real brand icon for the minimize bubble — never a letter. */
     private static String bubbleIconName(String title) {
         if ("Facebook".equals(title)) return "ic_float_facebook";
+        if ("WhatsApp".equals(title)) return "ic_float_whatsapp";
         if ("Instagram".equals(title)) return "ic_float_instagram";
         if ("Gmail".equals(title)) return "ic_float_gmail";
         if ("TikTok".equals(title)) return "ic_float_tiktok";
@@ -381,14 +392,20 @@ public class FloatWindow {
         // ---- Tools toolbar (6.1.1): small real buttons for what this
         // service needs, inside the window itself. Swipeable when the
         // window is narrow. Facebook: cookies / UID / device / desktop
-        // / TOTP. Gmail, Instagram, TikTok: reload + desktop mode.
-        // Temp Mail: reload. ----
+        // / TOTP. Gmail, Instagram, TikTok, WhatsApp: reload + desktop
+        // mode. Temp Mail: reload. ----
         // ---- Tools toolbar (6.1.1): small real buttons for what this
         // service needs, inside the window itself. Wrapping grid (2 per
         // row) — never a scroll strip cut off at the window edge.
         // Facebook: cookies / UID / device / desktop / TOTP. Gmail,
-        // Instagram, TikTok: reload + desktop mode. Temp Mail: reload. ----
-        desktopOn = prefs().getBoolean(key + "_desktop", false);
+        // Instagram, TikTok, WhatsApp: reload + desktop mode.
+        // Temp Mail: reload. ----
+        // 6.1.3: WhatsApp Web shows its link/QR page only to a
+        // desktop browser — a mobile UA gets the "download the app"
+        // page instead. So WhatsApp starts in desktop mode (the user
+        // can still switch it off with the Desktop Mode button).
+        desktopOn = prefs().getBoolean(key + "_desktop",
+                "WhatsApp".equals(title));
         java.util.ArrayList<Button> toolBtns =
                 new java.util.ArrayList<Button>();
         if ("Facebook".equals(title)) {
@@ -665,7 +682,7 @@ public class FloatWindow {
     /** One small compact tool button for the in-window toolbar. */
     private Button toolBtn(String label, String iconKind,
                            View.OnClickListener onClick) {
-        Button b = UiKit.pillButton(ctx, label, UiKit.CHIP_OFF, INK);
+        Button b = UiKit.pillButton(ctx, label, Theme.chipOff(ctx), INK);
         UiKit.setIcon(b, ctx, iconKind, INK, 12);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -698,7 +715,7 @@ public class FloatWindow {
         desktopBtn.setText(desktopOn ? Lang.t("Desktop Mode: ON") : Lang.t("Desktop Mode: OFF"));
         desktopBtn.setBackground(desktopOn
                 ? UiKit.pillBg(ctx, UiKit.BLUE)
-                : UiKit.pillBg(ctx, UiKit.CHIP_OFF));
+                : UiKit.pillBg(ctx, Theme.chipOff(ctx)));
         desktopBtn.setTextColor(desktopOn ? 0xFFFFFFFF : INK);
         UiKit.setIcon(desktopBtn, ctx, "globe",
                 desktopOn ? 0xFFFFFFFF : INK, 12);
