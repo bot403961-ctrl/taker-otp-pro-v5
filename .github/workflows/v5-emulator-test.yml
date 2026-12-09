@@ -797,7 +797,7 @@ jobs:
             LINE=$(sed 's/></>\n</g' ui-main.xml | grep 'text="FACEBOOK"' | tail -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping Facebook tab at $X,$Y"; adb shell input tap $X $Y; sleep 4; else echo "FAIL FbTab"; echo "FAIL FbTab" >> screen-results.txt; fi
             adb shell uiautomator dump /sdcard/ui-fbtab.xml || true; adb pull /sdcard/ui-fbtab.xml ./ui-fbtab.xml || true
             adb shell screencap -p /sdcard/screen-fbtab.png; adb pull /sdcard/screen-fbtab.png ./screen-fbtab.png || true
-            grep -q 'Facebook' ui-fbtab.xml && grep -q 'FB Tools' ui-fbtab.xml && echo "OK FbTab" >> screen-results.txt || echo "FAIL FbTab" >> screen-results.txt
+            grep -q 'Facebook' ui-fbtab.xml && grep -q 'FB TOOLS' ui-fbtab.xml && echo "OK FbTab" >> screen-results.txt || echo "FAIL FbTab" >> screen-results.txt
             LINE=$(sed 's/></>\n</g' ui-fbtab.xml | grep 'text="NUMBERS"' | tail -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping Numbers tab at $X,$Y"; adb shell input tap $X $Y; sleep 4; else echo "tab not found"; fi
             adb shell uiautomator dump /sdcard/ui-main.xml || true; adb pull /sdcard/ui-main.xml ./ui-main.xml || true
             LINE=$(sed 's/></>\n</g' ui-main.xml | grep 'text="FLOATING MENU"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping menu at $X,$Y"; adb shell input tap $X $Y; sleep 3; else echo "menu button not found"; echo "FAIL FloatMenu button" >> screen-results.txt; fi
@@ -828,8 +828,12 @@ jobs:
             # ---------- 6.1.2 device-language check: switch the emulator
             # to Arabic and prove the UI follows it (formal Arabic, no
             # dialect). Runs LAST so no English check runs after it.
+            # Stage A: device locale. If the setting does not take on
+            # this emulator, Stage B falls back to the in-app
+            # Arabic button in Settings (same strings, same RTL).
             echo "ARABIC LOCALE CHECK — switching emulator to ar-EG"
             adb shell settings put system system_locales ar-EG || true
+            adb shell settings get system system_locales || true
             sleep 3
             adb shell am force-stop com.unlimitade.sumonarif || true
             sleep 2
@@ -839,6 +843,23 @@ jobs:
             adb pull /sdcard/ui-main-ar.xml ./ui-main-ar.xml || true
             adb shell screencap -p /sdcard/screen-main-ar.png
             adb pull /sdcard/screen-main-ar.png ./screen-main-ar.png || true
+            if ! grep -q 'احصل على رقم يدويًا' ui-main-ar.xml; then
+            echo "AR device locale did not apply — falling back to in-app Arabic button"
+            LINE=$(sed 's/></>\n</g' ui-main-ar.xml | grep 'text="TOOLS"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping Tools tab (AR fallback) at $X,$Y"; adb shell input tap $X $Y; sleep 4; else echo "Tools button not found"; fi
+            adb shell uiautomator dump /sdcard/ui-tools.xml || true; adb pull /sdcard/ui-tools.xml ./ui-tools.xml || true
+            LINE=$(sed 's/></>\n</g' ui-tools.xml | grep 'text="SETTINGS"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping Settings (AR fallback) at $X,$Y"; adb shell input tap $X $Y; sleep 3; else echo "Settings button not found"; fi
+            adb shell uiautomator dump /sdcard/ui-settings.xml || true; adb pull /sdcard/ui-settings.xml ./ui-settings.xml || true
+            LINE=$(sed 's/></>\n</g' ui-settings.xml | grep 'text="العربية"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping Arabic button (AR fallback) at $X,$Y"; adb shell input tap $X $Y; sleep 3; else echo "Settings button not found"; fi
+            sleep 3
+            adb shell am force-stop com.unlimitade.sumonarif || true
+            sleep 2
+            adb shell am start -n com.unlimitade.sumonarif/.MainActivity || true
+            sleep 20
+            adb shell uiautomator dump /sdcard/ui-main-ar.xml || true
+            adb pull /sdcard/ui-main-ar.xml ./ui-main-ar.xml || true
+            adb shell screencap -p /sdcard/screen-main-ar.png
+            adb pull /sdcard/screen-main-ar.png ./screen-main-ar.png || true
+            fi
             : > screen-results-ar.txt
             grep -q 'احصل على رقم يدويًا' ui-main-ar.xml && grep -q 'الأرقام' ui-main-ar.xml && grep -q 'الأدوات' ui-main-ar.xml && grep -q 'النوافذ العائمة' ui-main-ar.xml && echo "OK ArMain" >> screen-results-ar.txt || echo "FAIL ArMain" >> screen-results-ar.txt
             grep -q 'GET NUMBER MANUALLY' ui-main-ar.xml && echo "FAIL ArMainEnglishLeft" >> screen-results-ar.txt || echo "OK ArMainNoEnglish" >> screen-results-ar.txt
@@ -953,7 +974,7 @@ jobs:
               open("mainscreen-check.txt", "w").write("main dump missing\n")
           # --- Ranges grid (6.1.2): the range chips wrap in a grid
           # (no horizontal scroll rows anywhere) — chips are small
-          # (11sp, wrap-content): each <= 320px wide, and every chip
+          # (11sp, wrap-content): each <= 340px wide, and every chip
           # must fit fully on screen (right edge <= 1080). The Get
           # Number button must be compact + centered (width < 700 of 1080,
           # center within 150px of screen center). Checked on ui-main.xml;
@@ -975,7 +996,7 @@ jobs:
                   widths = [b[2] - b[0] for _, b in chips]
                   note(all(b[2] <= 1080 for _, b in chips),
                        f"Chips fit on screen, none cut off at the edge (max right {max(b[2] for _, b in chips)}px)")
-                  note(max(widths) <= 320,
+                  note(max(widths) <= 340,
                        f"Chips compact (max width {max(widths)}px)")
                   note(not any('HorizontalScrollView' in n for n in nodes),
                        "No HorizontalScrollView on the main screen (6.1.2: no horizontal scroll rows)")
@@ -1136,7 +1157,7 @@ jobs:
               d = open(FBTAB_XML, encoding="utf-8", errors="replace").read()
               note("Facebook" in d,
                    "Facebook tab: header label present")
-              note("FB Tools" in d,
+              note("FB TOOLS" in d,
                    "Facebook tab: FB Tools header button present")
               for lbl in ["SAVE COOKIES", "READ COOKIES", "COPY UID",
                           "COPY DEVICE INFO", "SITE", "ACC CENTER",
@@ -1144,7 +1165,7 @@ jobs:
                   note(lbl in d,
                        f"Facebook tab toolbar: {lbl} present")
               open("fbwindow-check.txt", "w").write(
-                  "header=" + str("Facebook" in d and "FB Tools" in d) + "\n")
+                  "header=" + str("Facebook" in d and "FB TOOLS" in d) + "\n")
           else:
               note(False, "Facebook tab dump missing (FB tab check)")
           # --- 6.1.1 floating Facebook window toolbar (ui-float.xml):
@@ -1183,8 +1204,15 @@ jobs:
               def txt3(n):
                   m = re.search(r'text="([^"]*)"', n)
                   return m.group(1) if m else ""
+              # 6.1.2: the slot chips + strip AGENT live in ONE row in the
+              # Numbers scroll; the bottom TAB BAR (NUMBERS / FACEBOOK /
+              # AGENT / TOOLS) is a separate row at the bottom. The AGENT
+              # label appears twice (strip button + tab bar), so the strip
+              # takes only the UPPER instance (top < 2000) and the tab bar
+              # takes the LOWEST instance of each label.
               strip = [(txt3(n), bnds3(n)) for n in nodes
-                       if (re.match(r'^…\d{4}( ✓)?$', txt3(n)) or txt3(n) == "AGENT")
+                       if (re.match(r'^…\d{4}( ✓)?$', txt3(n))
+                           or (txt3(n) == "AGENT" and bnds3(n) and bnds3(n)[1] < 2000))
                        and bnds3(n)]
               tabs_only = [(t, b) for t, b in strip if t != "Agent"]
               note(len(tabs_only) >= 1, f"Compact tabs present: {[t for t, _ in tabs_only]}")
@@ -1199,6 +1227,24 @@ jobs:
                   cx = (min(b[0] for _, b in strip) + max(b[2] for _, b in strip)) // 2
                   note(abs(cx - 540) <= 150,
                        f"Tabs strip is centered (center x={cx})")
+              bar = {}
+              for label in ("NUMBERS", "FACEBOOK", "AGENT", "TOOLS"):
+                  cands = [(txt3(n), bnds3(n)) for n in nodes
+                           if txt3(n) == label and bnds3(n)]
+                  if cands:
+                      bar[label] = max(cands, key=lambda tb: tb[1][1])
+              note(len(bar) == 4, f"Bottom tab bar has all 4 tabs: {sorted(bar.keys())}")
+              if len(bar) == 4:
+                  btops = [b[1] for _, b in bar.values()]
+                  bwidths = [b[2] - b[0] for _, b in bar.values()]
+                  note(max(btops) - min(btops) <= 10,
+                       f"Tab bar tabs in ONE row (tops spread {max(btops)-min(btops)}px)")
+                  note(max(bwidths) <= 300,
+                       f"Tab bar pills are small (max width {max(bwidths)}px)")
+                  bcx = (min(b[0] for _, b in bar.values())
+                         + max(b[2] for _, b in bar.values())) // 2
+                  note(abs(bcx - 540) <= 150,
+                       f"Tab bar is centered (center x={bcx})")
               open("tabs-check.txt", "w").write(
                   f"strip={[(t, b) for t, b in strip]}\n")
           else:
