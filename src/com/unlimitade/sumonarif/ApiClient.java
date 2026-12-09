@@ -144,6 +144,12 @@ public class ApiClient {
         return request(url, "GET", null, false, false);
     }
 
+    /** Keyless POST with a JSON body to any https host (MailDrop
+     *  GraphQL). No key, no account. */
+    public Result publicPost(String url, String json) throws Exception {
+        return request(url, "POST", json, false, false);
+    }
+
     private Result request(String urlStr, String method, String jsonBody,
                            boolean needKey, boolean takerHost)
             throws Exception {
