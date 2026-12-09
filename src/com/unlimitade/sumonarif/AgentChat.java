@@ -324,6 +324,26 @@ public final class AgentChat {
             return;
         }
 
+        // (B) Use range — MainActivity slots, via pending handoff.
+        if (has(n, "use range", "use this range",
+                "استخدام النطاق", "استخدم النطاق")) {
+            String digits = digitsOf(n);
+            if (digits.length() == 0) {
+                reply(listener, ar
+                        ? "أخبرني ببادئة النطاق — مثال: استخدم النطاق 38091."
+                        : "Tell me the range prefix — for example: use range 38091.",
+                        false);
+                return;
+            }
+            AgentPrefs.setPendingCommand(ctx, "use_range:" + digits);
+            AgentLog.append(ctx, Lang.t("Chat: use range — handed to main screen"));
+            reply(listener, ar
+                    ? "حاضر، سأستخدم النطاق " + digits + " — سأفتح الشاشة الرئيسية."
+                    : "Using range " + digits + " now — opening the main screen.",
+                    true);
+            return;
+        }
+
         // (B) Clear tabs.
         if (has(n, "امسح التبويبات", "امسح كل التبويبات", "clear tabs",
                 "clear all tabs", "مسح التبويبات")) {
@@ -462,6 +482,33 @@ public final class AgentChat {
             AgentLog.append(ctx, Lang.t("Chat: opened console"));
             return;
         }
+        // (A) Open signup presets — checked BEFORE settings:
+        // "افتح الإعدادات المسبقة" contains "افتح الإعدادات".
+        if (has(n, "open presets", "open signup presets",
+                "افتح الإعدادات المسبقة", "الإعدادات المسبقة")) {
+            launch(ctx, "SignupPresetsActivity");
+            reply(listener, ar ? "سأفتح الإعدادات المسبقة."
+                    : "Opening Signup Presets.", false);
+            AgentLog.append(ctx, Lang.t("Chat: opened Signup Presets"));
+            return;
+        }
+        if (has(n, "open profile", "افتح الملف الشخصي",
+                "الملف الشخصي")) {
+            launch(ctx, "ProfileActivity");
+            reply(listener, ar ? "سأفتح الملف الشخصي."
+                    : "Opening your Profile.", false);
+            AgentLog.append(ctx, Lang.t("Chat: opened Profile"));
+            return;
+        }
+        if (has(n, "open old accounts", "افتح الحسابات القديمة",
+                "الحسابات القديمة")) {
+            launch(ctx, "AkunlamaActivity");
+            reply(listener, ar ? "سأفتح الحسابات القديمة."
+                    : "Opening Old Accounts.", false);
+            AgentLog.append(ctx, Lang.t("Chat: opened Old Accounts"));
+            return;
+        }
+
         if (has(n, "open settings", "افتح الإعدادات", "settings")) {
             launch(ctx, "SettingsActivity");
             reply(listener, ar ? "سأفتح الإعدادات."
@@ -898,6 +945,7 @@ public final class AgentChat {
                 + "clear tabs, copy code, check code, forward to Telegram, "
                 + "open Facebook / Instagram / Gmail / TikTok / Temp Mail "
                 + "windows, open Facebook Tools, Authenticator, Temp Mail, "
+                + "profile, presets, old accounts, use range, "
                 + "history, console, ranges, settings, tools, strongest "
                 + "range, temp-mail code, 2FA code, summary, status. "
                 + "Tell me in Arabic or English.";
@@ -909,7 +957,9 @@ public final class AgentChat {
                 + "التبويبات، نسخ الكود، التحقق من الكود، تحويل الكود إلى "
                 + "تيليجرام، فتح نوافذ فيسبوك وانستغرام وجيميل وتيك توك "
                 + "والبريد المؤقت، فتح أدوات فيسبوك والمصادق والبريد "
-                + "المؤقت، عرض السجل ووحدة التحكم والنطاقات والإعدادات "
+                + "المؤقت، الملف الشخصي، الإعدادات المسبقة، الحسابات "
+                + "القديمة، استخدام النطاق، عرض السجل ووحدة التحكم "
+                + "والنطاقات والإعدادات "
                 + "والأدوات، أقوى نطاق، كود البريد المؤقت، كود 2FA، "
                 + "ملخص، الحالة. حدّثني بالعربية أو بالإنجليزية.";
     }
@@ -924,6 +974,24 @@ public final class AgentChat {
         return "لا يمكنني فعل ذلك بعد — جرّب: احصل على رقم، انسخ الكود، "
                 + "تحقق من الكود، افتح نافذة انستغرام، افتح أدوات فيسبوك، "
                 + "اعرض السجل، أقوى نطاق، ملخص، الحالة، مساعدة.";
+    }
+
+    /** First run of 2+ ASCII digits in the normalized input, or "". */
+    private static String digitsOf(String n) {
+        String best = "";
+        String cur = "";
+        for (int i = 0; i < n.length(); i++) {
+            char c = n.charAt(i);
+            if (c >= '0' && c <= '9') {
+                cur += c;
+            } else {
+                if (cur.length() >= 2) return cur;
+                if (cur.length() > best.length()) best = cur;
+                cur = "";
+            }
+        }
+        if (cur.length() >= 2) return cur;
+        return best.length() >= 2 ? best : "";
     }
 
     private static String fmtTime(long ms) {
