@@ -31,9 +31,9 @@ public class OtpHistoryActivity extends Activity {
         super.onCreate(savedInstanceState);
 
         LinearLayout root = UiKit.screen(this);
-        root.addView(UiKit.title(this, "OTP History"));
+        root.addView(UiKit.title(this, Lang.t("OTP History")));
 
-        Button clearBtn = UiKit.iconButton(this, "Clear All",
+        Button clearBtn = UiKit.iconButton(this, Lang.t("Clear All"),
                 UiKit.RED_BG, UiKit.RED, "trash", UiKit.RED);
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -45,7 +45,7 @@ public class OtpHistoryActivity extends Activity {
             public void onClick(View v) {
                 OtpHistoryStore.clear(OtpHistoryActivity.this);
                 render();
-                UiKit.toast(OtpHistoryActivity.this, "History cleared");
+                UiKit.toast(OtpHistoryActivity.this, Lang.t("History cleared"));
             }
         });
         root.addView(clearBtn);
@@ -76,8 +76,8 @@ public class OtpHistoryActivity extends Activity {
                 OtpHistoryStore.list(this);
         if (entries.isEmpty()) {
             TextView t = UiKit.label(this,
-                    "No saved codes yet — codes arrive here when a "
-                    + "number gets one");
+                    Lang.t("No saved codes yet — codes arrive here when a "
+                    + "number gets one"));
             listBox.addView(t);
             return;
         }
@@ -99,7 +99,7 @@ public class OtpHistoryActivity extends Activity {
             card.addView(numView);
 
             TextView codeView = new TextView(this);
-            codeView.setText("Code: " + e.code);
+            codeView.setText(Lang.t("Code: ") + e.code);
             codeView.setTextSize(14);
             codeView.setTextColor(UiKit.BLUE_DARK);
             codeView.setTypeface(null, android.graphics.Typeface.BOLD);
@@ -110,22 +110,22 @@ public class OtpHistoryActivity extends Activity {
 
             LinearLayout actions = UiKit.row(this);
             actions.setPadding(0, UiKit.dp(this, 6), 0, 0);
-            Button copyCodeBtn = UiKit.iconButton(this, "Copy Code",
+            Button copyCodeBtn = UiKit.iconButton(this, Lang.t("Copy Code"),
                     UiKit.CHIP_OFF, UiKit.INK, "copy", UiKit.INK);
             copyCodeBtn.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
                     UiKit.copyText(OtpHistoryActivity.this, e.code,
-                            "Code copied: " + e.code);
+                            Lang.tf("Code copied: %s", e.code));
                 }
             });
-            Button copyNumBtn = UiKit.iconButton(this, "Copy Number",
+            Button copyNumBtn = UiKit.iconButton(this, Lang.t("Copy Number"),
                     UiKit.CHIP_OFF, UiKit.INK, "copy", UiKit.INK);
             copyNumBtn.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
                     UiKit.copyText(OtpHistoryActivity.this, "+" + e.number,
-                            "Number copied");
+                            Lang.t("Number copied"));
                 }
             });
             UiKit.addWeighted(actions, copyCodeBtn, this);
@@ -137,7 +137,7 @@ public class OtpHistoryActivity extends Activity {
                 @Override
                 public void onClick(View v) {
                     UiKit.copyText(OtpHistoryActivity.this, e.code,
-                            "Code copied: " + e.code);
+                            Lang.tf("Code copied: %s", e.code));
                 }
             });
             listBox.addView(card);
