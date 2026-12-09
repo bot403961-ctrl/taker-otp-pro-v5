@@ -43,13 +43,37 @@ public final class UiKit {
         return d;
     }
 
+    /** Press feedback (6.1.3, real): a ripple over the pill shape so
+     *  every button visibly answers a tap. The ripple only fires on
+     *  a real press — nothing animates on its own. */
+    public static android.graphics.drawable.Drawable pressableBg(
+            Context ctx, int bg) {
+        GradientDrawable shape = pillBg(ctx, bg);
+        GradientDrawable mask = pillBg(ctx, 0xFFFFFFFF);
+        int rippleColor = Theme.darkEnabled(ctx) ? 0x33FFFFFF : 0x22000000;
+        return new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(rippleColor),
+                shape, mask);
+    }
+
     public static GradientDrawable cardBg(Context ctx) {
         GradientDrawable d = new GradientDrawable();
         d.setShape(GradientDrawable.RECTANGLE);
         d.setCornerRadius(dp(ctx, 16));
-        d.setColor(0xFFFFFFFF);
-        d.setStroke(dp(ctx, 1), LINE);
+        d.setColor(Theme.card(ctx));
+        d.setStroke(dp(ctx, 1), Theme.line(ctx));
         return d;
+    }
+
+    /** AlertDialog builder that follows the app theme (6.1.3): dark
+     *  dialogs in dark mode, light dialogs in light mode. */
+    public static android.app.AlertDialog.Builder dialogBuilder(
+            Context ctx) {
+        int style = Theme.darkEnabled(ctx)
+                ? android.R.style.Theme_Material_Dialog
+                : android.R.style.Theme_Material_Light_Dialog;
+        return new android.app.AlertDialog.Builder(
+                new android.view.ContextThemeWrapper(ctx, style));
     }
 
     /** Small compact button — the only button style in the app.
@@ -60,7 +84,7 @@ public final class UiKit {
         b.setText(text);
         b.setTextSize(11);
         b.setTextColor(fg);
-        b.setBackground(pillBg(ctx, bg));
+        b.setBackground(pressableBg(ctx, bg));
         b.setMinWidth(0);
         b.setMinimumWidth(0);
         b.setPadding(dp(ctx, 6), dp(ctx, 4), dp(ctx, 6), dp(ctx, 4));
@@ -133,7 +157,7 @@ public final class UiKit {
         TextView t = new TextView(ctx);
         t.setText(text);
         t.setTextSize(15);
-        t.setTextColor(INK);
+        t.setTextColor(Theme.ink(ctx));
         t.setTypeface(null, android.graphics.Typeface.BOLD);
         return t;
     }
@@ -142,7 +166,7 @@ public final class UiKit {
         TextView t = new TextView(ctx);
         t.setText(text);
         t.setTextSize(11);
-        t.setTextColor(GRAY);
+        t.setTextColor(Theme.gray(ctx));
         return t;
     }
 
@@ -150,15 +174,15 @@ public final class UiKit {
         TextView t = new TextView(ctx);
         t.setText(text);
         t.setTextSize(12);
-        t.setTextColor(INK);
+        t.setTextColor(Theme.ink(ctx));
         return t;
     }
 
-    /** Root layout for a tool screen: vertical, light bg, 16/8 padding. */
+    /** Root layout for a tool screen: vertical, theme bg, 16/8 padding. */
     public static LinearLayout screen(Context ctx) {
         LinearLayout root = new LinearLayout(ctx);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(BG);
+        root.setBackgroundColor(Theme.bg(ctx));
         root.setPadding(dp(ctx, 16), dp(ctx, 8), dp(ctx, 16), dp(ctx, 8));
         return root;
     }
