@@ -742,5 +742,12 @@ public final class Lang {
         {"Chat: opened Temp Mail", "المحادثة: تم فتح البريد المؤقت"},
         {"No number to copy", "لا يوجد رقم لنسخه"},
         {" floating window", " نافذة عائمة"},
+        {"This agent works only inside TAKER Vault, on this device. It is not connected to any outside service.", "يعمل هذا الوكيل داخل تطبيق TAKER Vault فقط، على هذا الجهاز. وهو غير متصل بأي خدمة خارجية."},
+        {"Agent chat: using range ", "محادثة الوكيل: استخدام النطاق "},
+        {"Chat: opened Old Accounts", "المحادثة: تم فتح الحسابات القديمة"},
+        {"Chat: opened Profile", "المحادثة: تم فتح الملف الشخصي"},
+        {"Chat: opened Signup Presets", "المحادثة: تم فتح الإعدادات المسبقة"},
+        {"Chat: use range — handed to main screen", "المحادثة: استخدام النطاق — تم تمريره إلى الشاشة الرئيسية"},
+        {"Range selected: %s", "تم اختيار النطاق: %s"},
     };
 }
