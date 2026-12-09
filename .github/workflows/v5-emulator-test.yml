@@ -81,6 +81,8 @@ on:
 jobs:
   emulator-test:
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write
     timeout-minutes: 45
     env:
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
@@ -131,17 +133,65 @@ jobs:
           ln -sfn "$JAVA_HOME" "$HOME/workspace/apk-build/jdk17"
           ls "$HOME/workspace/apk-build/android-sdk/build-tools/34.0.0" | head -5
 
-      - name: Build v6.1.2 (key from secret)
+      - name: Build v6.1.3 (key from secret)
         env:
           TAKER_API_KEY_OBF: ${{ secrets.TAKER_API_KEY_OBF }}
         run: bash build.sh
+
+      - name: Build v6.1.4 test APK + TKUP1 patch + test manifest
+        env:
+          TAKER_API_KEY_OBF: ${{ secrets.TAKER_API_KEY_OBF }}
+        run: |
+          # The updater test needs a NEWER version to find: build a 6.1.4
+          # test APK (manifest bump only), sign BOTH APKs with the same
+          # throwaway key (a patch only applies between two APKs with the
+          # same signer — the installed 6.1.3 is the patch base), generate
+          # the TKUP1 patch, and publish patch + test manifest to the repo
+          # so the app can fetch them over raw.githubusercontent.com.
+          cp "$HOME/workspace/apk-build/pg-otp/pg-otp-6.1.3-aligned.apk" app-613-aligned.apk
+          sed -i 's/android:versionCode="34"/android:versionCode="35"/; s/android:versionName="6.1.3"/android:versionName="6.1.4"/' AndroidManifest.xml
+          sed -i 's/"34"/"35"/; s/"6\.1\.3"/"6.1.4"/' verify.sh
+          bash build.sh
+          cp "$HOME/workspace/apk-build/pg-otp/pg-otp-6.1.3-aligned.apk" app-614-aligned.apk
+          sed -i 's/android:versionCode="35"/android:versionCode="34"/; s/android:versionName="6.1.4"/android:versionName="6.1.3"/' AndroidManifest.xml
+          sed -i 's/"35"/"34"/; s/"6\.1\.4"/"6.1.3"/' verify.sh
+          export PATH="$HOME/workspace/apk-build/jdk17/bin:$PATH"
+          BT="$HOME/workspace/apk-build/android-sdk/build-tools/34.0.0"
+          keytool -genkeypair -keystore /tmp/debug.keystore -storepass debug123 -alias debug -keypass debug123 -keyalg RSA -keysize 2048 -validity 1 -dname "CN=CI Debug, OU=CI, O=CI, L=CI, ST=CI, C=SD"
+          "$BT/apksigner" sign --ks /tmp/debug.keystore --ks-pass pass:debug123 --key-pass pass:debug123 --ks-key-alias debug --out app-613-signed.apk app-613-aligned.apk
+          "$BT/apksigner" sign --ks /tmp/debug.keystore --ks-pass pass:debug123 --key-pass pass:debug123 --ks-key-alias debug --out app-614-signed.apk app-614-aligned.apk
+          python3 tools/make_patch.py app-613-signed.apk app-614-signed.apk patch-6.1.4.tkup --verify
+          python3 - <<'PYEOF'
+          import hashlib, json, os
+          def sha(p):
+              h = hashlib.sha256()
+              with open(p, 'rb') as f:
+                  for c in iter(lambda: f.read(1 << 20), b''): h.update(c)
+              return h.hexdigest()
+          manifest = {
+            "versionName": "6.1.4", "versionCode": 35,
+            "changes_en": ["Test update 6.1.4 (emulator only)", "In-app updater proof"],
+            "changes_ar": ["تحديث تجريبي 6.1.4 (للمحاكي فقط)", "إثبات المحدّث داخل التطبيق"],
+            "patchUrl": "https://raw.githubusercontent.com/bot403961-ctrl/taker-otp-pro-v5/6.1.0/docs/patch-6.1.4.tkup",
+            "patchSha256": sha("patch-6.1.4.tkup"),
+            "patchSize": os.path.getsize("patch-6.1.4.tkup"),
+            "patchBaseSha256": sha("app-613-signed.apk"),
+            "apkSha256": sha("app-614-signed.apk"),
+            "apkSize": os.path.getsize("app-614-signed.apk"),
+          }
+          json.dump(manifest, open("test-version.json", "w"), ensure_ascii=False, indent=2)
+          print("test manifest patch size:", manifest["patchSize"])
+          PYEOF
+          GITHUB_TOKEN=${{ secrets.GITHUB_TOKEN }} python3 tools/gh_upload.py docs/patch-6.1.4.tkup patch-6.1.4.tkup 6.1.0 "CI test patch 6.1.3 -> 6.1.4 (TKUP1)"
+          GITHUB_TOKEN=${{ secrets.GITHUB_TOKEN }} python3 tools/gh_upload.py docs/test-version.json test-version.json 6.1.0 "CI test manifest 6.1.4 (emulator updater proof)"
+          for i in $(seq 1 30); do curl -sf -o /dev/null "https://raw.githubusercontent.com/bot403961-ctrl/taker-otp-pro-v5/6.1.0/docs/test-version.json" && break; echo "waiting for test manifest to propagate ($i)"; sleep 2; done
+          curl -sf "https://raw.githubusercontent.com/bot403961-ctrl/taker-otp-pro-v5/6.1.0/docs/test-version.json"
 
       - name: Debug-sign the APK (throwaway key, generated in this job)
         run: |
           export PATH="$HOME/workspace/apk-build/jdk17/bin:$PATH"
           BT="$HOME/workspace/apk-build/android-sdk/build-tools/34.0.0"
-          keytool -genkeypair -keystore /tmp/debug.keystore -storepass debug123 -alias debug -keypass debug123 -keyalg RSA -keysize 2048 -validity 1 -dname "CN=CI Debug, OU=CI, O=CI, L=CI, ST=CI, C=SD"
-          "$BT/apksigner" sign --ks /tmp/debug.keystore --ks-pass pass:debug123 --key-pass pass:debug123 --ks-key-alias debug --out app-debug.apk "$HOME/workspace/apk-build/pg-otp/pg-otp-6.1.2-aligned.apk"
+          "$BT/apksigner" sign --ks /tmp/debug.keystore --ks-pass pass:debug123 --key-pass pass:debug123 --ks-key-alias debug --out app-debug.apk app-613-aligned.apk
           "$BT/apksigner" verify --verbose app-debug.apk
 
       - name: Boot emulator and test the app
@@ -800,6 +850,20 @@ jobs:
             grep -q 'Facebook' ui-fbtab.xml && grep -q 'FB TOOLS' ui-fbtab.xml && echo "OK FbTab" >> screen-results.txt || echo "FAIL FbTab" >> screen-results.txt
             LINE=$(sed 's/></>\n</g' ui-fbtab.xml | grep 'text="NUMBERS"' | tail -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping Numbers tab at $X,$Y"; adb shell input tap $X $Y; sleep 4; else echo "tab not found"; fi
             adb shell uiautomator dump /sdcard/ui-main.xml || true; adb pull /sdcard/ui-main.xml ./ui-main.xml || true
+            # ---------- WhatsApp floating window (6.1.3) ----------
+            # Sixth button in the floating row (content-desc
+            # float_whatsapp): real WhatsApp Web in a floating window.
+            # It defaults to desktop mode (WhatsApp Web needs a desktop
+            # UA for the link/QR page), so the toolbar must show
+            # "Desktop Mode: ON". Close it afterwards so the menu test
+            # below starts clean.
+            adb shell uiautomator dump /sdcard/ui-main.xml || true; adb pull /sdcard/ui-main.xml ./ui-main.xml || true
+            LINE=$(sed 's/></>\n</g' ui-main.xml | grep 'content-desc="float_whatsapp"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping float_whatsapp at $X,$Y"; adb shell input tap $X $Y; sleep 8; else echo "float_whatsapp button not found"; echo "FAIL WhatsAppFloat button" >> screen-results.txt; fi
+            adb shell screencap -p /sdcard/screen-whatsapp-float.png; adb pull /sdcard/screen-whatsapp-float.png ./screen-whatsapp-float.png || true
+            adb shell uiautomator dump /sdcard/ui-whatsapp-float.xml || true; adb pull /sdcard/ui-whatsapp-float.xml ./ui-whatsapp-float.xml || true
+            grep -q 'text="−"' ui-whatsapp-float.xml && grep -q 'Desktop Mode: ON' ui-whatsapp-float.xml && grep -q 'WhatsApp' ui-whatsapp-float.xml && echo "OK WhatsAppFloat" >> screen-results.txt || echo "FAIL WhatsAppFloat" >> screen-results.txt
+            LINE=$(sed 's/></>\n</g' ui-whatsapp-float.xml | grep 'text="×"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "closing WhatsApp window at $X,$Y"; adb shell input tap $X $Y; sleep 2; else echo "WhatsApp window close button not found"; fi
+            adb shell uiautomator dump /sdcard/ui-main.xml || true; adb pull /sdcard/ui-main.xml ./ui-main.xml || true
             LINE=$(sed 's/></>\n</g' ui-main.xml | grep 'text="FLOATING MENU"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping menu at $X,$Y"; adb shell input tap $X $Y; sleep 3; else echo "menu button not found"; echo "FAIL FloatMenu button" >> screen-results.txt; fi
             adb shell screencap -p /sdcard/screen-floatmenu.png
             adb pull /sdcard/screen-floatmenu.png ./screen-floatmenu.png || true
@@ -822,6 +886,29 @@ jobs:
             adb pull /sdcard/ui-floatmenu-open.xml ./ui-floatmenu-open.xml || true
             adb shell dumpsys window windows > windows-floatmenu-open.txt || true
             python3 /tmp/bubble_parse.py windows-floatmenu-open.txt menu-edge.txt menu-center.txt FloatMenu menu || true
+            # ---------- In-app updater test (6.1.3) ----------
+            # Relaunch with the test manifest override: the app must show
+            # the update notice IMMEDIATELY, naming the test changes.
+            # Tapping Download must fetch ONLY the small TKUP1 patch,
+            # verify it, rebuild the APK, and reach the install step
+            # (UPDATE_INSTALL_SESSION_COMMITTED in logcat). The install
+            # screen itself is dismissed with BACK — the emulator must
+            # not actually install 6.1.4 over the test build.
+            adb shell appops set --uid com.unlimitade.sumonarif REQUEST_INSTALL_PACKAGES allow || true
+            adb shell am force-stop com.unlimitade.sumonarif || true
+            sleep 2
+            adb shell am start -n com.unlimitade.sumonarif/.MainActivity -e update_manifest_url "https://raw.githubusercontent.com/bot403961-ctrl/taker-otp-pro-v5/6.1.0/docs/test-version.json" || true
+            sleep 12
+            adb shell uiautomator dump /sdcard/ui-update-notice.xml || true
+            adb pull /sdcard/ui-update-notice.xml ./ui-update-notice.xml || true
+            adb shell screencap -p /sdcard/screen-update-notice.png
+            adb pull /sdcard/screen-update-notice.png ./screen-update-notice.png || true
+            grep -q 'Test update 6.1.4' ui-update-notice.xml && grep -q 'Download update' ui-update-notice.xml && echo "OK UpdateNotice" >> screen-results.txt || echo "FAIL UpdateNotice" >> screen-results.txt
+            LINE=$(sed 's/></>\n</g' ui-update-notice.xml | grep 'text="Download update"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping Download update at $X,$Y"; adb shell input tap $X $Y; sleep 15; else echo "Download update button not found in update notice"; echo "FAIL UpdatePatch button" >> screen-results.txt; fi
+            adb shell logcat -d > logcat-update.txt || true
+            grep -q 'UPDATE_PATCH_DOWNLOADED' logcat-update.txt && grep -q 'UPDATE_APK_SHA_OK' logcat-update.txt && grep -q 'UPDATE_INSTALL_SESSION_COMMITTED' logcat-update.txt && echo "OK UpdatePatch" >> screen-results.txt || echo "FAIL UpdatePatch" >> screen-results.txt
+            adb shell input keyevent 4; sleep 2
+            echo "UPDATER TEST DONE"
             adb logcat -d > logcat.txt || true
             # App-scoped: a FATAL EXCEPTION counts only when its crash block names
             # our process (Process: com.unlimitade.sumonarif). The UiAutomator
@@ -852,12 +939,41 @@ jobs:
             : > screen-results-ar.txt
             grep -q 'احصل على رقم يدويًا' ui-main-ar.xml && grep -q 'الأرقام' ui-main-ar.xml && grep -q 'الأدوات' ui-main-ar.xml && grep -q 'النوافذ العائمة' ui-main-ar.xml && echo "OK ArMain" >> screen-results-ar.txt || echo "FAIL ArMain" >> screen-results-ar.txt
             grep -q 'GET NUMBER MANUALLY' ui-main-ar.xml && echo "FAIL ArMainEnglishLeft" >> screen-results-ar.txt || echo "OK ArMainNoEnglish" >> screen-results-ar.txt
+            # ---------- Dark / light toggle (6.1.3, Arabic UI) ----------
+            # The quick toggle sits in the service-card header: in light
+            # mode it reads "الوضع النهاري"; tapping it switches the
+            # whole app to dark (button then reads "الوضع الليلي") and
+            # the choice persists. Screenshot both modes, then back to
+            # light so the rest of the tour is unaffected.
+            adb shell uiautomator dump /sdcard/ui-main-ar.xml || true; adb pull /sdcard/ui-main-ar.xml ./ui-main-ar.xml || true
+            LINE=$(sed 's/></>\n</g' ui-main-ar.xml | grep 'text="الوضع النهاري"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping light-mode toggle at $X,$Y"; adb shell input tap $X $Y; sleep 4; else echo "light-mode toggle not found (already dark?)"; echo "FAIL DarkToggleAr button" >> screen-results.txt; fi
+            adb shell uiautomator dump /sdcard/ui-main-ar-dark.xml || true; adb pull /sdcard/ui-main-ar-dark.xml ./ui-main-ar-dark.xml || true
+            adb shell screencap -p /sdcard/screen-main-ar-dark.png; adb pull /sdcard/screen-main-ar-dark.png ./screen-main-ar-dark.png || true
+            grep -q 'text="الوضع الليلي"' ui-main-ar-dark.xml && echo "OK DarkToggleAr" >> screen-results.txt || echo "FAIL DarkToggleAr" >> screen-results.txt
+            LINE=$(sed 's/></>\n</g' ui-main-ar-dark.xml | grep 'text="الوضع الليلي"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping dark-mode toggle back at $X,$Y"; adb shell input tap $X $Y; sleep 4; else echo "dark-mode toggle not found"; fi
+            adb shell uiautomator dump /sdcard/ui-main-ar.xml || true; adb pull /sdcard/ui-main-ar.xml ./ui-main-ar.xml || true
+            adb shell screencap -p /sdcard/screen-main-ar-light.png; adb pull /sdcard/screen-main-ar-light.png ./screen-main-ar-light.png || true
+            grep -q 'text="الوضع النهاري"' ui-main-ar.xml && echo "OK LightToggleAr" >> screen-results.txt || echo "FAIL LightToggleAr" >> screen-results.txt
             LINE=$(sed 's/></>\n</g' ui-main-ar.xml | grep 'text="فيسبوك"' | tail -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping Facebook tab (AR) at $X,$Y"; adb shell input tap $X $Y; sleep 4; else echo "Facebook tab (AR) not found"; echo "FAIL ArFbTab" >> screen-results-ar.txt; fi
             adb shell uiautomator dump /sdcard/ui-fbtab-ar.xml || true
             adb pull /sdcard/ui-fbtab-ar.xml ./ui-fbtab-ar.xml || true
             adb shell screencap -p /sdcard/screen-fbtab-ar.png
             adb pull /sdcard/screen-fbtab-ar.png ./screen-fbtab-ar.png || true
             grep -q 'حفظ ملفات تعريف الارتباط' ui-fbtab-ar.xml && grep -q 'أدوات فيسبوك' ui-fbtab-ar.xml && echo "OK ArFbTab" >> screen-results-ar.txt || echo "FAIL ArFbTab" >> screen-results-ar.txt
+            # ---------- Updater notice in Arabic (6.1.3) ----------
+            # Same test manifest, now in Arabic UI: the notice must name
+            # the test changes in Arabic. Dismiss with BACK (the English
+            # run already proved the download + install flow).
+            adb shell am force-stop com.unlimitade.sumonarif || true
+            sleep 2
+            adb shell am start -n com.unlimitade.sumonarif/.MainActivity -e update_manifest_url "https://raw.githubusercontent.com/bot403961-ctrl/taker-otp-pro-v5/6.1.0/docs/test-version.json" || true
+            sleep 12
+            adb shell uiautomator dump /sdcard/ui-update-notice-ar.xml || true
+            adb pull /sdcard/ui-update-notice-ar.xml ./ui-update-notice-ar.xml || true
+            adb shell screencap -p /sdcard/screen-update-notice-ar.png
+            adb pull /sdcard/screen-update-notice-ar.png ./screen-update-notice-ar.png || true
+            grep -q 'تحديث تجريبي 6.1.4' ui-update-notice-ar.xml && grep -q 'تنزيل التحديث' ui-update-notice-ar.xml && echo "OK UpdateNoticeAr" >> screen-results.txt || echo "FAIL UpdateNoticeAr" >> screen-results.txt
+            adb shell input keyevent 4; sleep 2
             cat screen-results-ar.txt
             grep -q '^FAIL' screen-results-ar.txt && cat screen-results-ar.txt >> screen-results.txt || true
             echo "ARABIC LOCALE CHECK DONE"
@@ -952,6 +1068,10 @@ jobs:
               note("Strongest range now" not in d, "Main screen has no Service/Strongest line")
               note("GET NUMBER MANUALLY" in d, "Main screen shows Get Number Manually")
               note("FACEBOOK" in d, "Main screen shows Facebook service button")
+              note("Choose a service" in d, "Main screen: service section labelled 'Choose a service' (6.1.3)")
+              note("Live ranges" in d, "Main screen: ranges section labelled 'Live ranges' (6.1.3)")
+              note("Instagram" in d, "Main screen: Instagram-on-Facebook hint shown (6.1.3)")
+              note("WhatsApp" in d, "Main screen: WhatsApp floating-window button shown (6.1.3)")
               open("mainscreen-check.txt", "w").write(
                   "title_absent=" + str("TAKER OTP Pro" not in d)
                   + " ready_absent=" + str("Ready" not in d)
@@ -978,8 +1098,10 @@ jobs:
                   m = re.search(r'text="([^"]*)"', n)
                   return m.group(1) if m else ""
               chips = [(txt(n), bnds(n)) for n in nodes
-                       if re.match(r'^\d+XXX$', txt(n)) and bnds(n)]
+                       if re.match(r'^(?:[\U0001F1E6-\U0001F1FF]{2} )?\d+XXX$', txt(n)) and bnds(n)]
               note(len(chips) >= 2, f"Range chips present: {len(chips)}")
+              note(any(any('\U0001F1E6' <= c <= '\U0001F1FF' for c in t) for t, _ in chips),
+                   "Range chips carry country flags (6.1.3: not the signal icon)")
               if chips:
                   tops = [b[1] for _, b in chips]
                   widths = [b[2] - b[0] for _, b in chips]
@@ -997,6 +1119,9 @@ jobs:
                        f"Get Number button compact+centered (w={w} cx={cx})")
               else:
                   note(False, "Get Number Manually button not found in main dump")
+              agent_nodes = [bnds(n) for n in nodes if txt(n) == "AGENT" and bnds(n)]
+              note(len(agent_nodes) >= 1 and all(b[1] > 1800 for b in agent_nodes),
+                   f"Live tabs row has no Agent button (AGENT only in the tab bar: {agent_nodes})")
               open("ranges-check.txt", "w").write(
                   f"chips={len(chips)} tops={[b[1] for _, b in chips]} "
                   f"widths={[b[2]-b[0] for _, b in chips]} getbtn={gb}\n")
@@ -1270,7 +1395,8 @@ jobs:
           if os.path.exists("ui-main-ar.xml"):
               d = open("ui-main-ar.xml", encoding="utf-8", errors="replace").read()
               for lbl in ["احصل على رقم يدويًا", "الأرقام", "الأدوات",
-                          "الوكيل", "النوافذ العائمة"]:
+                          "الوكيل", "النوافذ العائمة", "اختر الخدمة",
+                          "النطاقات الحية", "إنستغرام", "الوضع النهاري"]:
                   note(lbl in d, f"Arabic main: {lbl} present")
               note("GET NUMBER MANUALLY" not in d,
                    "Arabic main: no English Get Number button left")
@@ -1282,6 +1408,39 @@ jobs:
                   note(lbl in d, f"Arabic FB tab: {lbl} present")
           else:
               note(False, "Arabic FB tab dump missing (ui-fbtab-ar.xml)")
+          # --- 6.1.3 updater: notice + small patch + install step.
+          _log = open("logcat.txt", encoding="utf-8", errors="replace").read() if os.path.exists("logcat.txt") else ""
+          if os.path.exists("ui-update-notice.xml"):
+              d = open("ui-update-notice.xml", encoding="utf-8", errors="replace").read()
+              note("Test update 6.1.4" in d, "Update notice names the test changes (English)")
+              note("Download update" in d, "Update notice has a Download button (English)")
+          else:
+              note(False, "Update notice dump missing (ui-update-notice.xml)")
+          if os.path.exists("ui-update-notice-ar.xml"):
+              d = open("ui-update-notice-ar.xml", encoding="utf-8", errors="replace").read()
+              note("تحديث تجريبي 6.1.4" in d, "Update notice names the test changes (Arabic)")
+              note("تنزيل التحديث" in d, "Update notice has a Download button (Arabic)")
+          else:
+              note(False, "Arabic update notice dump missing (ui-update-notice-ar.xml)")
+          for marker in ["UPDATE_PATCH_DOWNLOADED", "UPDATE_APK_SHA_OK",
+                         "UPDATE_INSTALL_SESSION_COMMITTED"]:
+              note(marker in _log, f"Updater logcat marker present: {marker}")
+          if os.path.exists("patch-6.1.4.tkup"):
+              ps = os.path.getsize("patch-6.1.4.tkup")
+              note(ps < 100000, f"TKUP1 patch is small: {ps} bytes (full APK ~276KB)")
+          else:
+              note(False, "Test patch file missing (patch-6.1.4.tkup)")
+          # --- 6.1.3 OTP text inspection: when a live arrival was
+          # observed, the code must have come from the message text.
+          if os.path.exists("screen-results.txt"):
+              res2 = open("screen-results.txt").read()
+              if "OK AgentLiveArrival" in res2:
+                  if "CODE_FROM_MESSAGE_TEXT" in _log:
+                      note(True, "OTP code came from the inspected message text")
+                  elif "CODE_FROM_CODE_FIELD" in _log:
+                      print("INFO code came from the server code field — the API returned no message text to inspect")
+                  else:
+                      print("INFO live arrival observed but no code-source marker in logcat")
           # --- Screen results: any FAIL line fails the job.
           if os.path.exists("screen-results.txt"):
               res = open("screen-results.txt").read()
@@ -1307,7 +1466,9 @@ jobs:
                           "OK FloatRestore", "OK FloatBubbleEdge", "OK FloatBubbleSnap",
                           "OK FloatMenu",
                           "OK TempMailWindow", "OK TempMailSiteLoad",
-                          "OK TempMailSitesBack"]
+                          "OK TempMailSitesBack",
+                          "OK WhatsAppFloat", "OK UpdateNotice", "OK UpdatePatch",
+                          "OK UpdateNoticeAr", "OK DarkToggleAr", "OK LightToggleAr"]
               for m in required:
                   note(m in res2, f"Automation marker present: {m}")
               if "FAIL AgentWatchNoFeed" not in res2:
@@ -1354,6 +1515,18 @@ jobs:
             screen-results.txt
             screen-results-ar.txt
             screen-main-ar.png
+            screen-whatsapp-float.png
+            ui-whatsapp-float.xml
+            screen-update-notice.png
+            ui-update-notice.xml
+            screen-update-notice-ar.png
+            ui-update-notice-ar.xml
+            screen-main-ar-dark.png
+            ui-main-ar-dark.xml
+            screen-main-ar-light.png
+            test-version.json
+            patch-6.1.4.tkup
+            logcat-update.txt
             ui-main-ar.xml
             screen-fbtab.png
             ui-fbtab.xml
