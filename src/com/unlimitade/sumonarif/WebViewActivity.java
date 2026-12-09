@@ -66,7 +66,7 @@ public class WebViewActivity extends Activity {
         TextView titleView = new TextView(this);
         titleView.setText(title);
         titleView.setTextColor(0xFFFFFFFF);
-        titleView.setTextSize(16);
+        titleView.setTextSize(14);
         titleView.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
@@ -89,7 +89,7 @@ public class WebViewActivity extends Activity {
 
         statusView = new TextView(this);
         statusView.setText(Lang.t("Loading..."));
-        statusView.setTextSize(13);
+        statusView.setTextSize(10);
         statusView.setTextColor(0xFF4B5563);
         statusView.setPadding(dp(12), dp(6), dp(12), dp(6));
         root.addView(statusView);
