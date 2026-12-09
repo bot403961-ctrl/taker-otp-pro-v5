@@ -78,8 +78,8 @@ public class FloatWindow {
     private final int MUTED;
     private final int FAINT;
     private final int BORDER;
-    private static final int CLOSE_RED = 0xFFEF4444;
-    private static final int ACCENT = 0xFF2563EB;
+    private static final int CLOSE_RED = 0xFFB91C1C; // one danger red
+    private static final int ACCENT = 0xFF1A2448; // navy primary
 
     private final Context ctx;
     private final WindowManager wm;
