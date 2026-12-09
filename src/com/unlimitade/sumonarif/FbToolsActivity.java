@@ -47,7 +47,7 @@ public class FbToolsActivity extends Activity {
             "https://accountscenter.facebook.com";
 
     private static final String[] VARIANT_NAMES = {
-            "Facebook", "Facebook Signup", "Facebook Basic", "Instagram"};
+            Lang.t("Facebook"), Lang.t("Facebook Signup"), Lang.t("Facebook Basic"), Lang.t("Instagram")};
     private static final String[] VARIANT_URLS = {
             "https://m.facebook.com",
             "https://m.facebook.com/reg",
@@ -73,7 +73,7 @@ public class FbToolsActivity extends Activity {
         root.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         scroll.addView(root);
 
-        TextView title = UiKit.title(this, "Facebook Tools");
+        TextView title = UiKit.title(this, Lang.t("Facebook Tools"));
         root.addView(title);
 
         statusView = UiKit.label(this, "");
@@ -81,20 +81,20 @@ public class FbToolsActivity extends Activity {
         root.addView(statusView);
 
         // ---------- Cookies (3): save / read + saved sets ----------
-        LinearLayout cookiesCard = section("Cookies");
-        cookiesCard.addView(UiKit.label(this, "Saved cookies"));
-        cookieView = UiKit.body(this, "No cookies read yet");
+        LinearLayout cookiesCard = section(Lang.t("Cookies"));
+        cookiesCard.addView(UiKit.label(this, Lang.t("Saved cookies")));
+        cookieView = UiKit.body(this, Lang.t("No cookies read yet"));
         cookieView.setPadding(0, UiKit.dp(this, 4), 0, UiKit.dp(this, 4));
         cookiesCard.addView(cookieView);
 
         nameField = new EditText(this);
-        nameField.setHint("Cookie set name (e.g. account 1)");
+        nameField.setHint(Lang.t("Cookie set name (e.g. account 1)"));
         nameField.setTextSize(12);
         cookiesCard.addView(nameField);
 
         LinearLayout row1 = UiKit.row(this);
         row1.setPadding(0, UiKit.dp(this, 4), 0, UiKit.dp(this, 8));
-        Button saveBtn = UiKit.iconButton(this, "Save Cookies",
+        Button saveBtn = UiKit.iconButton(this, Lang.t("Save Cookies"),
                 UiKit.BLUE, 0xFFFFFFFF, "cookie", 0xFFFFFFFF);
         saveBtn.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -102,7 +102,7 @@ public class FbToolsActivity extends Activity {
                 saveCookies();
             }
         });
-        Button readBtn = UiKit.iconButton(this, "Read Cookies",
+        Button readBtn = UiKit.iconButton(this, Lang.t("Read Cookies"),
                 UiKit.CHIP_OFF, UiKit.INK, "eye", UiKit.INK);
         readBtn.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -120,10 +120,10 @@ public class FbToolsActivity extends Activity {
         root.addView(cookiesCard);
 
         // ---------- Account (4) (20) (13) (14) ----------
-        LinearLayout accountCard = section("Account");
+        LinearLayout accountCard = section(Lang.t("Account"));
         LinearLayout row2 = UiKit.row(this);
         row2.setPadding(0, UiKit.dp(this, 4), 0, UiKit.dp(this, 8));
-        Button uidBtn = UiKit.iconButton(this, "Copy UID",
+        Button uidBtn = UiKit.iconButton(this, Lang.t("Copy UID"),
                 UiKit.CHIP_OFF, UiKit.INK, "link", UiKit.INK);
         uidBtn.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -131,7 +131,7 @@ public class FbToolsActivity extends Activity {
                 copyUid();
             }
         });
-        Button devBtn = UiKit.iconButton(this, "Copy Device Info",
+        Button devBtn = UiKit.iconButton(this, Lang.t("Copy Device Info"),
                 UiKit.CHIP_OFF, UiKit.INK, "info", UiKit.INK);
         devBtn.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -143,13 +143,13 @@ public class FbToolsActivity extends Activity {
         UiKit.addWeighted(row2, devBtn, this);
         accountCard.addView(row2);
 
-        Button accBtn = UiKit.iconButton(this, "Accounts Center",
+        Button accBtn = UiKit.iconButton(this, Lang.t("Accounts Center"),
                 UiKit.CHIP_OFF, UiKit.INK, "user", UiKit.INK);
         accBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 prefs.edit().putString("fb_custom_url", ACC_CENTER_URL).apply();
-                setStatus("Accounts Center will load on next start");
+                setStatus(Lang.t("Accounts Center will load on next start"));
             }
         });
         LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(
@@ -161,7 +161,7 @@ public class FbToolsActivity extends Activity {
 
         // (14) Save 2FA lives in the Authenticator screen (TotpActivity)
         // — this button opens it from the Account group.
-        Button save2faBtn = UiKit.iconButton(this, "Save 2FA",
+        Button save2faBtn = UiKit.iconButton(this, Lang.t("Save 2FA"),
                 UiKit.CHIP_OFF, UiKit.INK, "key", UiKit.INK);
         save2faBtn.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -179,8 +179,8 @@ public class FbToolsActivity extends Activity {
         root.addView(accountCard);
 
         // ---------- Browser (7) (8) (12) ----------
-        LinearLayout browserCard = section("Browser");
-        browserCard.addView(UiKit.label(this, "Facebook site variant"));
+        LinearLayout browserCard = section(Lang.t("Browser"));
+        browserCard.addView(UiKit.label(this, Lang.t("Facebook site variant")));
         LinearLayout varRowA = UiKit.row(this);
         varRowA.setPadding(0, UiKit.dp(this, 4), 0, UiKit.dp(this, 4));
         LinearLayout varRowB = UiKit.row(this);
@@ -203,12 +203,12 @@ public class FbToolsActivity extends Activity {
         browserCard.addView(varRowB);
         paintVariants();
 
-        browserCard.addView(UiKit.label(this, "Load URL manually"));
+        browserCard.addView(UiKit.label(this, Lang.t("Load URL manually")));
         urlField = new EditText(this);
         urlField.setHint("https://...");
         urlField.setTextSize(12);
         browserCard.addView(urlField);
-        Button saveUrlBtn = UiKit.iconButton(this, "Save URL — loads on next start",
+        Button saveUrlBtn = UiKit.iconButton(this, Lang.t("Save URL — loads on next start"),
                 UiKit.BLUE, 0xFFFFFFFF, "save", 0xFFFFFFFF);
         saveUrlBtn.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -223,7 +223,7 @@ public class FbToolsActivity extends Activity {
         saveUrlBtn.setLayoutParams(ulp);
         browserCard.addView(saveUrlBtn);
 
-        desktopBtn = UiKit.iconButton(this, "Desktop Mode: OFF",
+        desktopBtn = UiKit.iconButton(this, Lang.t("Desktop Mode: OFF"),
                 UiKit.CHIP_OFF, UiKit.INK, "globe", UiKit.INK);
         desktopBtn.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -237,10 +237,10 @@ public class FbToolsActivity extends Activity {
 
         // ---------- Authenticator (27): its own section, full-width
         // blue button so it is clearly visible, not buried. ----------
-        LinearLayout authCard = section("Authenticator");
+        LinearLayout authCard = section(Lang.t("Authenticator"));
         authCard.addView(UiKit.label(this,
-                "Generate 2FA codes from your saved secrets"));
-        Button totpBtn = UiKit.iconButton(this, "Open Authenticator (TOTP)",
+                Lang.t("Generate 2FA codes from your saved secrets")));
+        Button totpBtn = UiKit.iconButton(this, Lang.t("Open Authenticator (TOTP)"),
                 UiKit.BLUE, 0xFFFFFFFF, "key", 0xFFFFFFFF);
         totpBtn.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -297,28 +297,28 @@ public class FbToolsActivity extends Activity {
     private void readCookies() {
         String c = fbCookies();
         if (c.length() == 0) {
-            cookieView.setText("No Facebook cookies — log in to Facebook first");
-            setStatus("No cookies found");
+            cookieView.setText(Lang.t("No Facebook cookies — log in to Facebook first"));
+            setStatus(Lang.t("No cookies found"));
             return;
         }
         cookieView.setText(c);
-        setStatus("Cookies read (" + c.length() + " chars)");
+        setStatus(Lang.tf("Cookies read (%d chars)", c.length()));
     }
 
     private void saveCookies() {
         String name = nameField.getText().toString().trim();
         if (name.length() == 0) {
-            UiKit.toast(this, "Type a name for this cookie set first");
+            UiKit.toast(this, Lang.t("Type a name for this cookie set first"));
             return;
         }
         String c = fbCookies();
         if (c.length() == 0) {
-            UiKit.toastLong(this, "No Facebook cookies to save — log in to Facebook first");
+            UiKit.toastLong(this, Lang.t("No Facebook cookies to save — log in to Facebook first"));
             return;
         }
         prefs.edit().putString("cookie_" + name, c).apply();
         nameField.setText("");
-        setStatus("Cookie set saved: " + name);
+        setStatus(Lang.tf("Cookie set saved: %s", name));
         refreshSavedList();
     }
 
@@ -337,7 +337,7 @@ public class FbToolsActivity extends Activity {
                     0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
             t.setLayoutParams(tlp);
             row.addView(t);
-            Button restoreBtn = UiKit.iconButton(this, "Restore",
+            Button restoreBtn = UiKit.iconButton(this, Lang.t("Restore"),
                     UiKit.CHIP_OFF, UiKit.INK, "refresh", UiKit.INK);
             restoreBtn.setOnClickListener(new View.OnClickListener() {
                 @Override
@@ -345,13 +345,13 @@ public class FbToolsActivity extends Activity {
                     restoreCookies(name);
                 }
             });
-            Button delBtn = UiKit.iconButton(this, "Delete",
+            Button delBtn = UiKit.iconButton(this, Lang.t("Delete"),
                     UiKit.RED_BG, UiKit.RED, "trash", UiKit.RED);
             delBtn.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
                     prefs.edit().remove("cookie_" + name).apply();
-                    setStatus("Deleted cookie set: " + name);
+                    setStatus(Lang.tf("Deleted cookie set: %s", name));
                     refreshSavedList();
                 }
             });
@@ -360,7 +360,7 @@ public class FbToolsActivity extends Activity {
             savedList.addView(row);
         }
         if (!any) {
-            TextView t = UiKit.label(this, "No saved cookie sets yet");
+            TextView t = UiKit.label(this, Lang.t("No saved cookie sets yet"));
             savedList.addView(t);
         }
     }
@@ -368,7 +368,7 @@ public class FbToolsActivity extends Activity {
     private void restoreCookies(String name) {
         String c = prefs.getString("cookie_" + name, "");
         if (c.length() == 0) {
-            UiKit.toast(this, "That cookie set is empty");
+            UiKit.toast(this, Lang.t("That cookie set is empty"));
             return;
         }
         try {
@@ -379,9 +379,9 @@ public class FbToolsActivity extends Activity {
                 if (parts[i].length() > 0) cm.setCookie(FB_URL, parts[i]);
             }
             cm.flush();
-            setStatus("Cookies restored: " + name + " — reload the Facebook page to use them");
+            setStatus(Lang.tf("Cookies restored: %s — reload the Facebook page to use them", name));
         } catch (Exception e) {
-            setStatus("Restore failed: " + e.getClass().getSimpleName());
+            setStatus(Lang.t("Restore failed: ") + e.getClass().getSimpleName());
         }
     }
 
@@ -389,7 +389,7 @@ public class FbToolsActivity extends Activity {
     private void copyUid() {
         String c = fbCookies();
         if (c.length() == 0) {
-            UiKit.toastLong(this, "Log in to Facebook first");
+            UiKit.toastLong(this, Lang.t("Log in to Facebook first"));
             return;
         }
         String[] parts = c.split(";");
@@ -398,23 +398,23 @@ public class FbToolsActivity extends Activity {
             if (p.startsWith("c_user=")) {
                 String uid = p.substring("c_user=".length()).trim();
                 if (uid.length() > 0) {
-                    UiKit.copyText(this, uid, "UID copied: " + uid);
+                    UiKit.copyText(this, uid, Lang.tf("UID copied: %s", uid));
                     return;
                 }
             }
         }
-        UiKit.toastLong(this, "Log in to Facebook first");
+        UiKit.toastLong(this, Lang.t("Log in to Facebook first"));
     }
 
     /** (20) Device info, plain text, copied to clipboard. */
     private void copyDeviceInfo() {
-        String info = "Model: " + Build.MODEL
-                + "\nManufacturer: " + Build.MANUFACTURER
-                + "\nAndroid: " + Build.VERSION.RELEASE
+        String info = Lang.t("Model: ") + Build.MODEL
+                + Lang.t("\nManufacturer: ") + Build.MANUFACTURER
+                + Lang.t("\nAndroid: ") + Build.VERSION.RELEASE
                 + " (SDK " + Build.VERSION.SDK_INT + ")"
-                + "\nDevice: " + Build.DEVICE
-                + "\nBrand: " + Build.BRAND;
-        UiKit.copyText(this, info, "Device info copied");
+                + Lang.t("\nDevice: ") + Build.DEVICE
+                + Lang.t("\nBrand: ") + Build.BRAND;
+        UiKit.copyText(this, info, Lang.t("Device info copied"));
     }
 
     private void setVariant(int idx) {
@@ -423,7 +423,7 @@ public class FbToolsActivity extends Activity {
                 .remove("fb_custom_url")
                 .apply();
         paintVariants();
-        setStatus(VARIANT_NAMES[idx] + " will load on next start");
+        setStatus(Lang.tf("%s will load on next start", VARIANT_NAMES[idx]));
     }
 
     private void paintVariants() {
@@ -440,27 +440,27 @@ public class FbToolsActivity extends Activity {
     private void saveCustomUrl() {
         String u = urlField.getText().toString().trim();
         if (u.length() == 0) {
-            UiKit.toast(this, "Type a URL first");
+            UiKit.toast(this, Lang.t("Type a URL first"));
             return;
         }
         if (!u.startsWith("http://") && !u.startsWith("https://")) {
             u = "https://" + u;
         }
         prefs.edit().putString("fb_custom_url", u).apply();
-        setStatus("Saved — will load once on next start: " + u);
+        setStatus(Lang.t("Saved — will load once on next start: ") + u);
     }
 
     private void toggleDesktop() {
         boolean on = !prefs.getBoolean("web_desktop_ua", false);
         prefs.edit().putBoolean("web_desktop_ua", on).apply();
         paintDesktop();
-        setStatus(on ? "Desktop mode ON — applies on next start"
-                : "Desktop mode OFF — mobile view on next start");
+        setStatus(on ? Lang.t("Desktop mode ON — applies on next start")
+                : Lang.t("Desktop mode OFF — mobile view on next start"));
     }
 
     private void paintDesktop() {
         boolean on = prefs.getBoolean("web_desktop_ua", false);
-        desktopBtn.setText(on ? "Desktop Mode: ON" : "Desktop Mode: OFF");
+        desktopBtn.setText(on ? Lang.t("Desktop Mode: ON") : Lang.t("Desktop Mode: OFF"));
         desktopBtn.setBackground(on
                 ? UiKit.pillBg(this, UiKit.BLUE)
                 : UiKit.pillBg(this, UiKit.CHIP_OFF));
