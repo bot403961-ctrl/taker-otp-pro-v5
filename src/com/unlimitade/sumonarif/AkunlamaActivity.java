@@ -51,10 +51,10 @@ public class AkunlamaActivity extends Activity {
 
         numberField = new EditText(this);
         numberField.setHint(Lang.t("Number, e.g. 38267966485"));
-        numberField.setTextSize(12);
+        numberField.setTextSize(10);
         root.addView(numberField);
 
-        Button checkBtn = UiKit.iconButton(this, Lang.t("Check Code"),
+        Button checkBtn = UiKit.iconButton(this, Lang.t("Check"),
                 UiKit.BLUE, 0xFFFFFFFF, "search", 0xFFFFFFFF);
         checkBtn.setOnClickListener(new View.OnClickListener() {
             @Override
