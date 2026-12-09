@@ -135,7 +135,15 @@ public class MainActivity extends Activity {
     private int chosenService = 0;
 
     // Views.
-    private LinearLayout chipsRow;
+    private LinearLayout chipsGrid;
+    // Tabbed navigation (6.1.2): Tab 1 Numbers + Tab 2 Facebook are
+    // switchable views here; Tab 3 Agent / Tab 4 Tools open the
+    // existing activities and return to Numbers.
+    private android.widget.ScrollView numbersView;
+    private LinearLayout facebookView;
+    private Button[] tabBtns = new Button[0];
+    private int currentTab = 0;
+    private boolean returnToNumbers = false;
     private Button[] chipBtns = new Button[0];
     private Button[] serviceBtns = new Button[2];
     private TextView cardNumberView;
@@ -187,7 +195,13 @@ public class MainActivity extends Activity {
         if (cp.length() > 0) {
             selectedChipPrefix = cp;
             paintChips();
-            setStatus("Range selected from console: " + cp);
+            setStatus(Lang.tf("Range selected from console: %s", cp));
+        }
+        // Tab 3/4 (Agent/Tools) open their activities; coming back
+        // always lands on the Numbers tab.
+        if (returnToNumbers) {
+            returnToNumbers = false;
+            showTab(0);
         }
     }
 
@@ -209,9 +223,9 @@ public class MainActivity extends Activity {
                 paintServices();
                 pickStrongestRange();
                 AgentLog.append(this,
-                        "Agent chat: taking a "
+                        Lang.t("Agent chat: taking a ")
                         + ("facebook".equals(svc) ? "Facebook" : "WhatsApp")
-                        + " number - waiting for the strongest range");
+                        + Lang.t(" number - waiting for the strongest range"));
                 uiHandler.postDelayed(new Runnable() {
                     @Override
                     public void run() {
@@ -225,7 +239,7 @@ public class MainActivity extends Activity {
                     }
                 }, 27000);
             } else {
-                AgentLog.append(this, "Agent chat: taking a new number");
+                AgentLog.append(this, Lang.t("Agent chat: taking a new number"));
                 getNumberManual();
                 uiHandler.postDelayed(new Runnable() {
                     @Override
@@ -237,71 +251,71 @@ public class MainActivity extends Activity {
         } else if ("delete_number".equals(cmd)) {
             int filled = firstFilledSlot();
             if (filled < 0) {
-                AgentLog.append(this, "Agent chat: no number to delete");
-                toast("No number to delete");
+                AgentLog.append(this, Lang.t("Agent chat: no number to delete"));
+                toast(Lang.t("No number to delete"));
                 return;
             }
             activeSlot = filled;
             final String num = slots[filled].number;
-            AgentLog.append(this, "Agent chat: deleting +" + num);
+            AgentLog.append(this, Lang.t("Agent chat: deleting +") + num);
             deleteNumber();
             uiHandler.postDelayed(new Runnable() {
                 @Override
                 public void run() {
                     if (slotHasNumber(num)) {
                         AgentLog.append(MainActivity.this,
-                                "Agent chat: could not delete +" + num
-                                + " - see the status line");
+                                Lang.t("Agent chat: could not delete +") + num
+                                + Lang.t(" - see the status line"));
                     } else {
                         AgentLog.append(MainActivity.this,
-                                "Agent chat: number +" + num + " deleted");
+                                Lang.t("Agent chat: number +") + num + Lang.t(" deleted"));
                     }
                 }
             }, 18000);
         } else if ("change_number".equals(cmd)) {
             int filled = firstFilledSlot();
             if (filled < 0) {
-                AgentLog.append(this, "Agent chat: no number to change");
-                toast("No number to change");
+                AgentLog.append(this, Lang.t("Agent chat: no number to change"));
+                toast(Lang.t("No number to change"));
                 return;
             }
             activeSlot = filled;
             final String num = slots[filled].number;
-            AgentLog.append(this, "Agent chat: changing number +" + num);
+            AgentLog.append(this, Lang.t("Agent chat: changing number +") + num);
             changeTabNumber();
             uiHandler.postDelayed(new Runnable() {
                 @Override
                 public void run() {
                     if (slotHasNumber(num)) {
                         AgentLog.append(MainActivity.this,
-                                "Agent chat: could not change +" + num
-                                + " - see the status line");
+                                Lang.t("Agent chat: could not change +") + num
+                                + Lang.t(" - see the status line"));
                     } else {
                         AgentLog.append(MainActivity.this,
-                                "Agent chat: number changed (old +" + num
-                                + " gone)");
+                                Lang.t("Agent chat: number changed (old +") + num
+                                + Lang.t(" gone)"));
                     }
                 }
             }, 40000);
         } else if ("clear_tabs".equals(cmd)) {
-            AgentLog.append(this, "Agent chat: clearing all tabs");
+            AgentLog.append(this, Lang.t("Agent chat: clearing all tabs"));
             clearAllTabs();
             uiHandler.postDelayed(new Runnable() {
                 @Override
                 public void run() {
                     if (countLiveSlots() == 0) {
                         AgentLog.append(MainActivity.this,
-                                "Agent chat: all tabs cleared");
+                                Lang.t("Agent chat: all tabs cleared"));
                     } else {
                         AgentLog.append(MainActivity.this,
-                                "Agent chat: could not clear all tabs - "
-                                + "see the status line");
+                                Lang.t("Agent chat: could not clear all tabs - ")
+                                + Lang.t("see the status line"));
                     }
                 }
             }, 35000);
         } else {
             AgentLog.append(this,
-                    "Agent chat: unknown command ignored: " + cmd);
+                    Lang.t("Agent chat: unknown command ignored: ") + cmd);
         }
     }
 
@@ -309,11 +323,11 @@ public class MainActivity extends Activity {
      *  is really there only if the live slot count grew. */
     private void verifyAgentNumber(int before) {
         if (countLiveSlots() > before) {
-            AgentLog.append(this, "Agent chat: new number received");
+            AgentLog.append(this, Lang.t("Agent chat: new number received"));
         } else {
             AgentLog.append(this,
-                    "Agent chat: could not get a number - "
-                    + "see the status line");
+                    Lang.t("Agent chat: could not get a number - ")
+                    + Lang.t("see the status line"));
         }
     }
 
@@ -360,7 +374,7 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 
-    // ---------- Modern single-flow layout ----------
+    // ---------- Tabbed layout (6.1.2): Numbers / Facebook tabs ----------
 
     private View buildMainLayout() {
         LinearLayout root = new LinearLayout(this);
@@ -369,93 +383,33 @@ public class MainActivity extends Activity {
         int pad = dp(16);
         root.setPadding(pad, dp(8), pad, dp(8));
 
-        // 6.1.0: no title, no permanent status line - he knows what app
-        // he is in, and status is a transient toast only (see setStatus).
-        // Toolbar: one small real action (clear the WebView's cookies +
-        // cache to start a fresh signup), right-aligned. (No Facebook
-        // button here — Facebook is already the service selector below.)
-        // 6.1.0: scrollable toolbar - six small buttons with icons
-        // must never push each other off a narrow screen.
-        android.widget.HorizontalScrollView toolScroll =
-                new android.widget.HorizontalScrollView(this);
-        toolScroll.setHorizontalScrollBarEnabled(false);
-        toolScroll.setFillViewport(true);
-        toolScroll.setPadding(0, 0, 0, dp(8));
-        LinearLayout toolbar = new LinearLayout(this);
-        toolbar.setOrientation(LinearLayout.HORIZONTAL);
-        toolbar.setGravity(Gravity.END);
-        toolbar.setLayoutParams(new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT));
-        Button toolsBtn = makePillButton("Tools", Theme.card(this), INK);
-        UiKit.setIcon(toolsBtn, this, "grid", INK, 12);
-        toolsBtn.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                startActivity(new Intent(MainActivity.this, ToolsActivity.class));
-            }
-        });
-        toolbar.addView(toolsBtn);
-        Button consoleBtn = makePillButton("Ranges", Theme.card(this), INK);
-        UiKit.setIcon(consoleBtn, this, "signal", INK, 12);
-        consoleBtn.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                startActivity(new Intent(MainActivity.this, ConsoleActivity.class));
-            }
-        });
-        toolbar.addView(consoleBtn);
-        Button historyBtn = makePillButton("History", Theme.card(this), INK);
-        UiKit.setIcon(historyBtn, this, "clock", INK, 12);
-        historyBtn.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                startActivity(new Intent(MainActivity.this, OtpHistoryActivity.class));
-            }
-        });
-        toolbar.addView(historyBtn);
-        Button tempMailBtn = makePillButton("Temp Mail", Theme.card(this), INK);
-        UiKit.setIcon(tempMailBtn, this, "mail", INK, 12);
-        tempMailBtn.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                startActivity(new Intent(MainActivity.this, TempMailActivity.class));
-            }
-        });
-        toolbar.addView(tempMailBtn);
-        Button menuBtn = makePillButton("•••", Theme.card(this), INK);
-        UiKit.setIcon(menuBtn, this, "menu", INK, 12);
-        menuBtn.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
-                        && !Settings.canDrawOverlays(MainActivity.this)) {
-                    toastLong("Floating menu needs the “Display over other apps” permission — "
-                            + "tap “Grant Permission” first");
-                    grantOverlay();
-                    return;
-                }
-                Intent i = new Intent(MainActivity.this, FloatMenuService.class);
-                i.setAction(FloatMenuService.ACTION_SHOW);
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    startForegroundService(i);
-                } else {
-                    startService(i);
-                }
-            }
-        });
-        toolbar.addView(menuBtn);
-        Button clearBtn = makePillButton(Lang.get(this, "clear_web"), Theme.card(this), INK);
-        UiKit.setIcon(clearBtn, this, "broom", INK, 12);
-        clearBtn.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                clearWebData();
-            }
-        });
-        toolbar.addView(clearBtn);
-        toolScroll.addView(toolbar);
-        root.addView(toolScroll);
+        // 6.1.2 tabbed navigation: Tab 1 (Numbers, scrollable) and
+        // Tab 2 (Facebook WebView, fills the space) share this content
+        // area — only one is visible at a time. The tab bar below is
+        // always visible; Tabs 3 (Agent) and 4 (Tools) open the
+        // existing activities instead of switching views.
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setLayoutParams(new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+        numbersView = buildNumbersTab();
+        facebookView = buildFacebookTab();
+        facebookView.setVisibility(View.GONE);
+        content.addView(numbersView);
+        content.addView(facebookView);
+        root.addView(content);
+
+        root.addView(buildTabBar());
+        return root;
+    }
+
+    /** Tab 1 — Numbers ONLY: service selector, range input, GET NUMBER,
+     *  live card, tab chips, CLEAR ALL TABS, and the Floating Windows
+     *  grid. No horizontal scrolling rows anywhere: chips and floating
+     *  buttons wrap into grids that always fit the screen. */
+    private android.widget.ScrollView buildNumbersTab() {
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
 
         // Service segmented control - compact centered pair, not
         // two half-page bars.
@@ -465,7 +419,7 @@ public class MainActivity extends Activity {
         svcRow.setPadding(0, 0, 0, dp(6));
         for (int i = 0; i < 2; i++) {
             final int idx = i;
-            Button b = makePillButton(SERVICE_NAMES[i], Theme.card(this), INK);
+            Button b = makePillButton(Lang.t(SERVICE_NAMES[i]), Theme.card(this), INK);
             // 6.1.0: real brand icon on the service button itself.
             UiKit.setBrandIcon(b, this,
                     i == 0 ? "ic_float_facebook" : "ic_float_whatsapp", 16);
@@ -488,28 +442,15 @@ public class MainActivity extends Activity {
             b.setLayoutParams(slp);
             svcRow.addView(b);
         }
-        root.addView(svcRow);
+        col.addView(svcRow);
         paintServices();
 
-        // 6.1.0: no "Service: ... Strongest range" line - the selected
-        // service button and the highlighted first chip already show it.
-        // Range chips - ONE compact horizontally-swipeable strip
-        // (single row, swipe left/right for all ranges), not a grid
-        // filling the page. chipsRow is the single strip inside it.
-        android.widget.HorizontalScrollView chipsScroll =
-                new android.widget.HorizontalScrollView(this);
-        chipsScroll.setHorizontalScrollBarEnabled(false);
-        chipsScroll.setLayoutParams(new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT));
-        chipsScroll.setPadding(0, 0, 0, dp(6));
-        chipsRow = new LinearLayout(this);
-        chipsRow.setOrientation(LinearLayout.HORIZONTAL);
-        chipsRow.setLayoutParams(new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT));
-        chipsScroll.addView(chipsRow);
-        root.addView(chipsScroll);
+        // Range chips — a wrapping grid (buildChips fills it, 3 per
+        // row), not a horizontal scroll strip.
+        chipsGrid = new LinearLayout(this);
+        chipsGrid.setOrientation(LinearLayout.VERTICAL);
+        chipsGrid.setPadding(0, 0, 0, dp(6));
+        col.addView(chipsGrid);
 
         // Manual range input: type a range prefix (digits) and use it
         // for "Get Number Manually" instead of a chip.
@@ -518,7 +459,7 @@ public class MainActivity extends Activity {
         rangeRow.setPadding(0, 0, 0, dp(6));
         final android.widget.EditText rangeInput =
                 new android.widget.EditText(this);
-        rangeInput.setHint("Range prefix, e.g. 38267");
+        rangeInput.setHint(Lang.t("Range prefix, e.g. 38267"));
         rangeInput.setTextSize(12);
         rangeInput.setInputType(
                 android.text.InputType.TYPE_CLASS_NUMBER);
@@ -527,23 +468,24 @@ public class MainActivity extends Activity {
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         rangeInput.setLayoutParams(rip);
         rangeRow.addView(rangeInput);
-        Button rangeBtn = makePillButton("Use Range", CHIP_OFF, INK);
+        Button rangeBtn = makePillButton(Lang.t("Use Range"), CHIP_OFF, INK);
         UiKit.setIcon(rangeBtn, this, "signal", INK, 12);
         rangeBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 String p = rangeInput.getText().toString().trim();
                 if (p.length() == 0) {
-                    toast("Type a range prefix first");
+                    toast(Lang.t("Type a range prefix first"));
                     return;
                 }
                 selectedChipPrefix = p;
                 paintChips();
-                setStatus("Selected range: " + p);
+                setStatus(Lang.tf("Selected range: %s", p));
             }
         });
         rangeRow.addView(rangeBtn);
-        root.addView(rangeRow);
+        col.addView(rangeRow);
+
         // Manual get-number - compact, centered, wrap-content:
         // NOT a giant full-width bar.
         Button getBtn = makePillButton(Lang.get(this, "get_number"), BLUE, 0xFFFFFFFF);
@@ -561,7 +503,7 @@ public class MainActivity extends Activity {
                 LinearLayout.LayoutParams.WRAP_CONTENT);
         glp.gravity = Gravity.CENTER_HORIZONTAL;
         getBtn.setLayoutParams(glp);
-        root.addView(getBtn);
+        col.addView(getBtn);
 
         // ONE live-number card - COMPACT: one line for number + OTP,
         // one short detail line, small buttons. Minimal height.
@@ -589,7 +531,7 @@ public class MainActivity extends Activity {
         topRow.addView(cardNumberView);
 
         cardOtpView = new TextView(this);
-        cardOtpView.setText("OTP: —");
+        cardOtpView.setText(Lang.t("OTP: —"));
         cardOtpView.setTextSize(12);
         cardOtpView.setTextColor(BLUE_DARK);
         cardOtpView.setTypeface(null, android.graphics.Typeface.BOLD);
@@ -610,7 +552,7 @@ public class MainActivity extends Activity {
         LinearLayout cardActions2 = new LinearLayout(this);
         cardActions2.setOrientation(LinearLayout.HORIZONTAL);
         cardActions2.setGravity(Gravity.CENTER_HORIZONTAL);
-        tabDetailsBtn = makePillButton("Tab Details", CHIP_OFF, INK);
+        tabDetailsBtn = makePillButton(Lang.t("Tab Details"), CHIP_OFF, INK);
         UiKit.setIcon(tabDetailsBtn, this, "list", INK, 12);
         tabDetailsBtn.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -618,7 +560,7 @@ public class MainActivity extends Activity {
                 editTabDetails();
             }
         });
-        changeNumBtn = makePillButton("Change Number", CHIP_OFF, INK);
+        changeNumBtn = makePillButton(Lang.t("Change Number"), CHIP_OFF, INK);
         UiKit.setIcon(changeNumBtn, this, "swap", INK, 12);
         changeNumBtn.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -629,8 +571,7 @@ public class MainActivity extends Activity {
         addCompact(cardActions2, tabDetailsBtn);
         addCompact(cardActions2, changeNumBtn);
         card.addView(cardActions2);
-        root.addView(card);
-
+        col.addView(card);
 
         // Slot tabs — only slots that hold a number. No empty tabs.
         tabsRow = new LinearLayout(this);
@@ -638,10 +579,10 @@ public class MainActivity extends Activity {
         tabsRow.setGravity(Gravity.CENTER_HORIZONTAL);
         tabsRow.setPadding(0, 0, 0, dp(4));
         tabsRow.setVisibility(View.GONE);
-        root.addView(tabsRow);
+        col.addView(tabsRow);
         // Clear all tabs: delete every slot number, same delete API
         // flow as deleteNumber(). Only visible when a tab exists.
-        clearAllBtn = makePillButton("Clear All Tabs", 0xFFFEE2E2, 0xFFB91C1C);
+        clearAllBtn = makePillButton(Lang.t("Clear All Tabs"), 0xFFFEE2E2, 0xFFB91C1C);
         UiKit.setIcon(clearAllBtn, this, "close", 0xFFB91C1C, 12);
         clearAllBtn.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -657,25 +598,22 @@ public class MainActivity extends Activity {
                 LinearLayout.LayoutParams.WRAP_CONTENT);
         calp.gravity = Gravity.CENTER_HORIZONTAL;
         clearAllBtn.setLayoutParams(calp);
-        root.addView(clearAllBtn);
+        col.addView(clearAllBtn);
 
-        // Floating windows — the real sites, actually floating. Placed
-        // ABOVE the WebView so they can never be pushed off-screen.
-        // 6.1.0: no label line - the site buttons are self-explanatory.
-        // One swipeable strip (like the ranges): five compact buttons
-        // with their real icons - the fifth is the Temp Mail window
-        // (taker://tempmail opens the mail-services list window).
-        android.widget.HorizontalScrollView floatScroll =
-                new android.widget.HorizontalScrollView(this);
-        floatScroll.setHorizontalScrollBarEnabled(false);
-        floatScroll.setFillViewport(true);
-        floatScroll.setPadding(0, 0, 0, dp(4));
-        LinearLayout floatRow = new LinearLayout(this);
-        floatRow.setOrientation(LinearLayout.HORIZONTAL);
-        floatRow.setGravity(Gravity.CENTER_HORIZONTAL);
-        floatRow.setLayoutParams(new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT));
+        // Floating Windows — labeled section, wrapping grid (2 per
+        // row): the real sites, actually floating. The fifth button is
+        // the Temp Mail window (taker://tempmail opens the
+        // mail-services list window); the sixth starts the floating
+        // quick menu (the old "•••" button, same behavior).
+        TextView floatLabel = new TextView(this);
+        floatLabel.setText(Lang.t("Floating Windows"));
+        floatLabel.setTextSize(13);
+        floatLabel.setTextColor(INK);
+        floatLabel.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        floatLabel.setPadding(0, dp(8), 0, dp(4));
+        col.addView(floatLabel);
+        LinearLayout floatGrid = new LinearLayout(this);
+        floatGrid.setOrientation(LinearLayout.VERTICAL);
         String[] floatNames = {"Facebook", "Instagram", "Gmail", "TikTok",
                 "Temp Mail"};
         String[] floatUrls = {"https://m.facebook.com",
@@ -685,10 +623,15 @@ public class MainActivity extends Activity {
                 "taker://tempmail"};
         String[] floatDescs = {"float_facebook", "float_instagram",
                 "float_gmail", "float_tiktok", "float_mail"};
+        LinearLayout floatRow = null;
         for (int i = 0; i < 5; i++) {
+            if (i % 2 == 0) {
+                floatRow = gridRow();
+                floatGrid.addView(floatRow);
+            }
             final String floatTitle = floatNames[i];
             final String url = floatUrls[i];
-            Button b = makePillButton(floatTitle, Theme.card(this), INK);
+            Button b = makePillButton(Lang.t(floatTitle), Theme.card(this), INK);
             b.setContentDescription(floatDescs[i]);
             if (i < 4) {
                 UiKit.setBrandIcon(b, this, "ic_" + floatDescs[i], 16);
@@ -701,10 +644,31 @@ public class MainActivity extends Activity {
                     openFloat(floatTitle, url);
                 }
             });
-            addCompact(floatRow, b);
+            addGridCell(floatRow, b);
         }
-        floatScroll.addView(floatRow);
-        root.addView(floatScroll);
+        Button menuBtn = makePillButton(Lang.t("Floating Menu"), Theme.card(this), INK);
+        UiKit.setIcon(menuBtn, this, "menu", INK, 12);
+        menuBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+                        && !Settings.canDrawOverlays(MainActivity.this)) {
+                    toastLong(Lang.t("Floating menu needs the “Display over other apps” permission — ")
+                            + Lang.t("tap “Grant Permission” first"));
+                    grantOverlay();
+                    return;
+                }
+                Intent i = new Intent(MainActivity.this, FloatMenuService.class);
+                i.setAction(FloatMenuService.ACTION_SHOW);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    startForegroundService(i);
+                } else {
+                    startService(i);
+                }
+            }
+        });
+        addGridCell(floatRow, menuBtn);
+        col.addView(floatGrid);
 
         // Permission row — stacked vertically so the button can never be
         // cut at the screen edge. Hidden entirely once permission is
@@ -714,7 +678,7 @@ public class MainActivity extends Activity {
         overlayRow.setGravity(Gravity.CENTER_HORIZONTAL);
         overlayRow.setPadding(0, 0, 0, dp(4));
         overlayStateView = new TextView(this);
-        overlayStateView.setText("Floating window permission: checking");
+        overlayStateView.setText(Lang.t("Floating window permission: checking"));
         overlayStateView.setTextSize(11);
         overlayStateView.setTextColor(GRAY);
         overlayStateView.setGravity(Gravity.CENTER);
@@ -732,20 +696,38 @@ public class MainActivity extends Activity {
         });
         overlayRow.addView(overlayStateView);
         overlayRow.addView(grantBtn);
-        root.addView(overlayRow);
+        col.addView(overlayRow);
+
+        android.widget.ScrollView sv = new android.widget.ScrollView(this);
+        sv.addView(col);
+        sv.setLayoutParams(new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+        return sv;
+    }
+
+    /** Tab 2 — Facebook ONLY: the in-app Facebook WebView with ALL its
+     *  tools (header + FB Tools, cookies / UID / device / site variant /
+     *  Accounts Center / desktop mode / TOTP / presets, Clear Web,
+     *  Home / Back). Moved out of the old single scroll into its own tab. */
+    private LinearLayout buildFacebookTab() {
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setLayoutParams(new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
         // Facebook window (in-app) — the main working surface, with its
         // tools attached in the header: TOOLS opens the organized
         // Facebook Tools screen (Cookies / Account / Browser /
         // Authenticator). The floating Facebook window stays as well
-        // (its own button in the floating row above) — the user wants
-        // BOTH the in-app window and the floating window.
+        // (its own button in the Floating Windows grid on the Numbers
+        // tab) — the user wants BOTH the in-app window and the
+        // floating window.
         LinearLayout webHeader = new LinearLayout(this);
         webHeader.setOrientation(LinearLayout.HORIZONTAL);
         webHeader.setGravity(Gravity.CENTER_VERTICAL);
         webHeader.setPadding(0, 0, 0, dp(4));
         TextView webLabel = new TextView(this);
-        webLabel.setText("Facebook");
+        webLabel.setText(Lang.t("Facebook"));
         webLabel.setTextSize(13);
         webLabel.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         webLabel.setTextColor(INK);
@@ -757,7 +739,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams webLabelLp = new LinearLayout.LayoutParams(
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         webLabel.setLayoutParams(webLabelLp);
-        Button fbToolsBtn = makePillButton("FB Tools", Theme.card(this), INK);
+        Button fbToolsBtn = makePillButton(Lang.t("FB Tools"), Theme.card(this), INK);
         UiKit.setIcon(fbToolsBtn, this, "gear", INK, 12);
         fbToolsBtn.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -768,7 +750,7 @@ public class MainActivity extends Activity {
         });
         webHeader.addView(webLabel);
         webHeader.addView(fbToolsBtn);
-        root.addView(webHeader);
+        col.addView(webHeader);
 
         // ---- In-app Facebook window tools (6.1.1): EVERYTHING Facebook
         // needs, as small buttons inside the window itself — the same
@@ -777,61 +759,67 @@ public class MainActivity extends Activity {
         // desktop mode / TOTP / presets). The full organized screen
         // (Load URL field, saved cookie sets) stays one tap away on
         // FB Tools in the header above. The numbers provider (service,
-        // ranges, Get Number Manually, live card, tabs) is the top of
-        // this same screen — one window, everything Facebook needs. ----
-        android.widget.HorizontalScrollView fbToolsScroll =
-                new android.widget.HorizontalScrollView(this);
-        fbToolsScroll.setHorizontalScrollBarEnabled(false);
-        fbToolsScroll.setPadding(0, 0, 0, dp(4));
-        LinearLayout fbToolsBar = new LinearLayout(this);
-        fbToolsBar.setOrientation(LinearLayout.HORIZONTAL);
-        fbToolsBar.setGravity(Gravity.CENTER_VERTICAL);
-        addCompact(fbToolsBar, fbToolBtn("Save Cookies", "cookie",
+        // ranges, Get Number Manually, live card, tabs) is the Numbers
+        // tab — one tab per job now.
+        // 6.1.2: wrapping grid (2 per row), never a horizontal scroll row.
+        LinearLayout fbToolsGrid = new LinearLayout(this);
+        fbToolsGrid.setOrientation(LinearLayout.VERTICAL);
+        fbToolsGrid.setPadding(0, 0, 0, dp(4));
+        LinearLayout r1 = gridRow();
+        addGridCell(r1, fbToolBtn(Lang.t("Save Cookies"), "cookie",
                 new View.OnClickListener() {
                     @Override public void onClick(View v) { saveMainFbCookies(); }
                 }));
-        addCompact(fbToolsBar, fbToolBtn("Read Cookies", "eye",
+        addGridCell(r1, fbToolBtn(Lang.t("Read Cookies"), "eye",
                 new View.OnClickListener() {
                     @Override public void onClick(View v) { readMainFbCookies(); }
                 }));
-        addCompact(fbToolsBar, fbToolBtn("Copy UID", "link",
+        fbToolsGrid.addView(r1);
+        LinearLayout r2 = gridRow();
+        addGridCell(r2, fbToolBtn(Lang.t("Copy UID"), "link",
                 new View.OnClickListener() {
                     @Override public void onClick(View v) { copyMainFbUid(); }
                 }));
-        addCompact(fbToolsBar, fbToolBtn("Copy Device Info", "info",
+        addGridCell(r2, fbToolBtn(Lang.t("Copy Device Info"), "info",
                 new View.OnClickListener() {
                     @Override public void onClick(View v) { copyMainDeviceInfo(); }
                 }));
-        addCompact(fbToolsBar, fbToolBtn("Site", "refresh",
+        fbToolsGrid.addView(r2);
+        LinearLayout r3 = gridRow();
+        addGridCell(r3, fbToolBtn(Lang.t("Site"), "refresh",
                 new View.OnClickListener() {
                     @Override public void onClick(View v) { cycleVariant(); }
                 }));
-        addCompact(fbToolsBar, fbToolBtn("Acc Center", "user",
+        addGridCell(r3, fbToolBtn(Lang.t("Acc Center"), "user",
                 new View.OnClickListener() {
                     @Override public void onClick(View v) { openMainAccCenter(); }
                 }));
-        mainDesktopBtn = fbToolBtn("Desktop Mode", "globe",
+        fbToolsGrid.addView(r3);
+        LinearLayout r4 = gridRow();
+        mainDesktopBtn = fbToolBtn(Lang.t("Desktop Mode"), "globe",
                 new View.OnClickListener() {
                     @Override public void onClick(View v) { toggleMainDesktop(); }
                 });
-        addCompact(fbToolsBar, mainDesktopBtn);
-        addCompact(fbToolsBar, fbToolBtn("TOTP", "key",
+        addGridCell(r4, mainDesktopBtn);
+        addGridCell(r4, fbToolBtn("TOTP", "key",
                 new View.OnClickListener() {
                     @Override public void onClick(View v) {
                         startActivity(new Intent(MainActivity.this,
                                 TotpActivity.class));
                     }
                 }));
-        addCompact(fbToolsBar, fbToolBtn("Presets", "list",
+        fbToolsGrid.addView(r4);
+        LinearLayout r5 = gridRow();
+        addGridCell(r5, fbToolBtn(Lang.t("Presets"), "list",
                 new View.OnClickListener() {
                     @Override public void onClick(View v) {
                         startActivity(new Intent(MainActivity.this,
                                 SignupPresetsActivity.class));
                     }
                 }));
+        fbToolsGrid.addView(r5);
         paintMainDesktopBtn();
-        fbToolsScroll.addView(fbToolsBar);
-        root.addView(fbToolsScroll);
+        col.addView(fbToolsGrid);
 
         webView = new WebView(this);
         LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(
@@ -848,7 +836,7 @@ public class MainActivity extends Activity {
         webView.setWebViewClient(new WebViewClient() {
             @Override
             public void onPageFinished(WebView view, String url) {
-                setStatus("Facebook page ready — fill in the details yourself");
+                setStatus(Lang.t("Facebook page ready — fill in the details yourself"));
             }
         });
         webView.setWebChromeClient(new WebChromeClient() {
@@ -864,18 +852,20 @@ public class MainActivity extends Activity {
                 i.addCategory(Intent.CATEGORY_OPENABLE);
                 i.setType("image/*");
                 startActivityForResult(
-                        Intent.createChooser(i, "Choose a photo"), REQ_FILE_CHOOSER);
+                        Intent.createChooser(i, Lang.t("Choose a photo")), REQ_FILE_CHOOSER);
                 return true;
             }
         });
         loadStartUrl();
         // WebView navigation: Home reloads the start URL/variant,
         // Back goes back in the WebView history when possible.
+        // Clear Web (the old top-row button) lives here now: it clears
+        // this WebView's cookies + cache, and has no home in Tools.
         LinearLayout navRow = new LinearLayout(this);
         navRow.setOrientation(LinearLayout.HORIZONTAL);
         navRow.setGravity(Gravity.CENTER_HORIZONTAL);
         navRow.setPadding(0, dp(4), 0, dp(4));
-        Button homeBtn = makePillButton("Home", Theme.card(this), INK);
+        Button homeBtn = makePillButton(Lang.t("Home"), Theme.card(this), INK);
         UiKit.setIcon(homeBtn, this, "home", INK, 12);
         homeBtn.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -883,7 +873,7 @@ public class MainActivity extends Activity {
                 loadStartUrl();
             }
         });
-        Button backBtn = makePillButton("Back", Theme.card(this), INK);
+        Button backBtn = makePillButton(Lang.t("Back"), Theme.card(this), INK);
         UiKit.setIcon(backBtn, this, "back", INK, 12);
         backBtn.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -891,12 +881,116 @@ public class MainActivity extends Activity {
                 if (webView.canGoBack()) webView.goBack();
             }
         });
+        Button clearWebBtn = makePillButton(Lang.get(this, "clear_web"), Theme.card(this), INK);
+        UiKit.setIcon(clearWebBtn, this, "broom", INK, 12);
+        clearWebBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                clearWebData();
+            }
+        });
         addCompact(navRow, homeBtn);
         addCompact(navRow, backBtn);
-        root.addView(navRow);
-        root.addView(webView);
+        addCompact(navRow, clearWebBtn);
+        col.addView(navRow);
+        col.addView(webView);
 
-        return root;
+        return col;
+    }
+
+    /** Bottom tab bar, always visible on the Numbers and Facebook tabs.
+     *  Tabs 1-2 switch views here; Tabs 3-4 open their activities. */
+    private View buildTabBar() {
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setPadding(0, dp(8), 0, 0);
+        String[] labels = {"Numbers", "Facebook", "Agent", "Tools"};
+        tabBtns = new Button[4];
+        for (int i = 0; i < 4; i++) {
+            final int idx = i;
+            Button b = makePillButton(Lang.t(labels[i]), Theme.card(this), INK);
+            if (i == 1) {
+                UiKit.setBrandIcon(b, this, "ic_float_facebook", 16);
+            } else if (i == 0) {
+                UiKit.setIcon(b, this, "phone", INK, 12);
+            } else if (i == 2) {
+                UiKit.setIcon(b, this, "robot", INK, 12);
+            } else {
+                UiKit.setIcon(b, this, "grid", INK, 12);
+            }
+            b.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    showTab(idx);
+                }
+            });
+            tabBtns[i] = b;
+            addGridCell(bar, b);
+        }
+        paintTabBar();
+        return bar;
+    }
+
+    private void paintTabBar() {
+        if (tabBtns == null) return;
+        for (int i = 0; i < tabBtns.length; i++) {
+            boolean sel = (i == currentTab);
+            tabBtns[i].setBackground(sel
+                    ? pillBg(BLUE) : pillBg(Theme.card(this)));
+            tabBtns[i].setTextColor(sel ? 0xFFFFFFFF : INK);
+            // The Facebook tab keeps its real brand icon (a PNG, not
+            // tintable); the drawn icons follow the selected state.
+            if (i == 0) {
+                UiKit.setIcon(tabBtns[i], this, "phone",
+                        sel ? 0xFFFFFFFF : INK, 12);
+            } else if (i == 2) {
+                UiKit.setIcon(tabBtns[i], this, "robot",
+                        sel ? 0xFFFFFFFF : INK, 12);
+            } else if (i == 3) {
+                UiKit.setIcon(tabBtns[i], this, "grid",
+                        sel ? 0xFFFFFFFF : INK, 12);
+            }
+        }
+    }
+
+    /** Tab 0/1 switch views; Tab 2 opens the Automation Agent and
+     *  Tab 3 opens Tools — both return to the Numbers tab (onResume). */
+    private void showTab(int tab) {
+        if (tab == 2) {
+            returnToNumbers = true;
+            startActivity(new Intent(this, AutomationActivity.class));
+            return;
+        }
+        if (tab == 3) {
+            returnToNumbers = true;
+            startActivity(new Intent(this, ToolsActivity.class));
+            return;
+        }
+        currentTab = tab;
+        if (numbersView != null) {
+            numbersView.setVisibility(tab == 0 ? View.VISIBLE : View.GONE);
+        }
+        if (facebookView != null) {
+            facebookView.setVisibility(tab == 1 ? View.VISIBLE : View.GONE);
+        }
+        paintTabBar();
+    }
+
+    /** One row of a wrapping grid: cells share the width equally, so
+     *  the row always fits the screen — never cut off at the edge. */
+    private LinearLayout gridRow() {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setPadding(0, 0, 0, dp(4));
+        return row;
+    }
+
+    private void addGridCell(LinearLayout row, View v) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        lp.setMargins(0, 0, dp(4), 0);
+        v.setLayoutParams(lp);
+        row.addView(v);
     }
 
     private SharedPreferences webToolsPrefs() {
@@ -927,30 +1021,30 @@ public class MainActivity extends Activity {
     private void saveMainFbCookies() {
         String c = mainFbCookies();
         if (c.length() == 0) {
-            toastLong("No Facebook cookies — log in to Facebook first");
+            toastLong(Lang.t("No Facebook cookies — log in to Facebook first"));
             return;
         }
         String name = "Facebook " + new java.text.SimpleDateFormat(
                 "yyyy-MM-dd HH:mm", java.util.Locale.US)
                 .format(new java.util.Date());
         webToolsPrefs().edit().putString("cookie_" + name, c).apply();
-        toast("Cookie set saved: " + name);
+        toast(Lang.t("Cookie set saved: ") + name);
     }
 
     private void readMainFbCookies() {
         String c = mainFbCookies();
         if (c.length() == 0) {
-            toastLong("No Facebook cookies — log in to Facebook first");
+            toastLong(Lang.t("No Facebook cookies — log in to Facebook first"));
             return;
         }
-        copyText(c, "Cookies copied (" + c.length() + " chars)");
+        copyText(c, Lang.tf("Cookies copied (%d chars)", c.length()));
     }
 
     /** Parse the c_user cookie value (= the Facebook user id). */
     private void copyMainFbUid() {
         String c = mainFbCookies();
         if (c.length() == 0) {
-            toastLong("Log in to Facebook first");
+            toastLong(Lang.t("Log in to Facebook first"));
             return;
         }
         for (String part : c.split(";")) {
@@ -958,22 +1052,22 @@ public class MainActivity extends Activity {
             if (p.startsWith("c_user=")) {
                 String uid = p.substring("c_user=".length()).trim();
                 if (uid.length() > 0) {
-                    copyText(uid, "UID copied: " + uid);
+                    copyText(uid, Lang.t("UID copied: ") + uid);
                     return;
                 }
             }
         }
-        toastLong("Log in to Facebook first");
+        toastLong(Lang.t("Log in to Facebook first"));
     }
 
     private void copyMainDeviceInfo() {
-        String info = "Model: " + android.os.Build.MODEL
-                + "\nManufacturer: " + android.os.Build.MANUFACTURER
-                + "\nAndroid: " + android.os.Build.VERSION.RELEASE
-                + " (SDK " + android.os.Build.VERSION.SDK_INT + ")"
-                + "\nDevice: " + android.os.Build.DEVICE
-                + "\nBrand: " + android.os.Build.BRAND;
-        copyText(info, "Device info copied");
+        String info = Lang.t("Model: ") + android.os.Build.MODEL
+                + "\n" + Lang.t("Manufacturer: ") + android.os.Build.MANUFACTURER
+                + "\n" + Lang.t("Android: ") + android.os.Build.VERSION.RELEASE
+                + Lang.t(" (SDK ") + android.os.Build.VERSION.SDK_INT + ")"
+                + "\n" + Lang.t("Device: ") + android.os.Build.DEVICE
+                + "\n" + Lang.t("Brand: ") + android.os.Build.BRAND;
+        copyText(info, Lang.t("Device info copied"));
     }
 
     /** Cycle the Facebook site variant and load it right now. */
@@ -987,14 +1081,14 @@ public class MainActivity extends Activity {
         webToolsPrefs().edit()
                 .putString("fb_variant", VARIANT_URLS[idx])
                 .remove("fb_custom_url").apply();
-        toast(VARIANT_NAMES[idx] + " — loading now");
+        toast(Lang.tf("%s — loading now", VARIANT_NAMES[idx]));
         loadStartUrl();
     }
 
     private void openMainAccCenter() {
         webToolsPrefs().edit()
                 .putString("fb_custom_url", ACC_CENTER_URL).apply();
-        toast("Accounts Center — loading now");
+        toast(Lang.t("Accounts Center — loading now"));
         loadStartUrl();
     }
 
@@ -1012,7 +1106,7 @@ public class MainActivity extends Activity {
     private void paintMainDesktopBtn() {
         if (mainDesktopBtn == null) return;
         boolean on = webToolsPrefs().getBoolean("web_desktop_ua", false);
-        mainDesktopBtn.setText(on ? "Desktop Mode: ON" : "Desktop Mode: OFF");
+        mainDesktopBtn.setText(on ? Lang.t("Desktop Mode: ON") : Lang.t("Desktop Mode: OFF"));
         mainDesktopBtn.setBackground(on
                 ? pillBg(BLUE) : pillBg(Theme.card(this)));
         mainDesktopBtn.setTextColor(on ? 0xFFFFFFFF : INK);
@@ -1148,7 +1242,7 @@ public class MainActivity extends Activity {
 
     private void copyText(String text, String doneMsg) {
         if (text == null || text.length() == 0) {
-            toast("Nothing to copy");
+            toast(Lang.t("Nothing to copy"));
             return;
         }
         try {
@@ -1159,7 +1253,7 @@ public class MainActivity extends Activity {
             }
             if (doneMsg != null) toast(doneMsg);
         } catch (Exception e) {
-            toast("Copy failed");
+            toast(Lang.t("Copy failed"));
         }
     }
 
@@ -1204,7 +1298,7 @@ public class MainActivity extends Activity {
             webView.clearHistory();
         } catch (Exception ignored) {}
         loadStartUrl();
-        toast("Web data cleared");
+        toast(Lang.t("Web data cleared"));
     }
 
     // ---------- Floating windows (must actually float) ----------
@@ -1212,8 +1306,8 @@ public class MainActivity extends Activity {
     private void openFloat(String title, String url) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
                 && !Settings.canDrawOverlays(this)) {
-            toastLong("Floating windows need the “Display over other apps” permission — "
-                    + "tap “Grant Permission” first");
+            toastLong(Lang.t("Floating windows need the “Display over other apps” permission — ")
+                    + Lang.t("tap “Grant Permission” first"));
             grantOverlay();
             return;
         }
@@ -1229,8 +1323,8 @@ public class MainActivity extends Activity {
     }
 
     private void grantOverlay() {
-        toastLong("Opening the “Display over other apps” settings — enable it "
-                + "for the app, then come back here");
+        toastLong(Lang.t("Opening the “Display over other apps” settings — enable it ")
+                + Lang.t("for the app, then come back here"));
         Intent i = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                 Uri.parse("package:" + getPackageName()));
         startActivity(i);
@@ -1248,7 +1342,7 @@ public class MainActivity extends Activity {
                     } else {
                         overlayRow.setVisibility(View.VISIBLE);
                         overlayStateView.setText(
-                                "Floating window permission: not granted");
+                                Lang.t("Floating window permission: not granted"));
                     }
                 } else {
                     overlayRow.setVisibility(View.GONE);
@@ -1299,7 +1393,7 @@ public class MainActivity extends Activity {
                 // Group 5: the Agent tab is ALWAYS visible, even with no
                 // numbers - it is how the user opens the agent. Slot tab
                 // buttons still only appear for slots holding a number.
-                Button agentBtn = makePillButton("Agent", CHIP_OFF, INK);
+                Button agentBtn = makePillButton(Lang.t("Agent"), CHIP_OFF, INK);
                 agentBtn.setTextSize(11);
                 agentBtn.setPadding(dp(6), dp(3), dp(6), dp(3));
                 UiKit.setIcon(agentBtn, MainActivity.this, "robot", INK, 12);
@@ -1332,7 +1426,7 @@ public class MainActivity extends Activity {
                     } else {
                         String p = s.number.length() >= 5
                                 ? s.number.substring(0, 5) + "XXX" : s.number;
-                        meta = "Range: " + p;
+                        meta = Lang.t("Range: ") + p;
                     }
                     String tabName = NumTools.getSlotName(MainActivity.this, activeSlot);
                     if (tabName.length() > 0) meta += " • " + tabName;
@@ -1340,14 +1434,14 @@ public class MainActivity extends Activity {
                     cardMetaView.setText(meta);
                     cardMetaView.setTextColor(
                             s.otp.length() > 0 ? GREEN : GRAY);
-                    cardOtpView.setText("OTP: "
+                    cardOtpView.setText(Lang.t("OTP: ")
                             + (s.otp.length() > 0 ? s.otp : "—"));
                     cardOtpView.setTextColor(
                             s.otp.length() > 0 ? GREEN : BLUE_DARK);
                 } else {
                     cardNumberView.setText(Lang.get(MainActivity.this, "no_number_yet"));
                     cardMetaView.setText("");
-                    cardOtpView.setText("OTP: —");
+                    cardOtpView.setText(Lang.t("OTP: —"));
                     cardOtpView.setTextColor(BLUE_DARK);
                 }
                 // 6.1.1: COPY NUMBER / COPY CODE / DELETE NUMBER no
@@ -1369,13 +1463,13 @@ public class MainActivity extends Activity {
         runOnUiThread(new Runnable() {
             @Override
             public void run() {
-                chipsRow.removeAllViews();
+                chipsGrid.removeAllViews();
                 if (liveRanges.length == 0) {
                     TextView t = new TextView(MainActivity.this);
-                    t.setText("No ranges for this service right now");
+                    t.setText(Lang.t("No ranges for this service right now"));
                     t.setTextSize(12);
                     t.setTextColor(GRAY);
-                    chipsRow.addView(t);
+                    chipsGrid.addView(t);
                     return;
                 }
                 // Order ranges by recent hits, best first.
@@ -1391,10 +1485,16 @@ public class MainActivity extends Activity {
                 int n = Math.min(order.length, 6);
                 chipBtns = new Button[n];
                 final String[] chipPrefixes = new String[n];
-                // ONE compact swipeable strip: all chips in a single
-                // row inside the HorizontalScrollView - swipe left/right
-                // to see them all, nothing fills the page.
+                // Wrapping grid: 3 chips per row, equal width — the
+                // strip always fits the screen, never a cut-off scroll.
+                LinearLayout curRow = null;
                 for (int k = 0; k < n; k++) {
+                    if (k % 3 == 0) {
+                        curRow = new LinearLayout(MainActivity.this);
+                        curRow.setOrientation(LinearLayout.HORIZONTAL);
+                        curRow.setPadding(0, 0, 0, dp(4));
+                        chipsGrid.addView(curRow);
+                    }
                     final int ri = order[k];
                     final String range = liveRanges[ri];
                     final String prefix = stripX(range);
@@ -1405,8 +1505,7 @@ public class MainActivity extends Activity {
                     UiKit.setIcon(b, MainActivity.this, "signal", INK, 12);
                     LinearLayout.LayoutParams clp =
                             new LinearLayout.LayoutParams(
-                                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                                    LinearLayout.LayoutParams.WRAP_CONTENT);
+                                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
                     clp.setMargins(0, 0, dp(4), 0);
                     b.setLayoutParams(clp);
                     final int kk = k;
@@ -1415,11 +1514,11 @@ public class MainActivity extends Activity {
                         public void onClick(View v) {
                             selectedChipPrefix = chipPrefixes[kk];
                             paintChips();
-                            setStatus("Selected range: " + range);
+                            setStatus(Lang.tf("Selected range: %s", range));
                         }
                     });
                     chipBtns[k] = b;
-                    chipsRow.addView(b);
+                    curRow.addView(b);
                 }
                 if (selectedChipPrefix.length() == 0
                         && strongestPrefix.length() > 0) {
@@ -1458,17 +1557,17 @@ public class MainActivity extends Activity {
      *  moment they appear. */
     private void restoreLiveNumbers() {
         if (!KeyVault.hasKey()) {
-            setStatus("No API key built in — numbers unavailable");
+            setStatus(Lang.t("No API key built in — numbers unavailable"));
             return;
         }
-        setStatus("Loading your live numbers");
+        setStatus(Lang.t("Loading your live numbers"));
         bg.execute(new Runnable() {
             @Override
             public void run() {
                 try {
                     ApiClient.Result r = api.takerGet("/api/numbers/list", true);
                     if (r.code != 200) {
-                        setStatus("Could not load numbers (error " + r.code + ")");
+                        setStatus(Lang.tf("Could not load numbers (error %d)", r.code));
                         return;
                     }
                     JSONObject j = new JSONObject(r.body);
@@ -1488,9 +1587,9 @@ public class MainActivity extends Activity {
                         }
                     }
                     if (n > 0) {
-                        setStatus("Loaded " + n + " live numbers from your account");
+                        setStatus(Lang.tf("Loaded %d live numbers from your account", n));
                     } else {
-                        setStatus("No numbers assigned to you right now");
+                        setStatus(Lang.t("No numbers assigned to you right now"));
                     }
                     if (n == 0 && NumTools.autoNumOn(MainActivity.this)) {
                         if (selectedChipPrefix.length() > 0
@@ -1498,14 +1597,14 @@ public class MainActivity extends Activity {
                                 || NumTools.consolePrefix(MainActivity.this).length() > 0) {
                             getNumberManual();
                         } else {
-                            setStatus("Auto Num is on — waiting for the strongest range");
+                            setStatus(Lang.t("Auto Num is on — waiting for the strongest range"));
                         }
                     }
                     renderSlots();
                     // 6.1.1: a restored number copies itself too.
                     if (slots[activeSlot].hasNumber()) {
                         copyText("+" + slots[activeSlot].number,
-                                "Number copied to clipboard");
+                                Lang.t("Number copied to clipboard"));
                         // CI proof (logcat): the restore auto-copy ran
                         // with this exact number. dumpsys clipboard
                         // prints nothing on the emulator image, so the
@@ -1515,7 +1614,7 @@ public class MainActivity extends Activity {
                     }
                     schedulePoll();
                 } catch (Exception e) {
-                    setStatus("Could not reach the server — " + diag(e));
+                    setStatus(Lang.tf("Could not reach the server — %s", diag(e)));
                 }
             }
         });
@@ -1532,7 +1631,7 @@ public class MainActivity extends Activity {
                 try {
                     ApiClient.Result rs = api.takerGet("/api/services", false);
                     if (rs.code != 200) {
-                        setStatus("Could not load services (error " + rs.code + ")");
+                        setStatus(Lang.tf("Could not load services (error %d)", rs.code));
                         return;
                     }
                     JSONObject j = new JSONObject(rs.body);
@@ -1554,9 +1653,8 @@ public class MainActivity extends Activity {
                         selectedChipPrefix = "";
                         liveRanges = new String[0];
                         liveHits = new int[0];
-                        setStatus("No ranges for "
-                                + SERVICE_NAMES[chosenService]
-                                + " right now — try another service");
+                        setStatus(Lang.tf("No ranges for %s right now — try another service",
+                                SERVICE_NAMES[chosenService]));
                         buildChips();
                         return;
                     }
@@ -1598,7 +1696,7 @@ public class MainActivity extends Activity {
                     liveHits = hits;
                     buildChips();
                 } catch (Exception e) {
-                    setStatus("Could not reach the server — " + diag(e));
+                    setStatus(Lang.tf("Could not reach the server — %s", diag(e)));
                 }
             }
         });
@@ -1610,7 +1708,7 @@ public class MainActivity extends Activity {
      *  button exists in the originals — and none exists here either. */
     private void getNumberManual() {
         if (!KeyVault.hasKey()) {
-            toast("No API key built in — cannot get a number");
+            toast(Lang.t("No API key built in — cannot get a number"));
             return;
         }
         final String consolePrefix = NumTools.consolePrefix(this);
@@ -1619,7 +1717,7 @@ public class MainActivity extends Activity {
                 : (selectedChipPrefix.length() > 0
                         ? selectedChipPrefix : strongestPrefix);
         if (prefix.length() == 0) {
-            toast("Wait for the strongest range first");
+            toast(Lang.t("Wait for the strongest range first"));
             pickStrongestRange();
             return;
         }
@@ -1634,13 +1732,13 @@ public class MainActivity extends Activity {
             // 6.1.1: there is no delete button anymore — a new request
             // replaces the current number (delete the active one, then
             // take a new one), so getting a number never dead-ends.
-            toast("Replacing your current number with a new one");
+            toast(Lang.t("Replacing your current number with a new one"));
             changeTabNumber();
             return;
         }
         final Slot slot = slots[empty];
         final int slotIdx = empty;
-        setStatus("Getting a number for " + SERVICE_NAMES[chosenService]);
+        setStatus(Lang.tf("Getting a number for %s", SERVICE_NAMES[chosenService]));
         bg.execute(new Runnable() {
             @Override
             public void run() {
@@ -1650,17 +1748,17 @@ public class MainActivity extends Activity {
                     ApiClient.Result r = api.takerPost(
                             "/api/numbers/generate", body, true);
                     if (r.code == 2946 || r.body.contains("Out of stock")) {
-                        setStatus("No numbers available in this range right now");
+                        setStatus(Lang.t("No numbers available in this range right now"));
                         return;
                     }
                     if (r.code != 200) {
-                        setStatus("Could not get a number (error " + r.code + ")");
+                        setStatus(Lang.tf("Could not get a number (error %d)", r.code));
                         return;
                     }
                     JSONObject j = new JSONObject(r.body);
                     JSONArray arr = j.optJSONArray("numbers");
                     if (arr == null || arr.length() == 0) {
-                        setStatus("The server gave no number — try again");
+                        setStatus(Lang.t("The server gave no number — try again"));
                         return;
                     }
                     JSONObject o = arr.optJSONObject(0);
@@ -1672,15 +1770,15 @@ public class MainActivity extends Activity {
                     slot.status = Lang.get(MainActivity.this, "waiting_code");
                     activeSlot = slotIdx;
                     NumTools.setConsolePrefix(MainActivity.this, "");
-                    setStatus("Number received — waiting for code");
+                    setStatus(Lang.t("Number received — waiting for code"));
                     renderSlots();
                     // 6.1.1: the number copies itself — no button needed.
-                    copyText("+" + slot.number, "Number copied to clipboard");
+                    copyText("+" + slot.number, Lang.t("Number copied to clipboard"));
                     Log.d("TakerOtpAutoCopy", "AUTO-COPY-NUMBER +"
                             + slot.number);
                     schedulePoll();
                 } catch (Exception e) {
-                    setStatus("Could not reach the server — " + diag(e));
+                    setStatus(Lang.tf("Could not reach the server — %s", diag(e)));
                 }
             }
         });
@@ -1771,8 +1869,8 @@ public class MainActivity extends Activity {
                 if (!seen && WatchStore.list(MainActivity.this).contains(num)) {
                     OtpHistoryStore.record(MainActivity.this, num, code, "Watch");
                     AgentLog.append(MainActivity.this,
-                            "Watched +" + num + " got code " + code);
-                    toast("Watched number +" + num + " got code " + code);
+                            Lang.tf("Watched +%s got code %s", num, code));
+                    toast(Lang.tf("Watched number +%s got code %s", num, code));
                 }
             }
         } catch (Exception ignored) {
@@ -1798,7 +1896,7 @@ public class MainActivity extends Activity {
     /** Check OTP for one slot. silent=true means auto-poll tick. */
     private void checkOtpSlot(final Slot slot, final boolean silent) {
         if (!slot.hasNumber()) {
-            if (!silent) toast("No number in this tab");
+            if (!silent) toast(Lang.t("No number in this tab"));
             return;
         }
         if (slot.otp.length() > 0) return; // already arrived
@@ -1812,7 +1910,7 @@ public class MainActivity extends Activity {
                             "/api/numbers/check-otp", body, true);
                     if (r.code != 200) {
                         if (!silent) {
-                            setStatus("Could not check (error " + r.code + ")");
+                            setStatus(Lang.tf("Could not check (error %d)", r.code));
                         }
                         return;
                     }
@@ -1829,11 +1927,11 @@ public class MainActivity extends Activity {
                         }
                         onOtpArrived(slot, idx, code);
                     } else if (!silent) {
-                        setStatus("No code yet — number still waiting");
+                        setStatus(Lang.t("No code yet — number still waiting"));
                     }
                 } catch (Exception e) {
                     if (!silent) {
-                        setStatus("Could not reach the server — " + diag(e));
+                        setStatus(Lang.tf("Could not reach the server — %s", diag(e)));
                     }
                 }
             }
@@ -1857,28 +1955,26 @@ public class MainActivity extends Activity {
                             code, SERVICE_NAMES[chosenService]);
                 }
                 AgentLog.append(MainActivity.this,
-                        "Code " + code + " arrived for +" + slot.number);
-                slot.status = "Code arrived ✓";
+                        Lang.tf("Code %s arrived for +%s", code, slot.number));
+                slot.status = Lang.t("Code arrived ✓");
                 activeSlot = slotIdx;
                 renderSlots();
-                copyText(code, "Code arrived and copied: " + code);
+                copyText(code, Lang.tf("Code arrived and copied: %s", code));
                 Log.d("TakerOtpAutoCopy", "AUTO-COPY-CODE " + code);
-                setStatus("Code arrived for number +" + slot.number);
+                setStatus(Lang.tf("Code arrived for number +%s", slot.number));
                 notifyOtp(slot, code);
                 // Group 5: the number did its job. Offer the next one
                 // from the strongest range - or take it automatically
                 // (opt-in only, and only because a code arrived).
                 if (AgentPrefs.autoTakeOn(MainActivity.this)) {
                     AgentLog.append(MainActivity.this,
-                            "Auto-take: code arrived for +" + slot.number
-                            + " - taking a new number in 15s");
+                            Lang.tf("Auto-take: code arrived for +%s - taking a new number in 15s", slot.number));
                     changeTabNumber();
                 } else if (AgentPrefs.offerNextOn(MainActivity.this)) {
                     AgentLog.append(MainActivity.this,
-                            "Offered next number from strongest range for +"
-                            + slot.number);
-                    toast("Next number ready from strongest range - "
-                            + "tap Get Number Manually");
+                            Lang.tf("Offered next number from strongest range for +%s", slot.number));
+                    toast(Lang.t("Next number ready from strongest range - ")
+                            + Lang.t("tap Get Number Manually"));
                 }
                 // Group 5: forward is gated by the arrival toggle (rule 1).
                 if (AgentPrefs.arrivalOn(MainActivity.this)) {
@@ -1889,15 +1985,15 @@ public class MainActivity extends Activity {
                             String chat = SettingsActivity.tgChatId(MainActivity.this);
                             if (token.length() > 0 && chat.length() > 0) {
                                 boolean ok = TelegramForward.sendViaBot(token, chat,
-                                        "Code " + code + " arrived for +" + slot.number);
+                                        Lang.tf("Code %s arrived for +%s", code, slot.number));
                                 if (ok) {
                                     AgentPrefs.setLastForwardMs(MainActivity.this,
                                             System.currentTimeMillis());
                                     AgentLog.append(MainActivity.this,
-                                            "Code " + code + " forwarded to Telegram");
+                                            Lang.tf("Code %s forwarded to Telegram", code));
                                 } else {
                                     AgentLog.append(MainActivity.this,
-                                            "Telegram forward failed for code " + code);
+                                            Lang.tf("Telegram forward failed for code %s", code));
                                 }
                             }
                         }
@@ -1918,9 +2014,9 @@ public class MainActivity extends Activity {
             if (nm == null) return;
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 NotificationChannel ch = new NotificationChannel(
-                        OTP_CHANNEL_ID, "Code arrivals",
+                        OTP_CHANNEL_ID, Lang.t("Code arrivals"),
                         NotificationManager.IMPORTANCE_HIGH);
-                ch.setDescription("Alert when a new code arrives.");
+                ch.setDescription(Lang.t("Alert when a new code arrives."));
                 nm.createNotificationChannel(ch);
             }
             Intent openApp = new Intent(this, MainActivity.class);
@@ -1943,11 +2039,11 @@ public class MainActivity extends Activity {
                 b = new Notification.Builder(this);
             }
             Notification n = b
-                    .setContentTitle("Code arrived")
-                    .setContentText(code + " — Number +" + slot.number)
+                    .setContentTitle(Lang.t("Code arrived"))
+                    .setContentText(Lang.tf("%s — Number +%s", code, slot.number))
                     .setSmallIcon(android.R.drawable.ic_dialog_info)
                     .setContentIntent(pi)
-                    .addAction(0, "Copy Code", copyPi)
+                    .addAction(0, Lang.t("Copy Code"), copyPi)
                     .setAutoCancel(true)
                     .build();
             nm.notify(3000 + Math.abs(slot.number.hashCode()) % 1000, n);
@@ -1998,7 +2094,7 @@ public class MainActivity extends Activity {
                 for (int i = 0; i < 3; i++) {
                     if (slots[i].hasNumber()) { activeSlot = i; break; }
                 }
-                setStatus("All tabs cleared");
+                setStatus(Lang.t("All tabs cleared"));
                 renderSlots();
             }
         });
@@ -2009,18 +2105,18 @@ public class MainActivity extends Activity {
     private void editTabDetails() {
         final Slot s = slots[activeSlot];
         if (!s.hasNumber()) {
-            toast("No number in this tab yet");
+            toast(Lang.t("No number in this tab yet"));
             return;
         }
         LinearLayout form = new LinearLayout(this);
         form.setOrientation(LinearLayout.VERTICAL);
         form.setPadding(dp(16), dp(8), dp(16), dp(8));
         final android.widget.EditText nameIn = new android.widget.EditText(this);
-        nameIn.setHint("Name for this tab");
+        nameIn.setHint(Lang.t("Name for this tab"));
         nameIn.setText(NumTools.getSlotName(this, activeSlot));
         nameIn.setSingleLine(true);
         final android.widget.EditText passIn = new android.widget.EditText(this);
-        passIn.setHint("Password for this tab");
+        passIn.setHint(Lang.t("Password for this tab"));
         passIn.setText(NumTools.getSlotPass(this, activeSlot));
         passIn.setSingleLine(true);
         passIn.setInputType(android.text.InputType.TYPE_CLASS_TEXT
@@ -2028,9 +2124,9 @@ public class MainActivity extends Activity {
         form.addView(nameIn);
         form.addView(passIn);
         new android.app.AlertDialog.Builder(this)
-                .setTitle("Tab Details — Tab " + (activeSlot + 1))
+                .setTitle(Lang.tf("Tab Details — Tab %d", activeSlot + 1))
                 .setView(form)
-                .setPositiveButton("Save", new android.content.DialogInterface.OnClickListener() {
+                .setPositiveButton(Lang.t("Save"), new android.content.DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(android.content.DialogInterface d, int which) {
                         NumTools.setSlotName(MainActivity.this, activeSlot,
@@ -2038,10 +2134,10 @@ public class MainActivity extends Activity {
                         NumTools.setSlotPass(MainActivity.this, activeSlot,
                                 passIn.getText().toString().trim());
                         renderSlots();
-                        toast("Tab details saved");
+                        toast(Lang.t("Tab details saved"));
                     }
                 })
-                .setNegativeButton("Cancel", null)
+                .setNegativeButton(Lang.t("Cancel"), null)
                 .show();
     }
 
@@ -2049,10 +2145,10 @@ public class MainActivity extends Activity {
     private void changeTabNumber() {
         final Slot s = slots[activeSlot];
         if (!s.hasNumber()) {
-            toast("No number in this tab yet");
+            toast(Lang.t("No number in this tab yet"));
             return;
         }
-        setStatus("Changing number — deleting the old one first");
+        setStatus(Lang.t("Changing number — deleting the old one first"));
         deleteNumber();
         // deleteNumber() runs in the background (list + delete calls,
         // ~6 s throttle each); take the new number after a delay so
@@ -2068,10 +2164,10 @@ public class MainActivity extends Activity {
     private void deleteNumber() {
         final Slot slot = slots[activeSlot];
         if (!slot.hasNumber()) {
-            toast("No number to delete");
+            toast(Lang.t("No number to delete"));
             return;
         }
-        setStatus("Deleting number");
+        setStatus(Lang.t("Deleting number"));
         bg.execute(new Runnable() {
             @Override
             public void run() {
@@ -2096,7 +2192,7 @@ public class MainActivity extends Activity {
                         }
                     }
                     if (id.length() == 0 || "0".equals(id)) {
-                        setStatus("Could not find the number in your account");
+                        setStatus(Lang.t("Could not find the number in your account"));
                         return;
                     }
                     String body = "{\"number_id\":" + id + "}";
@@ -2118,13 +2214,13 @@ public class MainActivity extends Activity {
                                 break;
                             }
                         }
-                        setStatus("Number deleted");
+                        setStatus(Lang.t("Number deleted"));
                         renderSlots();
                     } else {
-                        setStatus("Could not delete the number (error " + r.code + ")");
+                        setStatus(Lang.tf("Could not delete the number (error %d)", r.code));
                     }
                 } catch (Exception e) {
-                    setStatus("Could not reach the server — " + diag(e));
+                    setStatus(Lang.tf("Could not reach the server — %s", diag(e)));
                 }
             }
         });
