@@ -449,6 +449,14 @@ public class FloatWindow {
                         @Override public void onClick(View v) { toggleDesktop(); }
                     });
             toolBtns.add(desktopBtn);
+            // 6.1.3: anti-ban tools live in the WhatsApp window itself —
+            // proxy on/off, live IP, ban warning (WhatsAppActivity).
+            if ("WhatsApp".equals(title)) {
+                toolBtns.add(toolBtn(Lang.get(ctx, "wa_tools"), "shield",
+                        new View.OnClickListener() {
+                            @Override public void onClick(View v) { openWaTools(); }
+                        }));
+            }
         }
         paintDesktopBtn();
         LinearLayout toolsGrid = new LinearLayout(ctx);
@@ -783,6 +791,17 @@ public class FloatWindow {
                 + "\n" + Lang.t("Device: ") + Build.DEVICE
                 + "\n" + Lang.t("Brand: ") + Build.BRAND;
         UiKit.copyText(ctx, info, Lang.t("Device info copied"));
+    }
+
+    /** Anti-ban tools window (6.1.3): proxy + live IP + ban warning. */
+    private void openWaTools() {
+        try {
+            Intent i = new Intent(ctx, WhatsAppActivity.class);
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            ctx.startActivity(i);
+        } catch (Exception e) {
+            UiKit.toast(ctx, Lang.t("Could not open WhatsApp Tools"));
+        }
     }
 
     private void openTotp() {
