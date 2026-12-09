@@ -137,7 +137,7 @@ public class SignupPresetsActivity extends Activity {
         root.addView(cRowA);
         root.addView(cRowB);
 
-        Button randomBtn = UiKit.iconButton(this, Lang.t("Copy Random Name"),
+        Button randomBtn = UiKit.iconButton(this, Lang.t("Random Name"),
                 UiKit.BLUE, 0xFFFFFFFF, "copy", 0xFFFFFFFF);
         randomBtn.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -174,7 +174,7 @@ public class SignupPresetsActivity extends Activity {
         LinearLayout row = UiKit.row(this);
         row.setPadding(0, UiKit.dp(this, 4), 0, UiKit.dp(this, 8));
         final EditText f = new EditText(this);
-        f.setTextSize(12);
+        f.setTextSize(10);
         f.setText(prefs.getString(key, ""));
         f.setTag(key);
         LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(
@@ -221,11 +221,11 @@ public class SignupPresetsActivity extends Activity {
         String g = prefs.getString("preset_gender", "");
         maleBtn.setBackground("Male".equals(g)
                 ? UiKit.pillBg(this, UiKit.BLUE)
-                : UiKit.pillBg(this, UiKit.CHIP_OFF));
+                : UiKit.flatBg(this));
         maleBtn.setTextColor("Male".equals(g) ? 0xFFFFFFFF : UiKit.INK);
         femaleBtn.setBackground("Female".equals(g)
                 ? UiKit.pillBg(this, UiKit.BLUE)
-                : UiKit.pillBg(this, UiKit.CHIP_OFF));
+                : UiKit.flatBg(this));
         femaleBtn.setTextColor("Female".equals(g) ? 0xFFFFFFFF : UiKit.INK);
         UiKit.setIcon(maleBtn, this, "user",
                 "Male".equals(g) ? 0xFFFFFFFF : UiKit.INK);
@@ -238,7 +238,7 @@ public class SignupPresetsActivity extends Activity {
             boolean sel = (i == chosenCountry);
             countryBtns[i].setBackground(sel
                     ? UiKit.pillBg(this, UiKit.BLUE)
-                    : UiKit.pillBg(this, UiKit.CHIP_OFF));
+                    : UiKit.flatBg(this));
             countryBtns[i].setTextColor(sel ? 0xFFFFFFFF : UiKit.INK);
             UiKit.setIcon(countryBtns[i], this, "globe",
                     sel ? 0xFFFFFFFF : UiKit.INK);
