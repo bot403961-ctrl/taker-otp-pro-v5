@@ -66,7 +66,7 @@ public class TempMailActivity extends Activity {
             {"FakeMailGenerator", "https://www.fakemailgenerator.com"},
             {"Emailnator", "https://www.emailnator.com"},
             {"Temp-Mail.io", "https://temp-mail.io"},
-            {"RingBeta (sign in yourself)", "https://ringbeta.com"},
+            {Lang.t("RingBeta (sign in yourself)"), "https://ringbeta.com"},
     };
 
     private TextView addrView;
@@ -109,11 +109,11 @@ public class TempMailActivity extends Activity {
         LinearLayout root = UiKit.screen(this);
         scroll.addView(root);
 
-        TextView title = UiKit.title(this, "Temp Mail");
+        TextView title = UiKit.title(this, Lang.t("Temp Mail"));
         root.addView(title);
         TextView sub = UiKit.label(this,
-                "GuerrillaMail inbox (real API, no sign-in). "
-                + "Other sites below open in the browser — use them yourself.");
+                Lang.t("GuerrillaMail inbox (real API, no sign-in). ")
+                + Lang.t("Other sites below open in the browser — use them yourself."));
         sub.setPadding(0, UiKit.dp(this, 4), 0, UiKit.dp(this, 10));
         root.addView(sub);
 
@@ -123,14 +123,14 @@ public class TempMailActivity extends Activity {
         card.setBackground(UiKit.cardBg(this));
         card.setPadding(UiKit.dp(this, 12), UiKit.dp(this, 10),
                 UiKit.dp(this, 12), UiKit.dp(this, 10));
-        addrView = UiKit.body(this, "No address yet");
+        addrView = UiKit.body(this, Lang.t("No address yet"));
         addrView.setTextSize(13);
         addrView.setTypeface(null, android.graphics.Typeface.BOLD);
         card.addView(addrView);
 
         LinearLayout addrRow = UiKit.row(this);
         addrRow.setPadding(0, UiKit.dp(this, 8), 0, 0);
-        Button genBtn = UiKit.pillButton(this, "Generate Address",
+        Button genBtn = UiKit.pillButton(this, Lang.t("Generate Address"),
                 UiKit.BLUE, 0xFFFFFFFF);
         UiKit.setIcon(genBtn, this, "plus", 0xFFFFFFFF, 12);
         genBtn.setOnClickListener(new View.OnClickListener() {
@@ -139,17 +139,17 @@ public class TempMailActivity extends Activity {
                 generateAddress();
             }
         });
-        Button copyAddrBtn = UiKit.pillButton(this, "Copy Address",
+        Button copyAddrBtn = UiKit.pillButton(this, Lang.t("Copy Address"),
                 UiKit.CHIP_OFF, UiKit.INK);
         UiKit.setIcon(copyAddrBtn, this, "copy", UiKit.INK, 12);
         copyAddrBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 UiKit.copyText(TempMailActivity.this, address,
-                        "Address copied");
+                        Lang.t("Address copied"));
             }
         });
-        Button refreshBtn = UiKit.pillButton(this, "Refresh Inbox",
+        Button refreshBtn = UiKit.pillButton(this, Lang.t("Refresh Inbox"),
                 UiKit.CHIP_OFF, UiKit.INK);
         UiKit.setIcon(refreshBtn, this, "refresh", UiKit.INK, 12);
         refreshBtn.setOnClickListener(new View.OnClickListener() {
@@ -169,7 +169,7 @@ public class TempMailActivity extends Activity {
         root.addView(statusView);
 
         // ---- Inbox list ----
-        TextView inboxTitle = UiKit.label(this, "Inbox");
+        TextView inboxTitle = UiKit.label(this, Lang.t("Inbox"));
         root.addView(inboxTitle);
         inboxList = new LinearLayout(this);
         inboxList.setOrientation(LinearLayout.VERTICAL);
@@ -204,14 +204,14 @@ public class TempMailActivity extends Activity {
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         msgCodeView.setLayoutParams(clp);
         codeRow.addView(msgCodeView);
-        copyCodeBtn = UiKit.pillButton(this, "Copy Code",
+        copyCodeBtn = UiKit.pillButton(this, Lang.t("Copy Code"),
                 UiKit.BLUE, 0xFFFFFFFF);
         UiKit.setIcon(copyCodeBtn, this, "copy", 0xFFFFFFFF, 12);
         copyCodeBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 UiKit.copyText(TempMailActivity.this,
-                        (String) copyCodeBtn.getTag(), "Code copied");
+                        (String) copyCodeBtn.getTag(), Lang.t("Code copied"));
             }
         });
         codeRow.addView(copyCodeBtn);
@@ -220,7 +220,7 @@ public class TempMailActivity extends Activity {
 
         // ---- Other sites ----
         TextView sitesTitle = UiKit.label(this,
-                "Other temp-mail sites — tap to open in the browser");
+                Lang.t("Other temp-mail sites — tap to open in the browser"));
         sitesTitle.setPadding(0, UiKit.dp(this, 14), 0, UiKit.dp(this, 4));
         root.addView(sitesTitle);
         for (int i = 0; i < SITES.length; i++) {
@@ -280,7 +280,7 @@ public class TempMailActivity extends Activity {
     private void generateAddress() {
         if (busy) return;
         busy = true;
-        setStatus("Getting an address...");
+        setStatus(Lang.t("Getting an address..."));
         final String restoreSid = sidToken;
         new Thread(new Runnable() {
             @Override
@@ -297,7 +297,7 @@ public class TempMailActivity extends Activity {
                     String addr = j.optString("email_addr", "");
                     String sid = j.optString("sid_token", "");
                     if (addr.length() == 0 || sid.length() == 0) {
-                        throw new Exception("empty reply from GuerrillaMail");
+                        throw new Exception(Lang.t("empty reply from GuerrillaMail"));
                     }
                     final String fAddr = addr;
                     final String fSid = sid;
@@ -307,7 +307,7 @@ public class TempMailActivity extends Activity {
                             busy = false;
                             saveSession(fSid, fAddr);
                             addrView.setText(fAddr);
-                            setStatus("Address ready");
+                            setStatus(Lang.t("Address ready"));
                             refreshInbox();
                         }
                     });
@@ -316,7 +316,7 @@ public class TempMailActivity extends Activity {
                         @Override
                         public void run() {
                             busy = false;
-                            setStatus("Could not get an address: " + diag(e));
+                            setStatus(Lang.t("Could not get an address: ") + diag(e));
                         }
                     });
                 }
@@ -327,11 +327,11 @@ public class TempMailActivity extends Activity {
     private void refreshInbox() {
         if (busy) return;
         if (sidToken.length() == 0) {
-            setStatus("No address yet — tap Generate Address");
+            setStatus(Lang.t("No address yet — tap Generate Address"));
             return;
         }
         busy = true;
-        setStatus("Checking inbox...");
+        setStatus(Lang.t("Checking inbox..."));
         final String sid = sidToken;
         new Thread(new Runnable() {
             @Override
@@ -370,7 +370,7 @@ public class TempMailActivity extends Activity {
                         @Override
                         public void run() {
                             busy = false;
-                            setStatus("Inbox check failed: " + diag(e));
+                            setStatus(Lang.t("Inbox check failed: ") + diag(e));
                         }
                     });
                 }
@@ -382,11 +382,11 @@ public class TempMailActivity extends Activity {
         inboxList.removeAllViews();
         msgCard.setVisibility(View.GONE);
         if (mails.isEmpty()) {
-            setStatus("Inbox is empty — no messages yet");
+            setStatus(Lang.t("Inbox is empty — no messages yet"));
             return;
         }
-        setStatus(mails.size() + (mails.size() == 1
-                ? " message" : " messages"));
+        setStatus(Lang.tf(mails.size() == 1 ? "%d message" : "%d messages",
+                mails.size()));
         for (int i = 0; i < mails.size(); i++) {
             final MailItem m = mails.get(i);
             LinearLayout row = new LinearLayout(this);
@@ -400,11 +400,11 @@ public class TempMailActivity extends Activity {
             lp.setMargins(0, 0, 0, UiKit.dp(this, 6));
             row.setLayoutParams(lp);
             TextView subj = UiKit.body(this,
-                    m.subject.length() > 0 ? m.subject : "(no subject)");
+                    m.subject.length() > 0 ? m.subject : Lang.t("(no subject)"));
             subj.setTypeface(null, android.graphics.Typeface.BOLD);
             row.addView(subj);
             TextView meta = UiKit.label(this,
-                    (m.from.length() > 0 ? m.from : "unknown")
+                    (m.from.length() > 0 ? m.from : Lang.t("unknown"))
                     + (m.date.length() > 0 ? "  ·  " + m.date : ""));
             row.addView(meta);
             if (m.excerpt.length() > 0) {
@@ -424,7 +424,7 @@ public class TempMailActivity extends Activity {
     private void fetchMessage(final MailItem m) {
         if (busy) return;
         busy = true;
-        setStatus("Opening message...");
+        setStatus(Lang.t("Opening message..."));
         final String sid = sidToken;
         new Thread(new Runnable() {
             @Override
@@ -453,7 +453,7 @@ public class TempMailActivity extends Activity {
                         @Override
                         public void run() {
                             busy = false;
-                            setStatus("Could not open message: " + diag(e));
+                            setStatus(Lang.t("Could not open message: ") + diag(e));
                         }
                     });
                 }
@@ -468,15 +468,15 @@ public class TempMailActivity extends Activity {
         msgBodyView.setText(body);
         String code = extractDigits(body);
         if (code.length() > 0) {
-            msgCodeView.setText("Code: " + code);
+            msgCodeView.setText(Lang.t("Code: ") + code);
             copyCodeBtn.setTag(code);
             copyCodeBtn.setVisibility(View.VISIBLE);
         } else {
-            msgCodeView.setText("No code in this message");
+            msgCodeView.setText(Lang.t("No code in this message"));
             copyCodeBtn.setTag("");
             copyCodeBtn.setVisibility(View.GONE);
         }
-        setStatus("Message opened");
+        setStatus(Lang.t("Message opened"));
     }
 
     private void setStatus(String s) {
