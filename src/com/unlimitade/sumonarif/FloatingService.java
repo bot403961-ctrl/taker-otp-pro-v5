@@ -70,8 +70,8 @@ public class FloatingService extends Service implements FloatWindow.Listener {
                     // silently (the 5.1 bug: windows never appeared and
                     // nothing explained why).
                     Toast.makeText(this,
-                            "Floating windows need the “Display over other apps” permission — "
-                            + "enable it in the app settings",
+                            Lang.t("Floating windows need the “Display over other apps” permission — ")
+                            + Lang.t("enable it in the app settings"),
                             Toast.LENGTH_LONG).show();
                     return START_STICKY;
                 }
@@ -83,7 +83,7 @@ public class FloatingService extends Service implements FloatWindow.Listener {
                 if (!w.isShown()) {
                     windows.remove(id);
                     Toast.makeText(this,
-                            "Could not open the floating window — try again",
+                            Lang.t("Could not open the floating window — try again"),
                             Toast.LENGTH_LONG).show();
                 }
             }
@@ -125,9 +125,9 @@ public class FloatingService extends Service implements FloatWindow.Listener {
     private void startForegroundWithNotification() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel ch = new NotificationChannel(
-                    CHANNEL_ID, "Floating windows",
+                    CHANNEL_ID, Lang.t("Floating windows"),
                     NotificationManager.IMPORTANCE_LOW);
-            ch.setDescription("Shown while floating windows are running.");
+            ch.setDescription(Lang.t("Shown while floating windows are running."));
             NotificationManager nm =
                     (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
             if (nm != null) nm.createNotificationChannel(ch);
@@ -154,11 +154,11 @@ public class FloatingService extends Service implements FloatWindow.Listener {
             b = new Notification.Builder(this);
         }
         Notification notif = b
-                .setContentTitle("TAKER OTP Pro is running")
-                .setContentText("Floating windows are open — tap to return to the app")
+                .setContentTitle(Lang.t("TAKER OTP Pro is running"))
+                .setContentText(Lang.t("Floating windows are open — tap to return to the app"))
                 .setSmallIcon(android.R.drawable.ic_dialog_info)
                 .setContentIntent(pi)
-                .addAction(0, "Close All", closePi)
+                .addAction(0, Lang.t("Close All"), closePi)
                 .setOngoing(true)
                 .build();
 
