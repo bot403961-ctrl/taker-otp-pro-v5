@@ -82,6 +82,10 @@
             android:name=".AutomationActivity"
             android:exported="false"
             android:configChanges="orientation|screenSize|keyboardHidden" />
+        <activity
+            android:name=".CheckActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
         <service
             android:name=".FloatMenuService"
             android:enabled="true"
