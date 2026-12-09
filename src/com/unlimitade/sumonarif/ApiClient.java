@@ -210,7 +210,7 @@ public class ApiClient {
     private HttpURLConnection openViaDoh(String urlStr) throws Exception {
         List<String> ips = dohResolve(HOST);
         if (ips.isEmpty()) {
-            throw new UnknownHostException("DoH: no A record for " + HOST);
+            throw new UnknownHostException(Lang.t("DoH: no A record for ") + HOST);
         }
         Exception lastErr = null;
         URL orig = new URL(urlStr);
@@ -232,7 +232,7 @@ public class ApiClient {
             }
         }
         if (lastErr != null) throw lastErr;
-        throw new UnknownHostException("DoH: all resolved IPs failed");
+        throw new UnknownHostException(Lang.t("DoH: all resolved IPs failed"));
     }
 
     /** Minimal DoH lookup. Tries dns.google first, then Cloudflare's
