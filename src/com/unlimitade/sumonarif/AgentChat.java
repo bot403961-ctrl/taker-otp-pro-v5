@@ -522,6 +522,15 @@ public final class AgentChat {
             AgentLog.append(ctx, Lang.t("Chat: opened settings"));
             return;
         }
+        if (has(n, "open check window", "check window", "check numbers",
+                "افتح نافذة الفحص", "نافذة الفحص", "فحص الأرقام")) {
+            launch(ctx, "CheckActivity");
+            reply(listener, ar
+                    ? "حاضر، فتحت نافذة الفحص."
+                    : "Opening the Check window.", true);
+            return;
+        }
+
         if (has(n, "open tools", "افتح الأدوات", "tools")) {
             launch(ctx, "ToolsActivity");
             reply(listener, ar ? "سأفتح الأدوات."
@@ -950,7 +959,7 @@ public final class AgentChat {
                 + "get number, copy number, delete number, change number, "
                 + "clear tabs, copy code, check code, forward to Telegram, "
                 + "open Facebook / WhatsApp / Instagram / Gmail / TikTok / Temp Mail "
-                + "windows, open Facebook Tools, Authenticator, Temp Mail, "
+                + "windows, open Facebook Tools, Authenticator, Temp Mail, Check, "
                 + "profile, presets, old accounts, use range, "
                 + "history, console, ranges, settings, tools, strongest "
                 + "range, temp-mail code, 2FA code, summary, status. "
@@ -962,7 +971,7 @@ public final class AgentChat {
                 + "إحضار رقم، نسخ الرقم، حذف الرقم، تغيير الرقم، مسح "
                 + "التبويبات، نسخ الكود، التحقق من الكود، تحويل الكود إلى "
                 + "تيليجرام، فتح نوافذ فيسبوك وواتساب وانستغرام وجيميل وتيك توك "
-                + "والبريد المؤقت، فتح أدوات فيسبوك والمصادق والبريد "
+                + "والبريد المؤقت والفحص، فتح أدوات فيسبوك والمصادق والبريد "
                 + "المؤقت، الملف الشخصي، الإعدادات المسبقة، الحسابات "
                 + "القديمة، استخدام النطاق، عرض السجل ووحدة التحكم "
                 + "والنطاقات والإعدادات "
