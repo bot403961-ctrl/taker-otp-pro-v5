@@ -65,9 +65,9 @@ public class ConsoleActivity extends Activity {
 
         LinearLayout root = UiKit.screen(this);
 
-        root.addView(UiKit.title(this, "Live Ranges Console"));
+        root.addView(UiKit.title(this, Lang.t("Live Ranges Console")));
 
-        statusView = UiKit.label(this, "Loading live ranges");
+        statusView = UiKit.label(this, Lang.t("Loading live ranges"));
         statusView.setPadding(0, UiKit.dp(this, 2),
                 0, UiKit.dp(this, 6));
         root.addView(statusView);
@@ -78,7 +78,7 @@ public class ConsoleActivity extends Activity {
         for (int i = 0; i < 2; i++) {
             final int idx = i;
             String brand = i == 0 ? "ic_float_facebook" : "ic_float_whatsapp";
-            Button b = UiKit.brandButton(this, SERVICE_NAMES[i],
+            Button b = UiKit.brandButton(this, Lang.t(SERVICE_NAMES[i]),
                     0xFFFFFFFF, UiKit.INK, brand);
             b.setOnClickListener(new View.OnClickListener() {
                 @Override
@@ -96,20 +96,20 @@ public class ConsoleActivity extends Activity {
         root.addView(svcRow);
         paintServices();
 
-        selectedView = UiKit.label(this, "No range selected");
+        selectedView = UiKit.label(this, Lang.t("No range selected"));
         selectedView.setPadding(0, 0, 0, UiKit.dp(this, 6));
         root.addView(selectedView);
         refreshSelectedLabel();
 
         // (29) Manual range-ID entry.
         TextView rangeLabel = UiKit.label(this,
-                "Or type a range prefix yourself");
+                Lang.t("Or type a range prefix yourself"));
         rangeLabel.setPadding(0, 0, 0, UiKit.dp(this, 4));
         root.addView(rangeLabel);
         LinearLayout rangeRow = UiKit.row(this);
         rangeRow.setPadding(0, 0, 0, UiKit.dp(this, 8));
         rangeInput = new EditText(this);
-        rangeInput.setHint("Range prefix, e.g. 38267");
+        rangeInput.setHint(Lang.t("Range prefix, e.g. 38267"));
         rangeInput.setTextSize(12);
         rangeInput.setInputType(
                 android.text.InputType.TYPE_CLASS_NUMBER);
@@ -118,7 +118,7 @@ public class ConsoleActivity extends Activity {
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         rangeInput.setLayoutParams(rip);
         rangeRow.addView(rangeInput);
-        Button rangeBtn = UiKit.iconButton(this, "Use This Range",
+        Button rangeBtn = UiKit.iconButton(this, Lang.t("Use This Range"),
                 UiKit.CHIP_OFF, UiKit.INK, "signal", UiKit.INK);
         rangeBtn.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -127,14 +127,13 @@ public class ConsoleActivity extends Activity {
                         .replace("X", "").replace("x", "");
                 if (p.length() == 0) {
                     UiKit.toast(ConsoleActivity.this,
-                            "Type a range prefix first");
+                            Lang.t("Type a range prefix first"));
                     return;
                 }
                 NumTools.setConsolePrefix(ConsoleActivity.this, p);
                 refreshSelectedLabel();
                 UiKit.toast(ConsoleActivity.this,
-                        "Range selected: " + p
-                        + " — Get Number Manually will use it");
+                        Lang.tf("Range selected: %s — Get Number Manually will use it", p));
             }
         });
         rangeRow.addView(rangeBtn);
@@ -142,8 +141,8 @@ public class ConsoleActivity extends Activity {
 
         // (21) Auto Num — explicit opt-in, OFF by default.
         TextView autoLabel = UiKit.label(this,
-                "Auto Num — automatically take a number using your "
-                + "takersms stock when you have none");
+                Lang.t("Auto Num — automatically take a number using your "
+                + "takersms stock when you have none"));
         autoLabel.setPadding(0, 0, 0, UiKit.dp(this, 4));
         root.addView(autoLabel);
         LinearLayout autoRow = UiKit.row(this);
@@ -159,27 +158,27 @@ public class ConsoleActivity extends Activity {
                                 isChecked);
                         UiKit.toast(ConsoleActivity.this,
                                 isChecked
-                                ? "Auto Num ON — a number will be taken "
-                                + "automatically when you have none"
-                                : "Auto Num OFF");
+                                ? Lang.t("Auto Num ON — a number will be taken "
+                                + "automatically when you have none")
+                                : Lang.t("Auto Num OFF"));
                     }
                 });
         autoRow.addView(autoSwitch);
         TextView autoState = UiKit.body(this,
-                NumTools.autoNumOn(this) ? "ON" : "OFF");
+                NumTools.autoNumOn(this) ? Lang.t("ON") : Lang.t("OFF"));
         autoState.setPadding(UiKit.dp(this, 8), 0, 0, 0);
         autoRow.addView(autoState);
         root.addView(autoRow);
 
         // (29) Watch list — your own numbers to watch for codes.
         TextView watchLabel = UiKit.label(this,
-                "Watch list — paste your own numbers to watch for codes");
+                Lang.t("Watch list — paste your own numbers to watch for codes"));
         watchLabel.setPadding(0, 0, 0, UiKit.dp(this, 4));
         root.addView(watchLabel);
         LinearLayout watchRow = UiKit.row(this);
         watchRow.setPadding(0, 0, 0, UiKit.dp(this, 6));
         watchInput = new EditText(this);
-        watchInput.setHint("Number, e.g. 23674328041");
+        watchInput.setHint(Lang.t("Number, e.g. 23674328041"));
         watchInput.setTextSize(12);
         watchInput.setInputType(
                 android.text.InputType.TYPE_CLASS_NUMBER);
@@ -188,7 +187,7 @@ public class ConsoleActivity extends Activity {
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         watchInput.setLayoutParams(wip);
         watchRow.addView(watchInput);
-        Button watchBtn = UiKit.iconButton(this, "Watch Number",
+        Button watchBtn = UiKit.iconButton(this, Lang.t("Watch Number"),
                 UiKit.CHIP_OFF, UiKit.INK, "eye", UiKit.INK);
         watchBtn.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -196,14 +195,14 @@ public class ConsoleActivity extends Activity {
                 String n = watchInput.getText().toString().trim();
                 if (n.length() == 0) {
                     UiKit.toast(ConsoleActivity.this,
-                            "Type a number first");
+                            Lang.t("Type a number first"));
                     return;
                 }
                 WatchStore.add(ConsoleActivity.this, n);
                 watchInput.setText("");
                 renderWatchList();
                 UiKit.toast(ConsoleActivity.this,
-                        "Watching +" + n);
+                        Lang.tf("Watching +%s", n));
             }
         });
         watchRow.addView(watchBtn);
@@ -216,7 +215,7 @@ public class ConsoleActivity extends Activity {
 
         // (28) Full live-ranges list, inside a scroll view.
         TextView rangesLabel = UiKit.label(this,
-                "All live ranges — tap one to use it for Get Number");
+                Lang.t("All live ranges — tap one to use it for Get Number"));
         rangesLabel.setPadding(0, UiKit.dp(this, 6), 0, UiKit.dp(this, 4));
         root.addView(rangesLabel);
         ScrollView scroll = new ScrollView(this);
@@ -255,8 +254,8 @@ public class ConsoleActivity extends Activity {
             @Override
             public void run() {
                 selectedView.setText(p.length() > 0
-                        ? "Selected range: " + p
-                        : "No range selected");
+                        ? Lang.tf("Selected range: %s", p)
+                        : Lang.t("No range selected"));
             }
         });
     }
@@ -265,7 +264,7 @@ public class ConsoleActivity extends Activity {
         watchBox.removeAllViews();
         List<String> watched = WatchStore.list(this);
         if (watched.isEmpty()) {
-            TextView t = UiKit.label(this, "Watch list is empty");
+            TextView t = UiKit.label(this, Lang.t("Watch list is empty"));
             watchBox.addView(t);
             return;
         }
@@ -277,7 +276,7 @@ public class ConsoleActivity extends Activity {
                     0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
             t.setLayoutParams(tp);
             row.addView(t);
-            Button rm = UiKit.iconButton(this, "Remove",
+            Button rm = UiKit.iconButton(this, Lang.t("Remove"),
                     UiKit.RED_BG, UiKit.RED, "trash", UiKit.RED);
             rm.setOnClickListener(new View.OnClickListener() {
                 @Override
@@ -300,7 +299,8 @@ public class ConsoleActivity extends Activity {
      *  best first. */
     private void loadRanges() {
         final String svc = SERVICES[chosenService];
-        setStatus("Loading live ranges for " + SERVICE_NAMES[chosenService]);
+        setStatus(Lang.tf("Loading live ranges for %s",
+                Lang.t(SERVICE_NAMES[chosenService])));
         bg.execute(new Runnable() {
             @Override
             public void run() {
@@ -308,8 +308,8 @@ public class ConsoleActivity extends Activity {
                     ApiClient.Result rs =
                             api.takerGet("/api/services", false);
                     if (rs.code != 200) {
-                        setStatus("Could not load ranges (error "
-                                + rs.code + ")");
+                        setStatus(Lang.tf("Could not load ranges (error %d)",
+                                rs.code));
                         return;
                     }
                     JSONObject j = new JSONObject(rs.body);
@@ -324,9 +324,8 @@ public class ConsoleActivity extends Activity {
                     }
                     if (ranges == null || ranges.length() == 0) {
                         showRanges(new String[0], new int[0]);
-                        setStatus("No ranges for "
-                                + SERVICE_NAMES[chosenService]
-                                + " right now");
+                        setStatus(Lang.tf("No ranges for %s right now",
+                                Lang.t(SERVICE_NAMES[chosenService])));
                         return;
                     }
                     int[] hits = new int[ranges.length()];
@@ -360,12 +359,11 @@ public class ConsoleActivity extends Activity {
                         lr[k] = ranges.optString(k, "");
                     }
                     showRanges(lr, hits);
-                    setStatus(lr.length + " live ranges for "
-                            + SERVICE_NAMES[chosenService]
-                            + " — tap one to use it");
+                    setStatus(Lang.tf("%d live ranges for %s — tap one to use it",
+                            lr.length, Lang.t(SERVICE_NAMES[chosenService])));
                 } catch (Exception e) {
                     String m = e.getMessage();
-                    setStatus("Could not reach the server — "
+                    setStatus(Lang.t("Could not reach the server — ")
                             + (m == null || m.length() == 0
                                     ? e.getClass().getSimpleName() : m));
                 }
@@ -380,7 +378,7 @@ public class ConsoleActivity extends Activity {
                 rangesBox.removeAllViews();
                 if (ranges.length == 0) {
                     TextView t = UiKit.label(ConsoleActivity.this,
-                            "No ranges for this service right now");
+                            Lang.t("No ranges for this service right now"));
                     rangesBox.addView(t);
                     return;
                 }
@@ -401,7 +399,7 @@ public class ConsoleActivity extends Activity {
                     final int hitCount = hits[order[k]];
                     final String prefix = stripX(range);
                     Button b = UiKit.iconButton(ConsoleActivity.this,
-                            range + "  —  " + hitCount + " recent hits",
+                            range + "  —  " + hitCount + Lang.t(" recent hits"),
                             UiKit.CHIP_OFF, UiKit.INK, "signal", UiKit.INK);
                     b.setTextSize(12);
                     LinearLayout.LayoutParams lp =
@@ -417,8 +415,8 @@ public class ConsoleActivity extends Activity {
                                     ConsoleActivity.this, prefix);
                             refreshSelectedLabel();
                             UiKit.toast(ConsoleActivity.this,
-                                    "Range selected: " + range
-                                    + " — Get Number Manually will use it");
+                                    Lang.tf("Range selected: %s — Get Number Manually will use it",
+                                            range));
                         }
                     });
                     rangesBox.addView(b);
