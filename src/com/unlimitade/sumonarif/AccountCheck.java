@@ -9,6 +9,13 @@ import java.net.URL;
 /**
  * Account-existence checks for the Check window (6.1.3).
  *
+ * 6.1.4 NOTE: CheckActivity no longer calls the fetch methods below —
+ * it checks on the SITE itself in a visible WebView (wa.me for
+ * WhatsApp, the find-account page for Facebook). They are kept here
+ * as documented reference for what the VM verification found, and for
+ * normalize() + the YES/NO/UNKNOWN constants, which CheckActivity
+ * still uses.
+ *
  * HONESTY — verified from the VM on 2026-12-09, before this code was
  * written. Only REAL checks; a service that cannot be checked honestly
  * returns UNKNOWN and the UI says "لا يمكن التحقق" (Cannot check).
