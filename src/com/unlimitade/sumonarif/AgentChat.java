@@ -234,6 +234,12 @@ public final class AgentChat {
 
         // (A) Other service floating windows — the same real sites
         // as the Floating Windows grid, opened at once, no confirmation.
+        if (has(n, "open whatsapp", "whatsapp window",
+                "افتح نافذة واتساب", "افتح واتساب", "نافذة واتساب")) {
+            openFloatWindowFor(ctx, ar, listener, "WhatsApp",
+                    "https://web.whatsapp.com", "واتساب");
+            return;
+        }
         if (has(n, "open instagram", "instagram window",
                 "افتح نافذة انستغرام", "افتح انستغرام", "نافذة انستغرام")) {
             openFloatWindowFor(ctx, ar, listener, "Instagram",
@@ -943,7 +949,7 @@ public final class AgentChat {
         return "I can do anything in this app, at once, no confirmation: "
                 + "get number, copy number, delete number, change number, "
                 + "clear tabs, copy code, check code, forward to Telegram, "
-                + "open Facebook / Instagram / Gmail / TikTok / Temp Mail "
+                + "open Facebook / WhatsApp / Instagram / Gmail / TikTok / Temp Mail "
                 + "windows, open Facebook Tools, Authenticator, Temp Mail, "
                 + "profile, presets, old accounts, use range, "
                 + "history, console, ranges, settings, tools, strongest "
@@ -955,7 +961,7 @@ public final class AgentChat {
         return "يمكنني تنفيذ أي شيء في هذا التطبيق فورًا دون تأكيد: "
                 + "إحضار رقم، نسخ الرقم، حذف الرقم، تغيير الرقم، مسح "
                 + "التبويبات، نسخ الكود، التحقق من الكود، تحويل الكود إلى "
-                + "تيليجرام، فتح نوافذ فيسبوك وانستغرام وجيميل وتيك توك "
+                + "تيليجرام، فتح نوافذ فيسبوك وواتساب وانستغرام وجيميل وتيك توك "
                 + "والبريد المؤقت، فتح أدوات فيسبوك والمصادق والبريد "
                 + "المؤقت، الملف الشخصي، الإعدادات المسبقة، الحسابات "
                 + "القديمة، استخدام النطاق، عرض السجل ووحدة التحكم "
