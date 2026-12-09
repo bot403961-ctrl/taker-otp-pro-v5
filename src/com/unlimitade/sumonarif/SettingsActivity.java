@@ -30,8 +30,8 @@ import java.util.Locale;
 /**
  * One settings screen.
  * (11) Data usage meter — TrafficStats for this UID, Refresh button.
- * (26) UA settings — Default / Random PC / Random Android / Custom UA,
- * stored as web_ua_mode / web_ua_custom; applies to the MAIN WebView UA
+ * (26) UA settings — Default / Random PC / Random Android (6.1.4: no
+ * custom UA field), stored as web_ua_mode; applies to the MAIN WebView UA
  * only (resolveUa() below; MainActivity integration spec in the report).
  * ApiClient's UA stays FIXED — Cloudflare needs it.
  * (34) Version check — fetches version.json from the repo, compares
@@ -97,7 +97,8 @@ public class SettingsActivity extends Activity {
     private EditText proxyUserField;
     private EditText proxyPassField;
     private Button proxyToggleBtn;
-    private EditText uaCustomField;
+    private LinearLayout proxyFieldsBox;
+    private boolean proxySetupMode = false;
     private TextView uaModeView;
     private EditText tgTokenField;
     private EditText tgChatField;
@@ -123,7 +124,7 @@ public class SettingsActivity extends Activity {
                 Theme.darkEnabled(this)
                         ? Lang.get(this, "theme_on")
                         : Lang.get(this, "theme_off"),
-                Theme.chipOff(this), Theme.ink(this), "theme", Theme.ink(this));
+                0, Theme.ink(this), "theme", Theme.ink(this));
         themeBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -132,12 +133,13 @@ public class SettingsActivity extends Activity {
                 recreate();
             }
         });
+        UiKit.smallCenter(themeBtn, this);
         root.addView(themeBtn);
 
         root.addView(section(Lang.get(this, "language")));
         LinearLayout langRow = UiKit.row(this);
         Button enBtn = UiKit.iconButton(this, Lang.t("English"),
-                "en".equals(Lang.pref(this)) ? UiKit.BLUE : 0xFFFFFFFF,
+                "en".equals(Lang.pref(this)) ? UiKit.BLUE : 0,
                 "en".equals(Lang.pref(this)) ? 0xFFFFFFFF : Theme.ink(this),
                 "globe",
                 "en".equals(Lang.pref(this)) ? 0xFFFFFFFF : Theme.ink(this));
@@ -149,7 +151,7 @@ public class SettingsActivity extends Activity {
             }
         });
         Button arBtn = UiKit.iconButton(this, "العربية",
-                "ar".equals(Lang.pref(this)) ? UiKit.BLUE : 0xFFFFFFFF,
+                "ar".equals(Lang.pref(this)) ? UiKit.BLUE : 0,
                 "ar".equals(Lang.pref(this)) ? 0xFFFFFFFF : Theme.ink(this),
                 "globe",
                 "ar".equals(Lang.pref(this)) ? 0xFFFFFFFF : Theme.ink(this));
@@ -161,7 +163,7 @@ public class SettingsActivity extends Activity {
             }
         });
         Button deviceBtn = UiKit.iconButton(this, Lang.get(this, "language_device"),
-                "auto".equals(Lang.pref(this)) ? UiKit.BLUE : 0xFFFFFFFF,
+                "auto".equals(Lang.pref(this)) ? UiKit.BLUE : 0,
                 "auto".equals(Lang.pref(this)) ? 0xFFFFFFFF : Theme.ink(this),
                 "globe",
                 "auto".equals(Lang.pref(this)) ? 0xFFFFFFFF : Theme.ink(this));
@@ -180,23 +182,28 @@ public class SettingsActivity extends Activity {
         // ---- (11) Data usage ----
         root.addView(section(Lang.get(this, "data_usage")));
         dataView = new TextView(this);
-        dataView.setTextSize(12);
+        dataView.setTextSize(10);
         dataView.setTextColor(Theme.ink(this));
         root.addView(dataView);
         Button dataRefresh = UiKit.iconButton(this,
-                Lang.get(this, "refresh"), Theme.chipOff(this),
-                Theme.ink(this), "refresh", Theme.ink(this));
+                Lang.get(this, "refresh"), 0, Theme.ink(this), "refresh", Theme.ink(this));
         dataRefresh.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 refreshDataUsage();
             }
         });
+        UiKit.smallCenter(dataRefresh, this);
         root.addView(dataRefresh);
         refreshDataUsage();
 
         // ---- (25) Proxy ----
+        // 6.1.4: the address/port/user/pass fields live in ONE box that
+        // shows only when a proxy is enabled, or for one-time setup when
+        // he turns it on — never empty fields on screen for nothing.
         root.addView(section(Lang.get(this, "proxy")));
+        proxyFieldsBox = new LinearLayout(this);
+        proxyFieldsBox.setOrientation(LinearLayout.VERTICAL);
         proxyType = ProxyPrefs.type(this);
         LinearLayout proxyTypeRow = UiKit.row(this);
         proxyTypeRow.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -226,31 +233,35 @@ public class SettingsActivity extends Activity {
         });
         proxyTypeRow.addView(proxyHttpBtn);
         proxyTypeRow.addView(proxySocksBtn);
-        root.addView(proxyTypeRow);
-        root.addView(UiKit.label(this, Lang.get(this, "proxy_type_hint")));
+        proxyFieldsBox.addView(proxyTypeRow);
+        paintProxyType();
+        proxyFieldsBox.addView(UiKit.label(this, Lang.get(this, "proxy_type_hint")));
         proxyHostField = field(p.getString(ProxyPrefs.KEY_HOST, ""));
         proxyHostField.setHint(Lang.get(this, "proxy_host"));
-        root.addView(proxyHostField);
+        proxyFieldsBox.addView(proxyHostField);
         proxyPortField = field(String.valueOf(p.getInt(ProxyPrefs.KEY_PORT, 0)));
         proxyPortField.setHint(Lang.get(this, "proxy_port"));
-        root.addView(proxyPortField);
+        proxyFieldsBox.addView(proxyPortField);
         proxyUserField = field(p.getString(ProxyPrefs.KEY_USER, ""));
         proxyUserField.setHint(Lang.get(this, "proxy_user"));
-        root.addView(proxyUserField);
+        proxyFieldsBox.addView(proxyUserField);
         proxyPassField = field(p.getString(ProxyPrefs.KEY_PASS, ""));
         proxyPassField.setHint(Lang.get(this, "proxy_pass"));
-        root.addView(proxyPassField);
+        proxyFieldsBox.addView(proxyPassField);
+        root.addView(proxyFieldsBox);
+        refreshProxyFields();
         proxyToggleBtn = UiKit.iconButton(this,
                 ProxyPrefs.enabled(this)
                         ? Lang.get(this, "proxy_enabled")
                         : Lang.get(this, "proxy_disabled"),
-                Theme.chipOff(this), Theme.ink(this), "power", Theme.ink(this));
+                0, Theme.ink(this), "power", Theme.ink(this));
         proxyToggleBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 saveProxy(!ProxyPrefs.enabled(SettingsActivity.this));
             }
         });
+        UiKit.smallCenter(proxyToggleBtn, this);
         root.addView(proxyToggleBtn);
         Button proxySave = UiKit.iconButton(this,
                 Lang.get(this, "save"), UiKit.BLUE, 0xFFFFFFFF, "save", 0xFFFFFFFF);
@@ -262,68 +273,54 @@ public class SettingsActivity extends Activity {
                         Lang.get(SettingsActivity.this, "saved"));
             }
         });
+        UiKit.smallCenter(proxySave, this);
         root.addView(proxySave);
         Button proxyTest = UiKit.iconButton(this,
-                Lang.get(this, "test"), Theme.chipOff(this),
-                Theme.ink(this), "check", Theme.ink(this));
+                Lang.get(this, "test"), 0, Theme.ink(this), "check", Theme.ink(this));
         proxyTest.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 testProxy();
             }
         });
+        UiKit.smallCenter(proxyTest, this);
         root.addView(proxyTest);
         proxyResultView = new TextView(this);
-        proxyResultView.setTextSize(12);
+        proxyResultView.setTextSize(10);
         proxyResultView.setTextColor(Theme.ink(this));
         root.addView(proxyResultView);
 
         // ---- (26) UA settings ----
         root.addView(section(Lang.get(this, "user_agent")));
         uaModeView = new TextView(this);
-        uaModeView.setTextSize(12);
+        uaModeView.setTextSize(10);
         uaModeView.setTextColor(Theme.ink(this));
         root.addView(uaModeView);
         refreshUaModeLabel();
+        // 6.1.4: no custom UA field and no custom mode button — three
+        // fixed choices only; old saved custom values still fall back
+        // safely in resolveUa().
         LinearLayout uaRow = UiKit.row(this);
         UiKit.addWeighted(uaRow, uaBtn(Lang.get(this, "ua_default"), "default"), this);
         UiKit.addWeighted(uaRow, uaBtn(Lang.get(this, "ua_random_pc"), "random_pc"), this);
+        UiKit.addWeighted(uaRow, uaBtn(Lang.get(this, "ua_random_android"), "random_android"), this);
         root.addView(uaRow);
-        LinearLayout uaRow2 = UiKit.row(this);
-        UiKit.addWeighted(uaRow2, uaBtn(Lang.get(this, "ua_random_android"), "random_android"), this);
-        UiKit.addWeighted(uaRow2, uaBtn(Lang.get(this, "ua_custom"), "custom"), this);
-        root.addView(uaRow2);
-        uaCustomField = field(p.getString(KEY_UA_CUSTOM, ""));
-        uaCustomField.setHint(Lang.get(this, "ua_custom_hint"));
-        root.addView(uaCustomField);
-        Button uaSave = UiKit.iconButton(this,
-                Lang.get(this, "save"), UiKit.BLUE, 0xFFFFFFFF, "save", 0xFFFFFFFF);
-        uaSave.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                p.edit().putString(KEY_UA_CUSTOM,
-                        uaCustomField.getText().toString().trim()).apply();
-                UiKit.toast(SettingsActivity.this,
-                        Lang.get(SettingsActivity.this, "saved"));
-            }
-        });
-        root.addView(uaSave);
 
         // ---- (34) Version check ----
         root.addView(section(Lang.get(this, "version_check")));
         versionView = new TextView(this);
-        versionView.setTextSize(12);
+        versionView.setTextSize(10);
         versionView.setTextColor(Theme.ink(this));
         root.addView(versionView);
         Button versionBtn = UiKit.iconButton(this,
-                Lang.get(this, "version_check"), Theme.chipOff(this),
-                Theme.ink(this), "refresh", Theme.ink(this));
+                Lang.get(this, "version_check"), 0, Theme.ink(this), "refresh", Theme.ink(this));
         versionBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 checkVersion();
             }
         });
+        UiKit.smallCenter(versionBtn, this);
         root.addView(versionBtn);
 
         // ---- (6) Telegram forwarding ----
@@ -349,19 +346,20 @@ public class SettingsActivity extends Activity {
                         Lang.get(SettingsActivity.this, "forward_saved"));
             }
         });
+        UiKit.smallCenter(tgSave, this);
         root.addView(tgSave);
         Button tgTest = UiKit.iconButton(this,
-                Lang.get(this, "test"), Theme.chipOff(this),
-                Theme.ink(this), "check", Theme.ink(this));
+                Lang.get(this, "test"), 0, Theme.ink(this), "check", Theme.ink(this));
         tgTest.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 testForward();
             }
         });
+        UiKit.smallCenter(tgTest, this);
         root.addView(tgTest);
         forwardResultView = new TextView(this);
-        forwardResultView.setTextSize(12);
+        forwardResultView.setTextSize(10);
         forwardResultView.setTextColor(Theme.ink(this));
         root.addView(forwardResultView);
 
@@ -381,16 +379,16 @@ public class SettingsActivity extends Activity {
                 addLedgerEntry();
             }
         });
+        UiKit.smallCenter(ledgerAdd, this);
         root.addView(ledgerAdd);
         ledgerView = new TextView(this);
-        ledgerView.setTextSize(12);
+        ledgerView.setTextSize(10);
         ledgerView.setTextColor(Theme.ink(this));
         root.addView(ledgerView);
         refreshLedgerView();
         LinearLayout ledgerRow = UiKit.row(this);
         Button exportBtn = UiKit.iconButton(this,
-                Lang.get(this, "export_csv"), Theme.chipOff(this),
-                Theme.ink(this), "download", Theme.ink(this));
+                Lang.get(this, "export_csv"), 0, Theme.ink(this), "download", Theme.ink(this));
         exportBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -398,8 +396,7 @@ public class SettingsActivity extends Activity {
             }
         });
         Button shareBtn = UiKit.iconButton(this,
-                Lang.get(this, "share"), Theme.chipOff(this),
-                Theme.ink(this), "send", Theme.ink(this));
+                Lang.get(this, "share"), 0, Theme.ink(this), "send", Theme.ink(this));
         shareBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -410,37 +407,37 @@ public class SettingsActivity extends Activity {
         UiKit.addWeighted(ledgerRow, shareBtn, this);
         root.addView(ledgerRow);
         Button sheetsBtn = UiKit.iconButton(this,
-                Lang.get(this, "open_sheets"), Theme.chipOff(this),
-                Theme.ink(this), "sheet", Theme.ink(this));
+                Lang.get(this, "open_sheets"), 0, Theme.ink(this), "sheet", Theme.ink(this));
         sheetsBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 openInWebView(SHEETS_URL, Lang.t("Google Sheets"));
             }
         });
+        UiKit.smallCenter(sheetsBtn, this);
         root.addView(sheetsBtn);
 
         // ---- (16)/(35)/(40) Telegram links ----
         root.addView(section(Lang.t("Telegram")));
         Button eventsBtn = UiKit.iconButton(this,
-                Lang.get(this, "telegram_events"), Theme.chipOff(this),
-                Theme.ink(this), "calendar", Theme.ink(this));
+                Lang.get(this, "telegram_events"), 0, Theme.ink(this), "calendar", Theme.ink(this));
         eventsBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 openExternal(CHANNEL_URL);
             }
         });
+        UiKit.smallCenter(eventsBtn, this);
         root.addView(eventsBtn);
         Button channelBtn = UiKit.iconButton(this,
-                Lang.get(this, "telegram_channel"), Theme.chipOff(this),
-                Theme.ink(this), "bell", Theme.ink(this));
+                Lang.get(this, "telegram_channel"), 0, Theme.ink(this), "bell", Theme.ink(this));
         channelBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 openExternal(CHANNEL_URL);
             }
         });
+        UiKit.smallCenter(channelBtn, this);
         root.addView(channelBtn);
         Button botBtn = UiKit.iconButton(this,
                 Lang.get(this, "telegram_bot"), UiKit.BLUE, 0xFFFFFFFF, "robot", 0xFFFFFFFF);
@@ -450,17 +447,18 @@ public class SettingsActivity extends Activity {
                 openExternal(BOT_URL);
             }
         });
+        UiKit.smallCenter(botBtn, this);
         root.addView(botBtn);
 
         Button backBtn = UiKit.iconButton(this,
-                Lang.get(this, "back"), Theme.chipOff(this),
-                Theme.ink(this), "back", Theme.ink(this));
+                Lang.get(this, "back"), 0, Theme.ink(this), "back", Theme.ink(this));
         backBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 finish();
             }
         });
+        UiKit.smallCenter(backBtn, this);
         root.addView(backBtn);
     }
 
@@ -468,7 +466,7 @@ public class SettingsActivity extends Activity {
     private TextView titleView(String text) {
         TextView t = new TextView(this);
         t.setText(text);
-        t.setTextSize(15);
+        t.setTextSize(14);
         t.setTextColor(Theme.ink(this));
         t.setTypeface(null, android.graphics.Typeface.BOLD);
         return t;
@@ -477,7 +475,7 @@ public class SettingsActivity extends Activity {
     private TextView section(String text) {
         TextView t = new TextView(this);
         t.setText(text);
-        t.setTextSize(12);
+        t.setTextSize(11);
         t.setTextColor(Theme.ink(this));
         t.setTypeface(null, android.graphics.Typeface.BOLD);
         t.setPadding(0, UiKit.dp(this, 16), 0, UiKit.dp(this, 4));
@@ -488,12 +486,12 @@ public class SettingsActivity extends Activity {
         EditText e = new EditText(this);
         e.setText(value);
         e.setTextColor(Theme.ink(this));
-        e.setTextSize(12);
+        e.setTextSize(11);
         return e;
     }
 
     private Button uaBtn(String label, final String mode) {
-        Button b = UiKit.iconButton(this, label, 0xFFFFFFFF,
+        Button b = UiKit.iconButton(this, label, 0,
                 Theme.ink(this), "globe", Theme.ink(this));
         b.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -561,11 +559,11 @@ public class SettingsActivity extends Activity {
     /** Repaint the HTTP/SOCKS5 pills for the current proxyType. */
     private void paintProxyType() {
         boolean http = ProxyPrefs.TYPE_HTTP.equals(proxyType);
-        proxyHttpBtn.setBackground(UiKit.pillBg(this,
-                http ? UiKit.BLUE : Theme.chipOff(this)));
+        proxyHttpBtn.setBackground(http
+                ? UiKit.pillBg(this, UiKit.BLUE) : UiKit.flatBg(this));
         proxyHttpBtn.setTextColor(http ? 0xFFFFFFFF : Theme.ink(this));
-        proxySocksBtn.setBackground(UiKit.pillBg(this,
-                http ? Theme.chipOff(this) : UiKit.BLUE));
+        proxySocksBtn.setBackground(http
+                ? UiKit.flatBg(this) : UiKit.pillBg(this, UiKit.BLUE));
         proxySocksBtn.setTextColor(http ? Theme.ink(this) : 0xFFFFFFFF);
     }
 
@@ -583,6 +581,23 @@ public class SettingsActivity extends Activity {
         proxyToggleBtn.setText(en
                 ? Lang.get(this, "proxy_enabled")
                 : Lang.get(this, "proxy_disabled"));
+        // One-time setup: turning it on with no address saved shows
+        // the fields; turning it off hides them again.
+        if (!en) {
+            proxySetupMode = false;
+        } else if (proxyHostField.getText().toString().trim().length() == 0) {
+            proxySetupMode = true;
+        }
+        refreshProxyFields();
+    }
+
+    /** The proxy fields show only when a proxy is enabled, or while
+     *  he is setting one up for the first time — never empty fields. */
+    private void refreshProxyFields() {
+        if (proxyFieldsBox == null) return;
+        proxyFieldsBox.setVisibility(
+                (ProxyPrefs.enabled(this) || proxySetupMode)
+                        ? View.VISIBLE : View.GONE);
     }
 
     /** Real test: one publicGet to ipify THROUGH the proxy in the fields. */
