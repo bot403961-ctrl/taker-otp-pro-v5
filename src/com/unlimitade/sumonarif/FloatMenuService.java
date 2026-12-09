@@ -235,7 +235,7 @@ public class FloatMenuService extends Service {
         root.setPadding(dp(12), dp(10), dp(12), dp(10));
 
         TextView title = UiKit.title(this, Lang.t("Quick Menu"));
-        title.setTextSize(13);
+        title.setTextSize(11);
         root.addView(title);
 
         // (42) Latest arrived code, with one-tap Copy.
@@ -276,7 +276,7 @@ public class FloatMenuService extends Service {
         addMenuButton(root, Lang.t("Get Code"), "hash", OtpHistoryActivity.class);
         addMenuButton(root, Lang.t("Get Old Code"), "history", OtpHistoryActivity.class);
 
-        Button closeMenuBtn = UiKit.iconButton(this, Lang.t("Close Menu"),
+        Button closeMenuBtn = UiKit.iconButton(this, Lang.t("Close"),
                 Theme.chipOff(this), Theme.ink(this), "close", Theme.ink(this));
         closeMenuBtn.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -285,7 +285,7 @@ public class FloatMenuService extends Service {
             }
         });
         root.addView(fullWidth(closeMenuBtn));
-        Button hideBtn = UiKit.iconButton(this, Lang.t("Hide Bubble"),
+        Button hideBtn = UiKit.iconButton(this, Lang.t("Hide"),
                 0xFFFEE2E2, 0xFFB91C1C, "eye", 0xFFB91C1C);
         hideBtn.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -321,7 +321,7 @@ public class FloatMenuService extends Service {
 
     private void addMenuButton(LinearLayout root, String label, String kind,
                                final Class<?> target) {
-        Button b = UiKit.iconButton(this, label, Theme.card(this), Theme.ink(this),
+        Button b = UiKit.iconButton(this, label, 0, Theme.ink(this),
                 kind, Theme.ink(this));
         b.setOnClickListener(new View.OnClickListener() {
             @Override
