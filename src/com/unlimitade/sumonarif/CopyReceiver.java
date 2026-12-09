@@ -29,7 +29,7 @@ public class CopyReceiver extends BroadcastReceiver {
             if (cm != null) {
                 cm.setPrimaryClip(ClipData.newPlainText("taker-otp", code));
             }
-            Toast.makeText(ctx, "Code copied", Toast.LENGTH_SHORT).show();
+            Toast.makeText(ctx, Lang.t("Code copied"), Toast.LENGTH_SHORT).show();
         } catch (Exception ignored) {}
     }
 }
