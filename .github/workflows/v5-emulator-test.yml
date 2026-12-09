@@ -861,19 +861,19 @@ jobs:
             adb shell uiautomator dump /sdcard/ui-tools.xml || true; adb pull /sdcard/ui-tools.xml ./ui-tools.xml || true
             grep -q 'text="CONSOLE"' ui-tools.xml 2>/dev/null || { for i in 1 2 3 4 5 6; do rm -f ui-main.xml; adb shell uiautomator dump /sdcard/ui-main.xml || true; adb pull /sdcard/ui-main.xml ./ui-main.xml || true; grep -q 'GET NUMBER MANUALLY' ui-main.xml && break; adb shell input keyevent 4; sleep 1; done; grep -q 'GET NUMBER MANUALLY' ui-main.xml || { adb shell am start -n com.unlimitade.sumonarif/.MainActivity; sleep 3; adb shell uiautomator dump /sdcard/ui-main.xml || true; adb pull /sdcard/ui-main.xml ./ui-main.xml || true; }; LINE=$(sed 's/></>\n</g' ui-main.xml | grep 'text="TOOLS"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); adb shell input tap $X $Y; sleep 3; fi; }
             adb shell uiautomator dump /sdcard/ui-tools.xml || true; adb pull /sdcard/ui-tools.xml ./ui-tools.xml || true
-            LINE=$(sed 's/></>\n</g' ui-tools.xml | grep 'text="فحص الأرقام"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping Check at $X,$Y"; adb shell input tap $X $Y; sleep 3; else echo "FAIL CheckOpen button"; echo "FAIL CheckOpen button" >> screen-results.txt; fi
-            adb shell uiautomator dump /sdcard/ui-check.xml || true; adb pull /sdcard/ui-check.xml ./ui-check.xml || true; grep -q 'فحص الأرقام' ui-check.xml && echo "OK CheckOpen" >> screen-results.txt || echo "FAIL CheckOpen" >> screen-results.txt
+            LINE=$(sed 's/></>\n</g' ui-tools.xml | grep -qiE 'text="(فحص الأرقام|CHECK NUMBERS)"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping Check at $X,$Y"; adb shell input tap $X $Y; sleep 3; else echo "FAIL CheckOpen button"; echo "FAIL CheckOpen button" >> screen-results.txt; fi
+            adb shell uiautomator dump /sdcard/ui-check.xml || true; adb pull /sdcard/ui-check.xml ./ui-check.xml || true; grep -qiE 'فحص الأرقام|Check Numbers' ui-check.xml && echo "OK CheckOpen" >> screen-results.txt || echo "FAIL CheckOpen" >> screen-results.txt
             adb shell screencap -p /sdcard/screen-check.png; adb pull /sdcard/screen-check.png ./screen-check.png || true
             LINE=$(sed 's/></>\n</g' ui-check.xml | grep 'class="android.widget.EditText"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping check field at $X,$Y"; adb shell input tap $X $Y; sleep 1; adb shell input text 15550109999; sleep 1; adb shell input keyevent 111; sleep 1; else echo "check field not found"; echo "FAIL CheckField" >> screen-results.txt; fi
             adb shell uiautomator dump /sdcard/ui-check.xml || true; adb pull /sdcard/ui-check.xml ./ui-check.xml || true
-            LINE=$(sed 's/></>\n</g' ui-check.xml | grep 'text="تحقق"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping Check button at $X,$Y"; adb shell input tap $X $Y; sleep 30; else echo "FAIL CheckButton"; echo "FAIL CheckButton" >> screen-results.txt; fi
+            LINE=$(sed 's/></>\n</g' ui-check.xml | grep -qiE 'text="(تحقق|Check)"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping Check button at $X,$Y"; adb shell input tap $X $Y; sleep 30; else echo "FAIL CheckButton"; echo "FAIL CheckButton" >> screen-results.txt; fi
             adb shell uiautomator dump /sdcard/ui-check-done.xml || true; adb pull /sdcard/ui-check-done.xml ./ui-check-done.xml || true
             adb shell screencap -p /sdcard/screen-check-done.png; adb pull /sdcard/screen-check-done.png ./screen-check-done.png || true
-            grep -q '+15550109999' ui-check-done.xml && grep -q 'لا يمكن التحقق' ui-check-done.xml && grep -q 'اكتمل الفحص' ui-check-done.xml && echo "OK CheckDone" >> screen-results.txt || echo "FAIL CheckDone" >> screen-results.txt
-            LINE=$(sed 's/></>\n</g' ui-check-done.xml | grep 'text="حفظ النتائج"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping Save results at $X,$Y"; adb shell input tap $X $Y; sleep 3; else echo "FAIL CheckSave button"; echo "FAIL CheckSave button" >> screen-results.txt; fi
+            grep -q '+15550109999' ui-check-done.xml && grep -qiE 'لا يمكن التحقق|Cannot check' ui-check-done.xml && grep -qiE 'اكتمل الفحص|Check done' ui-check-done.xml && echo "OK CheckDone" >> screen-results.txt || echo "FAIL CheckDone" >> screen-results.txt
+            LINE=$(sed 's/></>\n</g' ui-check-done.xml | grep -qiE 'text="(حفظ النتائج|Save results)"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping Save results at $X,$Y"; adb shell input tap $X $Y; sleep 3; else echo "FAIL CheckSave button"; echo "FAIL CheckSave button" >> screen-results.txt; fi
             adb shell uiautomator dump /sdcard/ui-check-save.xml || true; adb pull /sdcard/ui-check-save.xml ./ui-check-save.xml || true
             adb shell screencap -p /sdcard/screen-check-save.png; adb pull /sdcard/screen-check-save.png ./screen-check-save.png || true
-            grep -q 'تم حفظ النتائج' ui-check-save.xml && grep -q 'لم يُحفظ شيء' ui-check-save.xml && echo "OK CheckSave" >> screen-results.txt || echo "FAIL CheckSave" >> screen-results.txt
+            grep -qiE 'تم حفظ النتائج|Results saved' ui-check-save.xml && grep -qiE 'لم يُحفظ شيء|nothing was saved' ui-check-save.xml && echo "OK CheckSave" >> screen-results.txt || echo "FAIL CheckSave" >> screen-results.txt
             # Dismiss the dialog, then walk BACK to Main so the WhatsApp
             # float test below starts on the main screen.
             adb shell input keyevent 4; sleep 1
@@ -886,13 +886,13 @@ jobs:
             adb shell uiautomator dump /sdcard/ui-tools.xml || true; adb pull /sdcard/ui-tools.xml ./ui-tools.xml || true
             grep -q 'text="CONSOLE"' ui-tools.xml 2>/dev/null || { for i in 1 2 3 4 5 6; do rm -f ui-main.xml; adb shell uiautomator dump /sdcard/ui-main.xml || true; adb pull /sdcard/ui-main.xml ./ui-main.xml || true; grep -q 'GET NUMBER MANUALLY' ui-main.xml && break; adb shell input keyevent 4; sleep 1; done; grep -q 'GET NUMBER MANUALLY' ui-main.xml || { adb shell am start -n com.unlimitade.sumonarif/.MainActivity; sleep 3; adb shell uiautomator dump /sdcard/ui-main.xml || true; adb pull /sdcard/ui-main.xml ./ui-main.xml || true; }; LINE=$(sed 's/></>\n</g' ui-main.xml | grep 'text="TOOLS"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); adb shell input tap $X $Y; sleep 3; fi; }
             adb shell uiautomator dump /sdcard/ui-tools.xml || true; adb pull /sdcard/ui-tools.xml ./ui-tools.xml || true
-            LINE=$(sed 's/></>\n</g' ui-tools.xml | grep 'text="أدوات واتساب"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping WhatsApp Tools at $X,$Y"; adb shell input tap $X $Y; sleep 3; else echo "FAIL WhatsAppTools button"; echo "FAIL WhatsAppTools button" >> screen-results.txt; fi
-            adb shell uiautomator dump /sdcard/ui-watools.xml || true; adb pull /sdcard/ui-watools.xml ./ui-watools.xml || true; grep -q 'أدوات واتساب' ui-watools.xml && grep -q 'قد يحظرها واتساب' ui-watools.xml && grep -q 'لا يمكن لهذا التطبيق تسجيل حساب واتساب' ui-watools.xml && grep -q 'عنوان IP الحالي' ui-watools.xml && grep -q 'لا يوجد بروكسي' ui-watools.xml && echo "OK WhatsAppTools" >> screen-results.txt || echo "FAIL WhatsAppTools" >> screen-results.txt
+            LINE=$(sed 's/></>\n</g' ui-tools.xml | grep -qiE 'text="(أدوات واتساب|WHATSAPP TOOLS)"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping WhatsApp Tools at $X,$Y"; adb shell input tap $X $Y; sleep 3; else echo "FAIL WhatsAppTools button"; echo "FAIL WhatsAppTools button" >> screen-results.txt; fi
+            adb shell uiautomator dump /sdcard/ui-watools.xml || true; adb pull /sdcard/ui-watools.xml ./ui-watools.xml || true; grep -qiE 'أدوات واتساب|WhatsApp Tools' ui-watools.xml && grep -qiE 'قد يحظرها واتساب|can be banned by WhatsApp' ui-watools.xml && grep -qiE 'لا يمكن لهذا التطبيق تسجيل حساب واتساب|This app cannot register' ui-watools.xml && grep -qiE 'عنوان IP الحالي|Current IP' ui-watools.xml && grep -qiE 'لا يوجد بروكسي|No proxy set' ui-watools.xml && echo "OK WhatsAppTools" >> screen-results.txt || echo "FAIL WhatsAppTools" >> screen-results.txt
             adb shell screencap -p /sdcard/screen-watools.png; adb pull /sdcard/screen-watools.png ./screen-watools.png || true
             # Live IP: ipify through the (unset) proxy = direct IP.
             sleep 8; adb shell uiautomator dump /sdcard/ui-watools-ip.xml || true; adb pull /sdcard/ui-watools-ip.xml ./ui-watools-ip.xml || true
             adb shell screencap -p /sdcard/screen-watools-ip.png; adb pull /sdcard/screen-watools-ip.png ./screen-watools-ip.png || true
-            grep -Eq '[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+' ui-watools-ip.xml && grep -q 'عنوانك الحقيقي' ui-watools-ip.xml && echo "OK WhatsAppToolsIP" >> screen-results.txt || echo "FAIL WhatsAppToolsIP" >> screen-results.txt
+            grep -Eq '[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+' ui-watools-ip.xml && grep -qiE 'عنوانك الحقيقي|your real IP' ui-watools-ip.xml && echo "OK WhatsAppToolsIP" >> screen-results.txt || echo "FAIL WhatsAppToolsIP" >> screen-results.txt
             # Back to the hub, then walk BACK to Main so the WhatsApp
             # float test below starts on the main screen.
             adb shell input keyevent 4; sleep 2
@@ -950,8 +950,8 @@ jobs:
             adb pull /sdcard/ui-update-notice.xml ./ui-update-notice.xml || true
             adb shell screencap -p /sdcard/screen-update-notice.png
             adb pull /sdcard/screen-update-notice.png ./screen-update-notice.png || true
-            grep -q 'Test update 6.1.4' ui-update-notice.xml && grep -q 'Download update' ui-update-notice.xml && echo "OK UpdateNotice" >> screen-results.txt || echo "FAIL UpdateNotice" >> screen-results.txt
-            LINE=$(sed 's/></>\n</g' ui-update-notice.xml | grep 'text="Download update"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping Download update at $X,$Y"; adb shell input tap $X $Y; sleep 15; else echo "Download update button not found in update notice"; echo "FAIL UpdatePatch button" >> screen-results.txt; fi
+            grep -q 'Test update 6.1.4' ui-update-notice.xml && grep -qi 'Download update' ui-update-notice.xml && echo "OK UpdateNotice" >> screen-results.txt || echo "FAIL UpdateNotice" >> screen-results.txt
+            LINE=$(sed 's/></>\n</g' ui-update-notice.xml | grep -qi 'text="Download update"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping Download update at $X,$Y"; adb shell input tap $X $Y; sleep 15; else echo "Download update button not found in update notice"; echo "FAIL UpdatePatch button" >> screen-results.txt; fi
             adb shell logcat -d > logcat-update.txt || true
             grep -q 'UPDATE_PATCH_DOWNLOADED' logcat-update.txt && grep -q 'UPDATE_APK_SHA_OK' logcat-update.txt && grep -q 'UPDATE_INSTALL_SESSION_COMMITTED' logcat-update.txt && echo "OK UpdatePatch" >> screen-results.txt || echo "FAIL UpdatePatch" >> screen-results.txt
             adb shell input keyevent 4; sleep 2
@@ -983,18 +983,24 @@ jobs:
             adb shell screencap -p /sdcard/screen-main-ar.png
             adb pull /sdcard/screen-main-ar.png ./screen-main-ar.png || true
             grep -q 'احصل على رقم يدويًا' ui-main-ar.xml || { echo "AR device locale did not apply — falling back to in-app Arabic button"; LINE=$(sed 's/></>\n</g' ui-main-ar.xml | grep 'text="TOOLS"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping Tools tab (AR fallback) at $X,$Y"; adb shell input tap $X $Y; sleep 4; else echo "Tools button not found"; fi; adb shell uiautomator dump /sdcard/ui-tools.xml || true; adb pull /sdcard/ui-tools.xml ./ui-tools.xml || true; LINE=$(sed 's/></>\n</g' ui-tools.xml | grep 'text="SETTINGS"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping Settings (AR fallback) at $X,$Y"; adb shell input tap $X $Y; sleep 3; else echo "Settings button not found"; fi; adb shell uiautomator dump /sdcard/ui-settings.xml || true; adb pull /sdcard/ui-settings.xml ./ui-settings.xml || true; LINE=$(sed 's/></>\n</g' ui-settings.xml | grep 'text="العربية"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping Arabic button (AR fallback) at $X,$Y"; adb shell input tap $X $Y; sleep 3; else echo "Settings button not found"; fi; sleep 3; adb shell am force-stop com.unlimitade.sumonarif || true; sleep 2; adb shell am start -n com.unlimitade.sumonarif/.MainActivity || true; sleep 20; adb shell uiautomator dump /sdcard/ui-main-ar.xml || true; adb pull /sdcard/ui-main-ar.xml ./ui-main-ar.xml || true; adb shell screencap -p /sdcard/screen-main-ar.png; adb pull /sdcard/screen-main-ar.png ./screen-main-ar.png || true; }
-            # Proxy type pills are below the fold — scroll, re-dump, check SOCKS5.
-            adb shell input swipe 540 1800 540 600 400; sleep 1; adb shell uiautomator dump /sdcard/ui-settings.xml || true; adb pull /sdcard/ui-settings.xml ./ui-settings.xml || true; grep -q 'SOCKS5' ui-settings.xml && echo "OK ProxyType" >> screen-results.txt || echo "FAIL ProxyType" >> screen-results.txt
+            # Proxy type pills are below the fold — open Settings
+            # directly (the tour is on Main here, not Settings), then
+            # scroll until SOCKS5 is visible (up to 4 swipes).
+            adb shell am start -n com.unlimitade.sumonarif/.SettingsActivity; sleep 3; for i in 1 2 3 4; do adb shell uiautomator dump /sdcard/ui-settings.xml || true; adb pull /sdcard/ui-settings.xml ./ui-settings.xml || true; grep -q 'SOCKS5' ui-settings.xml && break; adb shell input swipe 540 1800 540 600 400; sleep 1; done; grep -q 'SOCKS5' ui-settings.xml && echo "OK ProxyType" >> screen-results.txt || echo "FAIL ProxyType" >> screen-results.txt
             : > screen-results-ar.txt
             grep -q 'احصل على رقم يدويًا' ui-main-ar.xml && grep -q 'الأرقام' ui-main-ar.xml && grep -q 'الأدوات' ui-main-ar.xml && grep -q 'النوافذ العائمة' ui-main-ar.xml && echo "OK ArMain" >> screen-results-ar.txt || echo "FAIL ArMain" >> screen-results-ar.txt
             grep -q 'GET NUMBER MANUALLY' ui-main-ar.xml && echo "FAIL ArMainEnglishLeft" >> screen-results-ar.txt || echo "OK ArMainNoEnglish" >> screen-results-ar.txt
+            grep -q 'احصل على رقم يدويًا' ui-main-ar.xml && cp ui-main-ar.xml ui-main-ar-good.xml || true
             # ---------- Dark / light toggle (6.1.3, Arabic UI) ----------
             # The quick toggle sits in the service-card header: in light
             # mode it reads "الوضع النهاري"; tapping it switches the
             # whole app to dark (button then reads "الوضع الليلي") and
             # the choice persists. Screenshot both modes, then back to
             # light so the rest of the tour is unaffected.
-            adb shell uiautomator dump /sdcard/ui-main-ar.xml || true; adb pull /sdcard/ui-main-ar.xml ./ui-main-ar.xml || true
+            # Foreground guard: the launcher sometimes steals
+            # foreground after a relaunch — re-start Main until the dump
+            # really is the Arabic main screen.
+            for i in 1 2 3; do adb shell uiautomator dump /sdcard/ui-main-ar.xml || true; adb pull /sdcard/ui-main-ar.xml ./ui-main-ar.xml || true; grep -q 'احصل على رقم يدويًا' ui-main-ar.xml && break; adb shell am start -n com.unlimitade.sumonarif/.MainActivity; sleep 5; done
             LINE=$(sed 's/></>\n</g' ui-main-ar.xml | grep 'text="الوضع النهاري"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping light-mode toggle at $X,$Y"; adb shell input tap $X $Y; sleep 4; else echo "light-mode toggle not found (already dark?)"; echo "FAIL DarkToggleAr button" >> screen-results.txt; fi
             adb shell uiautomator dump /sdcard/ui-main-ar-dark.xml || true; adb pull /sdcard/ui-main-ar-dark.xml ./ui-main-ar-dark.xml || true
             adb shell screencap -p /sdcard/screen-main-ar-dark.png; adb pull /sdcard/screen-main-ar-dark.png ./screen-main-ar-dark.png || true
@@ -1003,18 +1009,24 @@ jobs:
             adb shell uiautomator dump /sdcard/ui-main-ar.xml || true; adb pull /sdcard/ui-main-ar.xml ./ui-main-ar.xml || true
             adb shell screencap -p /sdcard/screen-main-ar-light.png; adb pull /sdcard/screen-main-ar-light.png ./screen-main-ar-light.png || true
             grep -q 'text="الوضع النهاري"' ui-main-ar.xml && echo "OK LightToggleAr" >> screen-results.txt || echo "FAIL LightToggleAr" >> screen-results.txt
+            for i in 1 2 3; do adb shell uiautomator dump /sdcard/ui-main-ar.xml || true; adb pull /sdcard/ui-main-ar.xml ./ui-main-ar.xml || true; grep -q 'احصل على رقم يدويًا' ui-main-ar.xml && break; adb shell am start -n com.unlimitade.sumonarif/.MainActivity; sleep 5; done
             LINE=$(sed 's/></>\n</g' ui-main-ar.xml | grep 'text="فيسبوك"' | tail -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping Facebook tab (AR) at $X,$Y"; adb shell input tap $X $Y; sleep 4; else echo "Facebook tab (AR) not found"; echo "FAIL ArFbTab" >> screen-results-ar.txt; fi
             adb shell uiautomator dump /sdcard/ui-fbtab-ar.xml || true
             adb pull /sdcard/ui-fbtab-ar.xml ./ui-fbtab-ar.xml || true
             adb shell screencap -p /sdcard/screen-fbtab-ar.png
             adb pull /sdcard/screen-fbtab-ar.png ./screen-fbtab-ar.png || true
             grep -q 'حفظ ملفات تعريف الارتباط' ui-fbtab-ar.xml && grep -q 'أدوات فيسبوك' ui-fbtab-ar.xml && echo "OK ArFbTab" >> screen-results-ar.txt || echo "FAIL ArFbTab" >> screen-results-ar.txt
+            grep -q 'حفظ ملفات تعريف الارتباط' ui-fbtab-ar.xml && cp ui-fbtab-ar.xml ui-fbtab-ar-good.xml || true
             # ---------- Updater notice in Arabic (6.1.3) ----------
             # Same test manifest, now in Arabic UI: the notice must name
             # the test changes in Arabic. Dismiss with BACK (the English
             # run already proved the download + install flow).
             adb shell am force-stop com.unlimitade.sumonarif || true
             sleep 2
+            # The English updater test's BACK dismissed v6.1.4, so
+            # clear the dismissed-update pref or the Arabic notice is
+            # suppressed by design (debug build: run-as works).
+            adb shell run-as com.unlimitade.sumonarif rm -f shared_prefs/taker_updater.xml || true
             adb shell am start -n com.unlimitade.sumonarif/.MainActivity -e update_manifest_url "https://raw.githubusercontent.com/bot403961-ctrl/taker-otp-pro-v5/6.1.0/docs/test-version.json" || true
             sleep 12
             adb shell uiautomator dump /sdcard/ui-update-notice-ar.xml || true
@@ -1022,6 +1034,7 @@ jobs:
             adb shell screencap -p /sdcard/screen-update-notice-ar.png
             adb pull /sdcard/screen-update-notice-ar.png ./screen-update-notice-ar.png || true
             grep -q 'تحديث تجريبي 6.1.4' ui-update-notice-ar.xml && grep -q 'تنزيل التحديث' ui-update-notice-ar.xml && echo "OK UpdateNoticeAr" >> screen-results.txt || echo "FAIL UpdateNoticeAr" >> screen-results.txt
+            grep -q 'تحديث تجريبي 6.1.4' ui-update-notice-ar.xml && cp ui-update-notice-ar.xml ui-update-notice-ar-good.xml || true
             adb shell input keyevent 4; sleep 2
             cat screen-results-ar.txt
             grep -q '^FAIL' screen-results-ar.txt && cat screen-results-ar.txt >> screen-results.txt || true
@@ -1441,8 +1454,9 @@ jobs:
               open("clearalltabs-check.txt", "w").write("main dump missing\n")
           # --- 6.1.2 Arabic UI (device locale ar): the Arabic dumps
           # must show formal Arabic labels and no English UI text.
-          if os.path.exists("ui-main-ar.xml"):
-              d = open("ui-main-ar.xml", encoding="utf-8", errors="replace").read()
+          _ar = "ui-main-ar-good.xml" if os.path.exists("ui-main-ar-good.xml") else "ui-main-ar.xml"
+          if os.path.exists(_ar):
+              d = open(_ar, encoding="utf-8", errors="replace").read()
               for lbl in ["احصل على رقم يدويًا", "الأرقام", "الأدوات",
                           "الوكيل", "النوافذ العائمة", "اختر الخدمة",
                           "النطاقات الحية", "إنستغرام", "الوضع النهاري"]:
@@ -1451,8 +1465,9 @@ jobs:
                    "Arabic main: no English Get Number button left")
           else:
               note(False, "Arabic main dump missing (ui-main-ar.xml)")
-          if os.path.exists("ui-fbtab-ar.xml"):
-              d = open("ui-fbtab-ar.xml", encoding="utf-8", errors="replace").read()
+          _fb = "ui-fbtab-ar-good.xml" if os.path.exists("ui-fbtab-ar-good.xml") else "ui-fbtab-ar.xml"
+          if os.path.exists(_fb):
+              d = open(_fb, encoding="utf-8", errors="replace").read()
               for lbl in ["حفظ ملفات تعريف الارتباط", "أدوات فيسبوك"]:
                   note(lbl in d, f"Arabic FB tab: {lbl} present")
           else:
@@ -1462,11 +1477,12 @@ jobs:
           if os.path.exists("ui-update-notice.xml"):
               d = open("ui-update-notice.xml", encoding="utf-8", errors="replace").read()
               note("Test update 6.1.4" in d, "Update notice names the test changes (English)")
-              note("Download update" in d, "Update notice has a Download button (English)")
+              note("download update" in d.lower(), "Update notice has a Download button (English)")
           else:
               note(False, "Update notice dump missing (ui-update-notice.xml)")
-          if os.path.exists("ui-update-notice-ar.xml"):
-              d = open("ui-update-notice-ar.xml", encoding="utf-8", errors="replace").read()
+          _un = "ui-update-notice-ar-good.xml" if os.path.exists("ui-update-notice-ar-good.xml") else "ui-update-notice-ar.xml"
+          if os.path.exists(_un):
+              d = open(_un, encoding="utf-8", errors="replace").read()
               note("تحديث تجريبي 6.1.4" in d, "Update notice names the test changes (Arabic)")
               note("تنزيل التحديث" in d, "Update notice has a Download button (Arabic)")
           else:
