@@ -18,7 +18,7 @@ import android.widget.Toast;
  */
 public final class UiKit {
 
-    public static final int BLUE = 0xFF2563EB;
+    public static final int BLUE = 0xFF1A2448; // navy primary (launcher icon)
     public static final int BLUE_DARK = 0xFF1D4ED8;
     public static final int INK = 0xFF0F172A;
     public static final int GRAY = 0xFF64748B;
