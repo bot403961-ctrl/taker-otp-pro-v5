@@ -305,7 +305,7 @@ public class FloatWindow {
         // services list, so he is never stuck on one site.
         if ("Temp Mail".equals(title)) {
             Button sitesBtn = new Button(ctx);
-            sitesBtn.setText("Sites");
+            sitesBtn.setText(Lang.t("Sites"));
             sitesBtn.setTextSize(12);
             sitesBtn.setTextColor(MUTED);
             sitesBtn.setBackgroundColor(0x00000000);
@@ -383,65 +383,83 @@ public class FloatWindow {
         // window is narrow. Facebook: cookies / UID / device / desktop
         // / TOTP. Gmail, Instagram, TikTok: reload + desktop mode.
         // Temp Mail: reload. ----
+        // ---- Tools toolbar (6.1.1): small real buttons for what this
+        // service needs, inside the window itself. Wrapping grid (2 per
+        // row) — never a scroll strip cut off at the window edge.
+        // Facebook: cookies / UID / device / desktop / TOTP. Gmail,
+        // Instagram, TikTok: reload + desktop mode. Temp Mail: reload. ----
         desktopOn = prefs().getBoolean(key + "_desktop", false);
-        android.widget.HorizontalScrollView toolsScroll =
-                new android.widget.HorizontalScrollView(ctx);
-        toolsScroll.setHorizontalScrollBarEnabled(false);
-        LinearLayout toolsBar = new LinearLayout(ctx);
-        toolsBar.setOrientation(LinearLayout.HORIZONTAL);
-        toolsBar.setBackgroundColor(HEADER_BG);
-        toolsBar.setPadding(dp(8), dp(3), dp(8), dp(3));
-        toolsBar.setGravity(Gravity.CENTER_VERTICAL);
+        java.util.ArrayList<Button> toolBtns =
+                new java.util.ArrayList<Button>();
         if ("Facebook".equals(title)) {
-            toolsBar.addView(toolBtn("Save Cookies", "cookie",
+            toolBtns.add(toolBtn(Lang.t("Save Cookies"), "cookie",
                     new View.OnClickListener() {
                         @Override public void onClick(View v) { saveFbCookies(); }
                     }));
-            toolsBar.addView(toolBtn("Read Cookies", "eye",
+            toolBtns.add(toolBtn(Lang.t("Read Cookies"), "eye",
                     new View.OnClickListener() {
                         @Override public void onClick(View v) { readFbCookies(); }
                     }));
-            toolsBar.addView(toolBtn("Copy UID", "link",
+            toolBtns.add(toolBtn(Lang.t("Copy UID"), "link",
                     new View.OnClickListener() {
                         @Override public void onClick(View v) { copyFbUid(); }
                     }));
-            toolsBar.addView(toolBtn("Copy Device Info", "info",
+            toolBtns.add(toolBtn(Lang.t("Copy Device Info"), "info",
                     new View.OnClickListener() {
                         @Override public void onClick(View v) { copyDeviceInfo(); }
                     }));
-            desktopBtn = toolBtn("Desktop Mode", "globe",
+            desktopBtn = toolBtn(Lang.t("Desktop Mode"), "globe",
                     new View.OnClickListener() {
                         @Override public void onClick(View v) { toggleDesktop(); }
                     });
-            toolsBar.addView(desktopBtn);
-            toolsBar.addView(toolBtn("TOTP", "key",
+            toolBtns.add(desktopBtn);
+            toolBtns.add(toolBtn("TOTP", "key",
                     new View.OnClickListener() {
                         @Override public void onClick(View v) { openTotp(); }
                     }));
         } else if ("Temp Mail".equals(title)) {
-            toolsBar.addView(toolBtn("Reload", "refresh",
+            toolBtns.add(toolBtn(Lang.t("Reload"), "refresh",
                     new View.OnClickListener() {
                         @Override public void onClick(View v) { reloadWindow(); }
                     }));
         } else {
-            toolsBar.addView(toolBtn("Reload", "refresh",
+            toolBtns.add(toolBtn(Lang.t("Reload"), "refresh",
                     new View.OnClickListener() {
                         @Override public void onClick(View v) { reloadWindow(); }
                     }));
-            desktopBtn = toolBtn("Desktop Mode", "globe",
+            desktopBtn = toolBtn(Lang.t("Desktop Mode"), "globe",
                     new View.OnClickListener() {
                         @Override public void onClick(View v) { toggleDesktop(); }
                     });
-            toolsBar.addView(desktopBtn);
+            toolBtns.add(desktopBtn);
         }
         paintDesktopBtn();
-        toolsScroll.addView(toolsBar);
-        root.addView(toolsScroll);
+        LinearLayout toolsGrid = new LinearLayout(ctx);
+        toolsGrid.setOrientation(LinearLayout.VERTICAL);
+        toolsGrid.setBackgroundColor(HEADER_BG);
+        toolsGrid.setPadding(dp(8), dp(3), dp(8), dp(3));
+        for (int i = 0; i < toolBtns.size(); i += 2) {
+            LinearLayout tr = new LinearLayout(ctx);
+            tr.setOrientation(LinearLayout.HORIZONTAL);
+            tr.setGravity(Gravity.CENTER_VERTICAL);
+            tr.setPadding(0, 0, 0, dp(3));
+            for (int j = i; j < Math.min(i + 2, toolBtns.size()); j++) {
+                Button tb = toolBtns.get(j);
+                LinearLayout.LayoutParams tlp =
+                        new LinearLayout.LayoutParams(
+                                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+                tlp.setMargins(0, 0, dp(4), 0);
+                tb.setLayoutParams(tlp);
+                tr.addView(tb);
+            }
+            toolsGrid.addView(tr);
+        }
+        root.addView(toolsGrid);
 
         // ---- Loading indicator: visible while the page loads, so the
         // window is never a silent white box. ----
         loadingView = new TextView(ctx);
-        loadingView.setText("Loading...");
+        loadingView.setText(Lang.t("Loading..."));
         loadingView.setTextColor(MUTED);
         loadingView.setTextSize(13);
         loadingView.setGravity(Gravity.CENTER);
@@ -566,7 +584,7 @@ public class FloatWindow {
         errorView.setVisibility(View.GONE);
 
         TextView errMsg = new TextView(ctx);
-        errMsg.setText("Could not load the page.\nCheck your internet connection and try again.");
+        errMsg.setText(Lang.t("Could not load the page.\nCheck your internet connection and try again."));
         errMsg.setTextColor(INK);
         errMsg.setTextSize(14);
         errMsg.setGravity(Gravity.CENTER);
@@ -574,7 +592,7 @@ public class FloatWindow {
         errorView.addView(errMsg);
 
         Button retryBtn = new Button(ctx);
-        retryBtn.setText("Retry");
+        retryBtn.setText(Lang.t("Retry"));
         retryBtn.setTextSize(15);
         retryBtn.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -677,7 +695,7 @@ public class FloatWindow {
 
     private void paintDesktopBtn() {
         if (desktopBtn == null) return;
-        desktopBtn.setText(desktopOn ? "Desktop Mode: ON" : "Desktop Mode: OFF");
+        desktopBtn.setText(desktopOn ? Lang.t("Desktop Mode: ON") : Lang.t("Desktop Mode: OFF"));
         desktopBtn.setBackground(desktopOn
                 ? UiKit.pillBg(ctx, UiKit.BLUE)
                 : UiKit.pillBg(ctx, UiKit.CHIP_OFF));
@@ -701,30 +719,30 @@ public class FloatWindow {
     private void saveFbCookies() {
         String c = fbCookies();
         if (c.length() == 0) {
-            UiKit.toastLong(ctx, "No Facebook cookies — log in to Facebook first");
+            UiKit.toastLong(ctx, Lang.t("No Facebook cookies — log in to Facebook first"));
             return;
         }
         String name = "Facebook " + new SimpleDateFormat(
                 "yyyy-MM-dd HH:mm", Locale.US).format(new Date());
         ctx.getSharedPreferences(TOOLS_PREFS, Context.MODE_PRIVATE)
                 .edit().putString("cookie_" + name, c).apply();
-        UiKit.toast(ctx, "Cookie set saved: " + name);
+        UiKit.toast(ctx, Lang.t("Cookie set saved: ") + name);
     }
 
     private void readFbCookies() {
         String c = fbCookies();
         if (c.length() == 0) {
-            UiKit.toastLong(ctx, "No Facebook cookies — log in to Facebook first");
+            UiKit.toastLong(ctx, Lang.t("No Facebook cookies — log in to Facebook first"));
             return;
         }
-        UiKit.copyText(ctx, c, "Cookies copied (" + c.length() + " chars)");
+        UiKit.copyText(ctx, c, Lang.tf("Cookies copied (%d chars)", c.length()));
     }
 
     /** Parse the c_user cookie value (= the Facebook user id). */
     private void copyFbUid() {
         String c = fbCookies();
         if (c.length() == 0) {
-            UiKit.toastLong(ctx, "Log in to Facebook first");
+            UiKit.toastLong(ctx, Lang.t("Log in to Facebook first"));
             return;
         }
         for (String part : c.split(";")) {
@@ -732,22 +750,22 @@ public class FloatWindow {
             if (p.startsWith("c_user=")) {
                 String uid = p.substring("c_user=".length()).trim();
                 if (uid.length() > 0) {
-                    UiKit.copyText(ctx, uid, "UID copied: " + uid);
+                    UiKit.copyText(ctx, uid, Lang.t("UID copied: ") + uid);
                     return;
                 }
             }
         }
-        UiKit.toastLong(ctx, "Log in to Facebook first");
+        UiKit.toastLong(ctx, Lang.t("Log in to Facebook first"));
     }
 
     private void copyDeviceInfo() {
-        String info = "Model: " + Build.MODEL
-                + "\nManufacturer: " + Build.MANUFACTURER
-                + "\nAndroid: " + Build.VERSION.RELEASE
-                + " (SDK " + Build.VERSION.SDK_INT + ")"
-                + "\nDevice: " + Build.DEVICE
-                + "\nBrand: " + Build.BRAND;
-        UiKit.copyText(ctx, info, "Device info copied");
+        String info = Lang.t("Model: ") + Build.MODEL
+                + "\n" + Lang.t("Manufacturer: ") + Build.MANUFACTURER
+                + "\n" + Lang.t("Android: ") + Build.VERSION.RELEASE
+                + Lang.t(" (SDK ") + Build.VERSION.SDK_INT + ")"
+                + "\n" + Lang.t("Device: ") + Build.DEVICE
+                + "\n" + Lang.t("Brand: ") + Build.BRAND;
+        UiKit.copyText(ctx, info, Lang.t("Device info copied"));
     }
 
     private void openTotp() {
@@ -756,7 +774,7 @@ public class FloatWindow {
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             ctx.startActivity(i);
         } catch (Exception e) {
-            UiKit.toast(ctx, "Could not open Authenticator");
+            UiKit.toast(ctx, Lang.t("Could not open Authenticator"));
         }
     }
 
@@ -786,15 +804,16 @@ public class FloatWindow {
         h.append("a{display:block;padding:9px 12px;border-bottom:1px solid #E5E7EB;color:#2563EB;text-decoration:none;font-size:14px;}");
         h.append("a span.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#2563EB;margin-right:8px;}");
         h.append("p{font-size:11px;color:#6B7280;padding:8px 12px;}</style></head><body>");
-        h.append("<h1>Temp Mail — pick a site</h1>");
+        h.append("<h1>").append(Lang.t("Temp Mail — pick a site")).append("</h1>");
         for (int i = 0; i < TempMailActivity.SITES.length; i++) {
             String name = TempMailActivity.SITES[i][0];
             String url = TempMailActivity.SITES[i][1];
             h.append("<a href=\"").append(url).append("\"><span class=\"dot\"></span>")
                     .append(escapeHtml(name)).append("</a>");
         }
-        h.append("<p>Tap a site to open it in this window and read its codes. "
-                + "Use the Sites button above to come back to this list.</p>");
+        h.append("<p>").append(Lang.t("Tap a site to open it in this window and read its codes. "))
+                .append(Lang.t("Use the Sites button above to come back to this list."))
+                .append("</p>");
         h.append("</body></html>");
         return h.toString();
     }
