@@ -1,0 +1,30 @@
+{
+  "versionName": "6.1.3",
+  "versionCode": 34,
+  "changes_en": [
+    "In-app updater: small-patch updates, no full re-download",
+    "Dark mode / Light mode toggle",
+    "Professional interaction: press feedback, smooth transitions, real loading states",
+    "Organized Numbers screen: labelled sections",
+    "Country flags on range chips",
+    "WhatsApp floating window (WhatsApp Web)",
+    "Instagram codes can arrive on Facebook numbers",
+    "OTP codes are read from the full message text"
+  ],
+  "changes_ar": [
+    "محدّث داخل التطبيق: تحديثات بملف صغير دون إعادة تنزيل كاملة",
+    "زر الوضع الليلي / الوضع النهاري",
+    "تفاعل احترافي: استجابة للضغط وانتقالات سلسة وحالات تحميل حقيقية",
+    "شاشة أرقام منظمة: أقسام بعناوين",
+    "أعلام الدول على شرائح النطاقات",
+    "نافذة واتساب العائمة (واتساب ويب)",
+    "رموز إنستغرام قد تصل على أرقام فيسبوك",
+    "قراءة رموز التحقق من نص الرسالة الكامل"
+  ],
+  "patchUrl": "",
+  "patchSha256": "",
+  "patchSize": 0,
+  "patchBaseSha256": "",
+  "apkSha256": "",
+  "apkSize": 0
+}
