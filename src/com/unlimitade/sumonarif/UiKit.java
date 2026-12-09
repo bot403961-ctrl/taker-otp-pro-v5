@@ -187,7 +187,7 @@ public final class UiKit {
 
     public static void copyText(Context ctx, String text, String doneMsg) {
         if (text == null || text.length() == 0) {
-            toast(ctx, "Nothing to copy");
+            toast(ctx, Lang.t("Nothing to copy"));
             return;
         }
         try {
@@ -198,7 +198,7 @@ public final class UiKit {
             }
             if (doneMsg != null) toast(ctx, doneMsg);
         } catch (Exception e) {
-            toast(ctx, "Copy failed");
+            toast(ctx, Lang.t("Copy failed"));
         }
     }
 }
