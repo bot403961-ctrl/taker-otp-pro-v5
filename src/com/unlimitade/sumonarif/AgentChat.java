@@ -60,6 +60,13 @@ import java.util.Map;
  * auto-create accounts, auto-fill / auto-click any login or signup,
  * bulk account creation, auto-enter an OTP code into a login, and
  * fingerprint spoofing / OTP-monitor hooks.
+ *
+ * Dedicated to this app only: it runs on-device, serves TAKER Vault
+ * functions only (numbers, codes, Facebook tools, TOTP, temp mail,
+ * history, settings), and talks to nothing outside the app — no AI
+ * server, no other app, no other service. Its only network is the
+ * app’s own: the takersms numbers API, temp-mail code pull, and
+ * Telegram forwarding with the bot token the user saved himself.
  */
 public final class AgentChat {
 
