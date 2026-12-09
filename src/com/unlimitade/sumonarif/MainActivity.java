@@ -258,6 +258,12 @@ public class MainActivity extends Activity {
             final String num = slots[filled].number;
             UiKit.copyText(this, num, null);
             AgentLog.append(this, Lang.t("Agent chat: copied number +") + num);
+        } else if (cmd.startsWith("use_range:")) {
+            String prefix = cmd.substring("use_range:".length());
+            selectedChipPrefix = prefix;
+            paintChips();
+            setStatus(Lang.tf("Range selected: %s", prefix));
+            AgentLog.append(this, Lang.t("Agent chat: using range ") + prefix);
         } else if ("delete_number".equals(cmd)) {
             int filled = firstFilledSlot();
             if (filled < 0) {
