@@ -10,6 +10,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Environment;
 import android.os.Process;
+import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
@@ -86,6 +87,9 @@ public class SettingsActivity extends Activity {
     private TextView dataView;
     private TextView versionView;
     private TextView proxyResultView;
+    private String proxyType;
+    private Button proxyHttpBtn;
+    private Button proxySocksBtn;
     private TextView forwardResultView;
     private TextView ledgerView;
     private EditText proxyHostField;
@@ -193,6 +197,37 @@ public class SettingsActivity extends Activity {
 
         // ---- (25) Proxy ----
         root.addView(section(Lang.get(this, "proxy")));
+        proxyType = ProxyPrefs.type(this);
+        LinearLayout proxyTypeRow = UiKit.row(this);
+        proxyTypeRow.setGravity(Gravity.CENTER_HORIZONTAL);
+        proxyHttpBtn = UiKit.pillButton(this, "HTTP",
+                ProxyPrefs.TYPE_HTTP.equals(proxyType)
+                        ? UiKit.BLUE : Theme.chipOff(this),
+                ProxyPrefs.TYPE_HTTP.equals(proxyType)
+                        ? 0xFFFFFFFF : Theme.ink(this));
+        proxyHttpBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                proxyType = ProxyPrefs.TYPE_HTTP;
+                paintProxyType();
+            }
+        });
+        proxySocksBtn = UiKit.pillButton(this, "SOCKS5",
+                ProxyPrefs.TYPE_SOCKS5.equals(proxyType)
+                        ? UiKit.BLUE : Theme.chipOff(this),
+                ProxyPrefs.TYPE_SOCKS5.equals(proxyType)
+                        ? 0xFFFFFFFF : Theme.ink(this));
+        proxySocksBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                proxyType = ProxyPrefs.TYPE_SOCKS5;
+                paintProxyType();
+            }
+        });
+        proxyTypeRow.addView(proxyHttpBtn);
+        proxyTypeRow.addView(proxySocksBtn);
+        root.addView(proxyTypeRow);
+        root.addView(UiKit.label(this, Lang.get(this, "proxy_type_hint")));
         proxyHostField = field(p.getString(ProxyPrefs.KEY_HOST, ""));
         proxyHostField.setHint(Lang.get(this, "proxy_host"));
         root.addView(proxyHostField);
@@ -523,6 +558,17 @@ public class SettingsActivity extends Activity {
     }
 
     // ---- (25) Proxy ----
+    /** Repaint the HTTP/SOCKS5 pills for the current proxyType. */
+    private void paintProxyType() {
+        boolean http = ProxyPrefs.TYPE_HTTP.equals(proxyType);
+        proxyHttpBtn.setBackground(UiKit.pillBg(this,
+                http ? UiKit.BLUE : Theme.chipOff(this)));
+        proxyHttpBtn.setTextColor(http ? 0xFFFFFFFF : Theme.ink(this));
+        proxySocksBtn.setBackground(UiKit.pillBg(this,
+                http ? Theme.chipOff(this) : UiKit.BLUE));
+        proxySocksBtn.setTextColor(http ? Theme.ink(this) : 0xFFFFFFFF);
+    }
+
     private void saveProxy(boolean en) {
         int port = 0;
         try {
@@ -532,7 +578,8 @@ public class SettingsActivity extends Activity {
                 proxyHostField.getText().toString(),
                 port,
                 proxyUserField.getText().toString(),
-                proxyPassField.getText().toString());
+                proxyPassField.getText().toString(),
+                proxyType);
         proxyToggleBtn.setText(en
                 ? Lang.get(this, "proxy_enabled")
                 : Lang.get(this, "proxy_disabled"));
@@ -558,7 +605,8 @@ public class SettingsActivity extends Activity {
                 String msg;
                 try {
                     ApiClient api = new ApiClient();
-                    api.setProxy(host, port, user, pass);
+                    api.setProxy(host, port, user, pass,
+                            SettingsActivity.this.proxyType);
                     ApiClient.Result r =
                             api.publicGet("https://api.ipify.org");
                     if (r.code == 200 && r.body.trim().length() > 0) {
