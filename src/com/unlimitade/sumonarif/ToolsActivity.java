@@ -41,7 +41,7 @@ public class ToolsActivity extends Activity {
         addRow(root,
                 btn(Lang.get(this, "console"), "ConsoleActivity", "console"),
                 btn(Lang.get(this, "otp_history"), "OtpHistoryActivity", "clock"));
-        addRow(root, btn("Automation Agent", "AutomationActivity", "robot"), null);
+        addRow(root, btn(Lang.t("Automation Agent"), "AutomationActivity", "robot"), null);
 
         root.addView(sectionLabel(Lang.get(this, "facebook_web_section")));
         addRow(root,
