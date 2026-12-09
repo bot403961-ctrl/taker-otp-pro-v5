@@ -74,7 +74,7 @@ public class TotpActivity extends Activity {
         root.addView(UiKit.label(this, Lang.t("Base32 secret")));
         secretField = new EditText(this);
         secretField.setHint(Lang.t("Paste your 2FA secret here"));
-        secretField.setTextSize(12);
+        secretField.setTextSize(10);
         root.addView(secretField);
 
         codeView = new TextView(this);
@@ -102,36 +102,28 @@ public class TotpActivity extends Activity {
                 }
             }
         });
-        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT);
-        clp.setMargins(0, UiKit.dp(this, 4), 0, UiKit.dp(this, 8));
-        copyBtn.setLayoutParams(clp);
+        UiKit.smallCenter(copyBtn, this);
         root.addView(copyBtn);
 
         // ---------- (14) Save 2FA ----------
         root.addView(UiKit.label(this, Lang.t("Save a 2FA secret")));
         labelField = new EditText(this);
         labelField.setHint(Lang.t("Label (e.g. Facebook 1)"));
-        labelField.setTextSize(12);
+        labelField.setTextSize(10);
         root.addView(labelField);
         saveSecretField = new EditText(this);
         saveSecretField.setHint(Lang.t("Base32 secret"));
-        saveSecretField.setTextSize(12);
+        saveSecretField.setTextSize(10);
         root.addView(saveSecretField);
-        Button saveBtn = UiKit.iconButton(this, Lang.t("Save 2FA Secret"),
-                UiKit.CHIP_OFF, UiKit.INK, "save", UiKit.INK);
+        Button saveBtn = UiKit.iconButton(this, Lang.t("Save"),
+                0, UiKit.INK, "save", UiKit.INK);
         saveBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 saveSecret();
             }
         });
-        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT);
-        slp.setMargins(0, UiKit.dp(this, 4), 0, UiKit.dp(this, 8));
-        saveBtn.setLayoutParams(slp);
+        UiKit.smallCenter(saveBtn, this);
         root.addView(saveBtn);
 
         savedList = new LinearLayout(this);
@@ -140,28 +132,24 @@ public class TotpActivity extends Activity {
 
         // ---------- Facebook 2FA settings pages ----------
         root.addView(UiKit.label(this, Lang.t("Facebook 2FA settings")));
-        Button fb2faBtn = UiKit.brandButton(this, Lang.t("Open 2FA Settings (facebook.com)"),
-                UiKit.CHIP_OFF, UiKit.INK, "ic_float_facebook");
+        Button fb2faBtn = UiKit.brandButton(this, Lang.t("FB 2FA"),
+                0, UiKit.INK, "ic_float_facebook");
         fb2faBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 openInMainWebView(FB_2FA_URL);
             }
         });
-        Button fb2faMobBtn = UiKit.brandButton(this, Lang.t("Open 2FA Settings (m.facebook.com)"),
-                UiKit.CHIP_OFF, UiKit.INK, "ic_float_facebook");
+        Button fb2faMobBtn = UiKit.brandButton(this, Lang.t("m.FB 2FA"),
+                0, UiKit.INK, "ic_float_facebook");
         fb2faMobBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 openInMainWebView(FB_2FA_MOBILE_URL);
             }
         });
-        LinearLayout.LayoutParams f1 = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT);
-        f1.setMargins(0, UiKit.dp(this, 4), 0, UiKit.dp(this, 4));
-        fb2faBtn.setLayoutParams(f1);
-        fb2faMobBtn.setLayoutParams(f1);
+        UiKit.smallCenter(fb2faBtn, this);
+        UiKit.smallCenter(fb2faMobBtn, this);
         root.addView(fb2faBtn);
         root.addView(fb2faMobBtn);
 
@@ -234,7 +222,7 @@ public class TotpActivity extends Activity {
             t.setLayoutParams(tlp);
             row.addView(t);
             Button loadBtn = UiKit.iconButton(this, Lang.t("Load"),
-                    UiKit.CHIP_OFF, UiKit.INK, "download", UiKit.INK);
+                    0, UiKit.INK, "download", UiKit.INK);
             loadBtn.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
