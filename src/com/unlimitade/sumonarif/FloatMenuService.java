@@ -92,8 +92,8 @@ public class FloatMenuService extends Service {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
                     && !Settings.canDrawOverlays(this)) {
                 Toast.makeText(this,
-                        "The floating menu needs the “Display over other apps” "
-                        + "permission — enable it in the app settings",
+                        Lang.t("The floating menu needs the “Display over other apps” ")
+                        + Lang.t("permission — enable it in the app settings"),
                         Toast.LENGTH_LONG).show();
                 stopSelf();
                 return START_NOT_STICKY;
@@ -199,7 +199,7 @@ public class FloatMenuService extends Service {
             bubbleShown = true;
         } catch (Exception e) {
             bubbleShown = false;
-            Toast.makeText(this, "Could not show the floating menu",
+            Toast.makeText(this, Lang.t("Could not show the floating menu"),
                     Toast.LENGTH_LONG).show();
         }
     }
@@ -234,14 +234,14 @@ public class FloatMenuService extends Service {
         root.setBackground(bg);
         root.setPadding(dp(12), dp(10), dp(12), dp(10));
 
-        TextView title = UiKit.title(this, "Quick Menu");
+        TextView title = UiKit.title(this, Lang.t("Quick Menu"));
         title.setTextSize(13);
         root.addView(title);
 
         // (42) Latest arrived code, with one-tap Copy.
         LinearLayout codeRow = UiKit.row(this);
         codeRow.setPadding(0, dp(8), 0, dp(4));
-        TextView codeLabel = UiKit.label(this, "Latest code:");
+        TextView codeLabel = UiKit.label(this, Lang.t("Latest code:"));
         codeRow.addView(codeLabel);
         latestCodeView = UiKit.body(this, "—");
         latestCodeView.setTextSize(14);
@@ -252,31 +252,31 @@ public class FloatMenuService extends Service {
         clp.setMargins(dp(6), 0, dp(6), 0);
         latestCodeView.setLayoutParams(clp);
         codeRow.addView(latestCodeView);
-        copyLatestBtn = UiKit.iconButton(this, "Copy",
+        copyLatestBtn = UiKit.iconButton(this, Lang.t("Copy"),
                 UiKit.BLUE, 0xFFFFFFFF, "copy", 0xFFFFFFFF);
         copyLatestBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 UiKit.copyText(FloatMenuService.this,
-                        (String) copyLatestBtn.getTag(), "Code copied");
+                        (String) copyLatestBtn.getTag(), Lang.t("Code copied"));
             }
         });
         codeRow.addView(copyLatestBtn);
         root.addView(codeRow);
         TextView pasteNote = UiKit.label(this,
-                "Paste is manual: copy the code, then paste it yourself "
-                + "in the app that needs it.");
+                Lang.t("Paste is manual: copy the code, then paste it yourself ")
+                + Lang.t("in the app that needs it."));
         pasteNote.setPadding(0, 0, 0, dp(6));
         root.addView(pasteNote);
         refreshLatestCode();
 
-        addMenuButton(root, "Get Mail", "mail", TempMailActivity.class);
-        addMenuButton(root, "Get Password", "key", SignupPresetsActivity.class);
-        addMenuButton(root, "Get 2FA", "key", TotpActivity.class);
-        addMenuButton(root, "Get Code", "hash", OtpHistoryActivity.class);
-        addMenuButton(root, "Get Old Code", "history", OtpHistoryActivity.class);
+        addMenuButton(root, Lang.t("Get Mail"), "mail", TempMailActivity.class);
+        addMenuButton(root, Lang.t("Get Password"), "key", SignupPresetsActivity.class);
+        addMenuButton(root, Lang.t("Get 2FA"), "key", TotpActivity.class);
+        addMenuButton(root, Lang.t("Get Code"), "hash", OtpHistoryActivity.class);
+        addMenuButton(root, Lang.t("Get Old Code"), "history", OtpHistoryActivity.class);
 
-        Button closeMenuBtn = UiKit.iconButton(this, "Close Menu",
+        Button closeMenuBtn = UiKit.iconButton(this, Lang.t("Close Menu"),
                 UiKit.CHIP_OFF, UiKit.INK, "close", UiKit.INK);
         closeMenuBtn.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -285,7 +285,7 @@ public class FloatMenuService extends Service {
             }
         });
         root.addView(fullWidth(closeMenuBtn));
-        Button hideBtn = UiKit.iconButton(this, "Hide Bubble",
+        Button hideBtn = UiKit.iconButton(this, Lang.t("Hide Bubble"),
                 0xFFFEE2E2, 0xFFB91C1C, "eye", 0xFFB91C1C);
         hideBtn.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -348,7 +348,7 @@ public class FloatMenuService extends Service {
             i.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             startActivity(i);
         } catch (Exception e) {
-            Toast.makeText(this, "Could not open that screen",
+            Toast.makeText(this, Lang.t("Could not open that screen"),
                     Toast.LENGTH_SHORT).show();
         }
     }
@@ -410,9 +410,9 @@ public class FloatMenuService extends Service {
     private void startForegroundWithNotification() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel ch = new NotificationChannel(
-                    CHANNEL_ID, "Floating menu",
+                    CHANNEL_ID, Lang.t("Floating menu"),
                     NotificationManager.IMPORTANCE_LOW);
-            ch.setDescription("Shown while the floating quick menu is running.");
+            ch.setDescription(Lang.t("Shown while the floating quick menu is running."));
             NotificationManager nm =
                     (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
             if (nm != null) nm.createNotificationChannel(ch);
@@ -439,11 +439,11 @@ public class FloatMenuService extends Service {
             b = new Notification.Builder(this);
         }
         Notification notif = b
-                .setContentTitle("TAKER OTP Pro is running")
-                .setContentText("Floating quick menu is open — tap to return to the app")
+                .setContentTitle(Lang.t("TAKER OTP Pro is running"))
+                .setContentText(Lang.t("Floating quick menu is open — tap to return to the app"))
                 .setSmallIcon(android.R.drawable.ic_dialog_info)
                 .setContentIntent(pi)
-                .addAction(0, "Hide", hidePi)
+                .addAction(0, Lang.t("Hide"), hidePi)
                 .setOngoing(true)
                 .build();
 
