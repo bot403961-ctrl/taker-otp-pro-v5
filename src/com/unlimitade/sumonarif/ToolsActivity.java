@@ -58,7 +58,7 @@ public class ToolsActivity extends Activity {
         root.addView(sectionLabel(Lang.get(this, "mail_section")));
         addRow(root,
                 btn(Lang.get(this, "temp_mail"), "TempMailActivity", "mail"),
-                null);
+                btn(Lang.get(this, "gmail_codes"), "GmailCodesActivity", "mail"));
 
         root.addView(sectionLabel(Lang.get(this, "settings_section")));
         addRow(root,
@@ -95,11 +95,7 @@ public class ToolsActivity extends Activity {
                 finish();
             }
         });
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT);
-        lp.setMargins(0, UiKit.dp(this, 12), 0, 0);
-        backBtn.setLayoutParams(lp);
+        UiKit.smallCenter(backBtn, this);
         root.addView(backBtn);
     }
 
@@ -107,7 +103,7 @@ public class ToolsActivity extends Activity {
     private TextView titleView(String text) {
         TextView t = new TextView(this);
         t.setText(text);
-        t.setTextSize(15);
+        t.setTextSize(14);
         t.setTextColor(Theme.ink(this));
         t.setTypeface(null, android.graphics.Typeface.BOLD);
         return t;
@@ -116,7 +112,7 @@ public class ToolsActivity extends Activity {
     private TextView sectionLabel(String text) {
         TextView t = new TextView(this);
         t.setText(text);
-        t.setTextSize(12);
+        t.setTextSize(10);
         t.setTextColor(Theme.ink(this));
         t.setTypeface(null, android.graphics.Typeface.BOLD);
         t.setPadding(0, UiKit.dp(this, 12), 0, UiKit.dp(this, 4));
@@ -148,10 +144,10 @@ public class ToolsActivity extends Activity {
     private Button btn(String label, final String className, String iconKind) {
         Button b;
         if (iconKind != null && iconKind.startsWith("brand:")) {
-            b = UiKit.brandButton(this, label, 0xFFFFFFFF,
+            b = UiKit.brandButton(this, label, 0,
                     Theme.ink(this), iconKind.substring(6));
         } else {
-            b = UiKit.iconButton(this, label, 0xFFFFFFFF,
+            b = UiKit.iconButton(this, label, 0,
                     Theme.ink(this), iconKind, Theme.ink(this));
         }
         b.setOnClickListener(new View.OnClickListener() {
