@@ -133,11 +133,11 @@ public class SettingsActivity extends Activity {
 
         root.addView(section(Lang.get(this, "language")));
         LinearLayout langRow = UiKit.row(this);
-        Button enBtn = UiKit.iconButton(this, "English",
-                "en".equals(Lang.lang(this)) ? UiKit.BLUE : 0xFFFFFFFF,
-                "en".equals(Lang.lang(this)) ? 0xFFFFFFFF : Theme.ink(this),
+        Button enBtn = UiKit.iconButton(this, Lang.t("English"),
+                "en".equals(Lang.pref(this)) ? UiKit.BLUE : 0xFFFFFFFF,
+                "en".equals(Lang.pref(this)) ? 0xFFFFFFFF : Theme.ink(this),
                 "globe",
-                "en".equals(Lang.lang(this)) ? 0xFFFFFFFF : Theme.ink(this));
+                "en".equals(Lang.pref(this)) ? 0xFFFFFFFF : Theme.ink(this));
         enBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -146,10 +146,10 @@ public class SettingsActivity extends Activity {
             }
         });
         Button arBtn = UiKit.iconButton(this, "العربية",
-                "ar".equals(Lang.lang(this)) ? UiKit.BLUE : 0xFFFFFFFF,
-                "ar".equals(Lang.lang(this)) ? 0xFFFFFFFF : Theme.ink(this),
+                "ar".equals(Lang.pref(this)) ? UiKit.BLUE : 0xFFFFFFFF,
+                "ar".equals(Lang.pref(this)) ? 0xFFFFFFFF : Theme.ink(this),
                 "globe",
-                "ar".equals(Lang.lang(this)) ? 0xFFFFFFFF : Theme.ink(this));
+                "ar".equals(Lang.pref(this)) ? 0xFFFFFFFF : Theme.ink(this));
         arBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -157,8 +157,21 @@ public class SettingsActivity extends Activity {
                 recreate();
             }
         });
+        Button deviceBtn = UiKit.iconButton(this, Lang.get(this, "language_device"),
+                "auto".equals(Lang.pref(this)) ? UiKit.BLUE : 0xFFFFFFFF,
+                "auto".equals(Lang.pref(this)) ? 0xFFFFFFFF : Theme.ink(this),
+                "globe",
+                "auto".equals(Lang.pref(this)) ? 0xFFFFFFFF : Theme.ink(this));
+        deviceBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                Lang.setLang(SettingsActivity.this, "auto");
+                recreate();
+            }
+        });
         UiKit.addWeighted(langRow, enBtn, this);
         UiKit.addWeighted(langRow, arBtn, this);
+        UiKit.addWeighted(langRow, deviceBtn, this);
         root.addView(langRow);
 
         // ---- (11) Data usage ----
@@ -368,13 +381,13 @@ public class SettingsActivity extends Activity {
         sheetsBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                openInWebView(SHEETS_URL, "Google Sheets");
+                openInWebView(SHEETS_URL, Lang.t("Google Sheets"));
             }
         });
         root.addView(sheetsBtn);
 
         // ---- (16)/(35)/(40) Telegram links ----
-        root.addView(section("Telegram"));
+        root.addView(section(Lang.t("Telegram")));
         Button eventsBtn = UiKit.iconButton(this,
                 Lang.get(this, "telegram_events"), Theme.chipOff(this),
                 Theme.ink(this), "calendar", Theme.ink(this));
@@ -534,7 +547,7 @@ public class SettingsActivity extends Activity {
             port = Integer.parseInt(proxyPortField.getText().toString().trim());
         } catch (Exception e) {
             proxyResultView.setText(Lang.get(this, "proxy_failed")
-                    + "bad port");
+                    + Lang.t("bad port"));
             return;
         }
         final String user = proxyUserField.getText().toString();
@@ -629,7 +642,7 @@ public class SettingsActivity extends Activity {
             @Override
             public void run() {
                 final boolean ok = TelegramForward.sendViaBot(token, chat,
-                        "TAKER OTP Pro test message — forwarding works.");
+                        Lang.t("TAKER OTP Pro test message — forwarding works."));
                 runOnUiThread(new Runnable() {
                     @Override
                     public void run() {
@@ -722,7 +735,7 @@ public class SettingsActivity extends Activity {
     private void exportLedger() {
         try {
             File dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
-            if (dir == null) throw new Exception("no Downloads dir");
+            if (dir == null) throw new Exception(Lang.t("no Downloads dir"));
             if (!dir.exists()) dir.mkdirs();
             File f = new File(dir, "taker_ledger.csv");
             FileOutputStream os = new FileOutputStream(f);
@@ -742,7 +755,7 @@ public class SettingsActivity extends Activity {
         Intent i = new Intent(Intent.ACTION_SEND);
         i.setType("text/plain");
         i.putExtra(Intent.EXTRA_TEXT, ledgerCsv());
-        i.putExtra(Intent.EXTRA_SUBJECT, "TAKER OTP Pro ledger");
+        i.putExtra(Intent.EXTRA_SUBJECT, Lang.t("TAKER OTP Pro ledger"));
         try {
             startActivity(Intent.createChooser(i,
                     Lang.get(this, "share")));
