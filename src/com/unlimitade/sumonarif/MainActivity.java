@@ -89,7 +89,17 @@ public class MainActivity extends Activity {
     private static final int GREEN = 0xFF16A34A;
 
     private ApiClient api;
-    private final ExecutorService bg = Executors.newSingleThreadExecutor();
+    // 6.1.3 crash fix: never shut the executor down in onDestroy, and
+    // re-create it lazily if it ever dies — a task submitted to a dead
+    // executor threw RejectedExecutionException and killed the app
+    // (emulator run 48265230262, MainActivity$46 = getNumber()).
+    private ExecutorService bgExec;
+    private ExecutorService bg() {
+        if (bgExec == null || bgExec.isShutdown()) {
+            bgExec = Executors.newSingleThreadExecutor();
+        }
+        return bgExec;
+    }
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
 
     // Live number slots (max 3). Tabs ARE these slots — no empty tabs.
@@ -394,7 +404,9 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        bg.shutdownNow();
+        // No shutdown here: the process dies with the app, and shutting
+        // the executor down rejected later tasks from this instance
+        // (RejectedExecutionException crash, see bg() above).
         super.onDestroy();
     }
 
@@ -1701,7 +1713,7 @@ public class MainActivity extends Activity {
             return;
         }
         setStatus(Lang.t("Loading your live numbers"));
-        bg.execute(new Runnable() {
+        bg().execute(new Runnable() {
             @Override
             public void run() {
                 try {
@@ -1765,7 +1777,7 @@ public class MainActivity extends Activity {
      *  with the most recent hits wins; otherwise the first listed range. */
     private void pickStrongestRange() {
         final String svc = SERVICES[chosenService];
-        bg.execute(new Runnable() {
+        bg().execute(new Runnable() {
             @Override
             public void run() {
                 try {
@@ -1929,7 +1941,7 @@ public class MainActivity extends Activity {
         final int slotIdx = empty;
         setStatus(Lang.tf("Getting a number for %s", SERVICE_NAMES[chosenService]));
         setGetLoading(true);
-        bg.execute(new Runnable() {
+        bg().execute(new Runnable() {
             @Override
             public void run() {
                 try {
@@ -2002,7 +2014,7 @@ public class MainActivity extends Activity {
             schedulePoll(); // keep the timer going
             if (pollRunning) return;
             pollRunning = true;
-            bg.execute(pollRound);
+            bg().execute(pollRound);
         }
     };
 
@@ -2105,7 +2117,7 @@ public class MainActivity extends Activity {
         }
         if (slot.otp.length() > 0) return; // already arrived
         if (!KeyVault.hasKey()) return;
-        bg.execute(new Runnable() {
+        bg().execute(new Runnable() {
             @Override
             public void run() {
                 try {
@@ -2210,7 +2222,7 @@ public class MainActivity extends Activity {
                 }
                 // Group 5: forward is gated by the arrival toggle (rule 1).
                 if (AgentPrefs.arrivalOn(MainActivity.this)) {
-                    bg.execute(new Runnable() {
+                    bg().execute(new Runnable() {
                         @Override
                         public void run() {
                             String token = SettingsActivity.tgToken(MainActivity.this);
@@ -2285,7 +2297,7 @@ public class MainActivity extends Activity {
     /** Delete every slot number, one by one, using the same delete
      *  API flow as deleteNumber() (resolve id, POST /api/numbers/delete). */
     private void clearAllTabs() {
-        bg.execute(new Runnable() {
+        bg().execute(new Runnable() {
             @Override
             public void run() {
                 for (int i = 0; i < 3; i++) {
@@ -2400,7 +2412,7 @@ public class MainActivity extends Activity {
             return;
         }
         setStatus(Lang.t("Deleting number"));
-        bg.execute(new Runnable() {
+        bg().execute(new Runnable() {
             @Override
             public void run() {
                 try {
