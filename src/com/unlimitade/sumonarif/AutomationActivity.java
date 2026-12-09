@@ -144,9 +144,7 @@ public class AutomationActivity extends Activity {
 
         root.addView(titleView(Lang.t("Automation Agent")));
         TextView sub = UiKit.label(this,
-                Lang.t("Your agent works with you here — live status, rules, "
-                + "activity log and connected tools. Nothing runs unless "
-                + "its rule is ON."));
+                Lang.t("Your agent works with you here — live status, rules, activity log and connected tools. Orders you give in the chat run at once, with no confirmation. Rules switch automatic background actions on or off."));
         sub.setPadding(0, UiKit.dp(this, 4), 0, UiKit.dp(this, 8));
         root.addView(sub);
 
