@@ -850,6 +850,34 @@ jobs:
             grep -q 'Facebook' ui-fbtab.xml && grep -q 'FB TOOLS' ui-fbtab.xml && echo "OK FbTab" >> screen-results.txt || echo "FAIL FbTab" >> screen-results.txt
             LINE=$(sed 's/></>\n</g' ui-fbtab.xml | grep 'text="NUMBERS"' | tail -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping Numbers tab at $X,$Y"; adb shell input tap $X $Y; sleep 4; else echo "tab not found"; fi
             adb shell uiautomator dump /sdcard/ui-main.xml || true; adb pull /sdcard/ui-main.xml ./ui-main.xml || true
+            # ---------- Check window (6.1.3) ----------
+            # Tools hub -> "فحص الأرقام": type a number, run the check,
+            # verify the honest cannot-check states, then Save and verify
+            # the confirmation dialog. Test number 15550109999 is a
+            # fictional unregistered number (no real number in this repo);
+            # the honest checkers return "لا يمكن التحقق" for it, so the
+            # save dialog shows the no-results message — that IS the
+            # expected result (no YES exists for the honest checkers).
+            adb shell uiautomator dump /sdcard/ui-tools.xml || true; adb pull /sdcard/ui-tools.xml ./ui-tools.xml || true
+            grep -q 'text="CONSOLE"' ui-tools.xml 2>/dev/null || { for i in 1 2 3 4 5 6; do rm -f ui-main.xml; adb shell uiautomator dump /sdcard/ui-main.xml || true; adb pull /sdcard/ui-main.xml ./ui-main.xml || true; grep -q 'GET NUMBER MANUALLY' ui-main.xml && break; adb shell input keyevent 4; sleep 1; done; grep -q 'GET NUMBER MANUALLY' ui-main.xml || { adb shell am start -n com.unlimitade.sumonarif/.MainActivity; sleep 3; adb shell uiautomator dump /sdcard/ui-main.xml || true; adb pull /sdcard/ui-main.xml ./ui-main.xml || true; }; LINE=$(sed 's/></>\n</g' ui-main.xml | grep 'text="TOOLS"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); adb shell input tap $X $Y; sleep 3; fi; }
+            adb shell uiautomator dump /sdcard/ui-tools.xml || true; adb pull /sdcard/ui-tools.xml ./ui-tools.xml || true
+            LINE=$(sed 's/></>\n</g' ui-tools.xml | grep 'text="فحص الأرقام"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping Check at $X,$Y"; adb shell input tap $X $Y; sleep 3; else echo "FAIL CheckOpen button"; echo "FAIL CheckOpen button" >> screen-results.txt; fi
+            adb shell uiautomator dump /sdcard/ui-check.xml || true; adb pull /sdcard/ui-check.xml ./ui-check.xml || true; grep -q 'فحص الأرقام' ui-check.xml && echo "OK CheckOpen" >> screen-results.txt || echo "FAIL CheckOpen" >> screen-results.txt
+            adb shell screencap -p /sdcard/screen-check.png; adb pull /sdcard/screen-check.png ./screen-check.png || true
+            LINE=$(sed 's/></>\n</g' ui-check.xml | grep 'class="android.widget.EditText"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping check field at $X,$Y"; adb shell input tap $X $Y; sleep 1; adb shell input text 15550109999; sleep 1; adb shell input keyevent 111; sleep 1; else echo "check field not found"; echo "FAIL CheckField" >> screen-results.txt; fi
+            adb shell uiautomator dump /sdcard/ui-check.xml || true; adb pull /sdcard/ui-check.xml ./ui-check.xml || true
+            LINE=$(sed 's/></>\n</g' ui-check.xml | grep 'text="تحقق"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping Check button at $X,$Y"; adb shell input tap $X $Y; sleep 30; else echo "FAIL CheckButton"; echo "FAIL CheckButton" >> screen-results.txt; fi
+            adb shell uiautomator dump /sdcard/ui-check-done.xml || true; adb pull /sdcard/ui-check-done.xml ./ui-check-done.xml || true
+            adb shell screencap -p /sdcard/screen-check-done.png; adb pull /sdcard/screen-check-done.png ./screen-check-done.png || true
+            grep -q '+15550109999' ui-check-done.xml && grep -q 'لا يمكن التحقق' ui-check-done.xml && grep -q 'اكتمل الفحص' ui-check-done.xml && echo "OK CheckDone" >> screen-results.txt || echo "FAIL CheckDone" >> screen-results.txt
+            LINE=$(sed 's/></>\n</g' ui-check-done.xml | grep 'text="حفظ النتائج"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping Save results at $X,$Y"; adb shell input tap $X $Y; sleep 3; else echo "FAIL CheckSave button"; echo "FAIL CheckSave button" >> screen-results.txt; fi
+            adb shell uiautomator dump /sdcard/ui-check-save.xml || true; adb pull /sdcard/ui-check-save.xml ./ui-check-save.xml || true
+            adb shell screencap -p /sdcard/screen-check-save.png; adb pull /sdcard/screen-check-save.png ./screen-check-save.png || true
+            grep -q 'تم حفظ النتائج' ui-check-save.xml && grep -q 'لم يُحفظ شيء' ui-check-save.xml && echo "OK CheckSave" >> screen-results.txt || echo "FAIL CheckSave" >> screen-results.txt
+            # Dismiss the dialog, then walk BACK to Main so the WhatsApp
+            # float test below starts on the main screen.
+            adb shell input keyevent 4; sleep 1
+            for i in 1 2 3 4 5 6; do rm -f ui-main.xml; adb shell uiautomator dump /sdcard/ui-main.xml || true; adb pull /sdcard/ui-main.xml ./ui-main.xml || true; grep -q 'GET NUMBER MANUALLY' ui-main.xml && break; adb shell input keyevent 4; sleep 1; done
             # ---------- WhatsApp floating window (6.1.3) ----------
             # Sixth button in the floating row (content-desc
             # float_whatsapp): real WhatsApp Web in a floating window.
@@ -1468,7 +1496,8 @@ jobs:
                           "OK TempMailWindow", "OK TempMailSiteLoad",
                           "OK TempMailSitesBack",
                           "OK WhatsAppFloat", "OK UpdateNotice", "OK UpdatePatch",
-                          "OK UpdateNoticeAr", "OK DarkToggleAr", "OK LightToggleAr"]
+                          "OK UpdateNoticeAr", "OK DarkToggleAr", "OK LightToggleAr",
+                          "OK CheckOpen", "OK CheckDone", "OK CheckSave"]
               for m in required:
                   note(m in res2, f"Automation marker present: {m}")
               if "FAIL AgentWatchNoFeed" not in res2:
@@ -1528,6 +1557,12 @@ jobs:
             patch-6.1.4.tkup
             logcat-update.txt
             ui-main-ar.xml
+            screen-check.png
+            ui-check.xml
+            screen-check-done.png
+            ui-check-done.xml
+            screen-check-save.png
+            ui-check-save.xml
             screen-fbtab.png
             ui-fbtab.xml
             screen-fbtab-ar.png
