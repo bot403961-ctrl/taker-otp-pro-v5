@@ -51,6 +51,15 @@ import java.util.Map;
  * (the Agent tab) — never a floating window, never launched through
  * FloatingService. Only the "open facebook window" command opens a
  * FloatingService window, for the real Facebook site.
+ *
+ * 6.1.2 — restriction-free direct orders: anything the user orders
+ * in this chat that the app can do runs AT ONCE — no confirmation
+ * dialog, no "are you sure", no rule-toggle check. The Rules
+ * switches govern AUTOMATIC background actions only (forward on
+ * arrival, auto-take, daily summary). Hard limits that NEVER run:
+ * auto-create accounts, auto-fill / auto-click any login or signup,
+ * bulk account creation, auto-enter an OTP code into a login, and
+ * fingerprint spoofing / OTP-monitor hooks.
  */
 public final class AgentChat {
 
@@ -197,11 +206,49 @@ public final class AgentChat {
             return;
         }
 
+        // (A) Facebook Tools screen — checked BEFORE "open facebook
+        // window": "open facebook tools" contains "open facebook".
+        if (has(n, "open facebook tools", "facebook tools",
+                "افتح أدوات فيسبوك", "أدوات فيسبوك")) {
+            launch(ctx, "FbToolsActivity");
+            reply(listener, ar ? "سأفتح أدوات فيسبوك."
+                    : "Opening Facebook Tools.", false);
+            AgentLog.append(ctx, Lang.t("Chat: opened Facebook Tools"));
+            return;
+        }
+
         // (A) Open Facebook floating window — checked BEFORE get-number,
         // because both mention Facebook.
         if (has(n, "open facebook", "facebook window", "افتح نافذة فيسبوك",
                 "افتح فيسبوك", "نافذة فيسبوك")) {
             openFloatWindow(ctx, ar, listener);
+            return;
+        }
+
+        // (A) Other service floating windows — the same real sites
+        // as the Floating Windows grid, opened at once, no confirmation.
+        if (has(n, "open instagram", "instagram window",
+                "افتح نافذة انستغرام", "افتح انستغرام", "نافذة انستغرام")) {
+            openFloatWindowFor(ctx, ar, listener, "Instagram",
+                    "https://www.instagram.com", "انستغرام");
+            return;
+        }
+        if (has(n, "open gmail", "gmail window",
+                "افتح نافذة جيميل", "افتح جيميل", "نافذة جيميل")) {
+            openFloatWindowFor(ctx, ar, listener, "Gmail",
+                    "https://mail.google.com/mail/mu/mp/11/", "جيميل");
+            return;
+        }
+        if (has(n, "open tiktok", "tiktok window",
+                "افتح نافذة تيك توك", "افتح تيك توك", "نافذة تيك توك")) {
+            openFloatWindowFor(ctx, ar, listener, "TikTok",
+                    "https://m.tiktok.com", "تيك توك");
+            return;
+        }
+        if (has(n, "open temp mail window", "temp mail window",
+                "افتح نافذة البريد المؤقت", "نافذة البريد المؤقت")) {
+            openFloatWindowFor(ctx, ar, listener, "Temp Mail",
+                    "taker://tempmail", "البريد المؤقت");
             return;
         }
 
@@ -258,6 +305,18 @@ public final class AgentChat {
             return;
         }
 
+        // (B) Copy number — MainActivity slots, via pending handoff.
+        if (has(n, "انسخ الرقم", "انسخ رقم", "copy number",
+                "copy the number")) {
+            AgentPrefs.setPendingCommand(ctx, "copy_number");
+            AgentLog.append(ctx, Lang.t("Chat: copy number — handed to main screen"));
+            reply(listener, ar
+                    ? "حاضر، سأنسخ الرقم الآن — سأفتح الشاشة الرئيسية."
+                    : "Copying the number now — opening the main screen.",
+                    true);
+            return;
+        }
+
         // (B) Clear tabs.
         if (has(n, "امسح التبويبات", "امسح كل التبويبات", "clear tabs",
                 "clear all tabs", "مسح التبويبات")) {
@@ -270,10 +329,31 @@ public final class AgentChat {
             return;
         }
 
+        // (A) TOTP / Authenticator screen — checked BEFORE the 2FA-code
+        // branch: "open totp" contains "totp".
+        if (has(n, "open totp", "open authenticator",
+                "افتح المصادق", "افتح شاشة 2fa", "authenticator")) {
+            launch(ctx, "TotpActivity");
+            reply(listener, ar ? "سأفتح شاشة المصادق."
+                    : "Opening the Authenticator.", false);
+            AgentLog.append(ctx, Lang.t("Chat: opened Authenticator"));
+            return;
+        }
+
         // (A) Temp-mail code — checked before copy-code (both say code).
         if (has(n, "جيب كود الإيميل", "كود الإيميل", "كود الايميل",
                 "temp mail code", "temp-mail code", "email code")) {
             pullMailCode(ctx, ar, listener);
+            return;
+        }
+
+        // (A) Temp Mail screen.
+        if (has(n, "open temp mail", "افتح البريد المؤقت",
+                "البريد المؤقت")) {
+            launch(ctx, "TempMailActivity");
+            reply(listener, ar ? "سأفتح البريد المؤقت."
+                    : "Opening Temp Mail.", false);
+            AgentLog.append(ctx, Lang.t("Chat: opened Temp Mail"));
             return;
         }
 
@@ -293,6 +373,15 @@ public final class AgentChat {
                         : "Copied: " + code, false);
                 AgentLog.append(ctx, Lang.t("Chat: copied latest code ") + code);
             }
+            return;
+        }
+
+        // (A) Check code — report the latest arrived code and whether
+        // polling is still watching numbers. Reads history only.
+        if (has(n, "check code", "did the code arrive",
+                "has the code arrived", "هل وصل الكود",
+                "تحقق من الكود", "وصل الكود")) {
+            checkCode(ctx, ar, listener);
             return;
         }
 
@@ -359,7 +448,7 @@ public final class AgentChat {
         }
 
         // (A) Open console / settings / tools.
-        if (has(n, "open console", "افتح الكونسول", "console")) {
+        if (has(n, "open console", "افتح الكونسول", "console", "open ranges", "ranges", "افتح النطاقات", "النطاقات")) {
             launch(ctx, "ConsoleActivity");
             reply(listener, ar ? "سأفتح وحدة التحكم."
                     : "Opening the console.", false);
@@ -398,10 +487,15 @@ public final class AgentChat {
         });
     }
 
-    /** Open a real Facebook floating window — the same intent
-     *  MainActivity.openFloat sends. The chat itself stays in-app. */
-    private static void openFloatWindow(final Context ctx, final boolean ar,
-            final ReplyListener listener) {
+    /** Open a real floating window for one service — the same intent
+     *  MainActivity.openFloat sends. The chat itself stays in-app.
+     *  Direct orders run at once: no confirmation, no toggle check.
+     *  Hard limits stay: this only OPENS the real site window — it
+     *  never creates an account, never fills in or clicks a login,
+     *  never enters a code anywhere. */
+    private static void openFloatWindowFor(final Context ctx,
+            final boolean ar, final ReplyListener listener,
+            final String title, final String url, final String titleAr) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
                 && !Settings.canDrawOverlays(ctx)) {
             reply(listener, ar
@@ -416,22 +510,30 @@ public final class AgentChat {
             Intent i = new Intent();
             i.setComponent(new ComponentName(PKG, PKG + ".FloatingService"));
             i.setAction(FLOAT_ACTION);
-            i.putExtra(FLOAT_EXTRA_TITLE, "Facebook");
-            i.putExtra(FLOAT_EXTRA_URL, "https://m.facebook.com");
+            i.putExtra(FLOAT_EXTRA_TITLE, title);
+            i.putExtra(FLOAT_EXTRA_URL, url);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 ctx.startForegroundService(i);
             } else {
                 ctx.startService(i);
             }
             AgentPrefs.setLastFloatMs(ctx, System.currentTimeMillis());
-            AgentLog.append(ctx, Lang.t("Chat: opened Facebook floating window"));
-            reply(listener, ar ? "تم فتح نافذة فيسبوك."
-                    : "Facebook window opened.", false);
-        } catch (Exception e) {
+            AgentLog.append(ctx, Lang.t("Chat: opened ") + title
+                    + Lang.t(" floating window"));
+            reply(listener, ar ? "تم فتح نافذة " + titleAr + "."
+                    : title + " window opened.", false);
+        } catch (Exception ex) {
             reply(listener, ar ? "تعذّر فتح النافذة — حاول مجددًا."
                     : "Could not open the floating window — try again.",
                     false);
         }
+    }
+
+    /** Facebook window — same call the main screen uses. */
+    private static void openFloatWindow(final Context ctx, final boolean ar,
+            final ReplyListener listener) {
+        openFloatWindowFor(ctx, ar, listener, "Facebook",
+                "https://m.facebook.com", "فيسبوك");
     }
 
     /** Temp-mail code via the shared MailCodeAgent helper. */
@@ -467,6 +569,38 @@ public final class AgentChat {
                 });
             }
         }).start();
+    }
+
+    /** Check code: report the latest arrived code, or whether polling
+     *  is still watching numbers. Reads history only — never enters
+     *  a code anywhere. */
+    private static void checkCode(final Context ctx, final boolean ar,
+            final ReplyListener listener) {
+        List<OtpHistoryStore.Entry> hist = OtpHistoryStore.list(ctx);
+        int live = MainActivity.agentLiveNumbers();
+        boolean polling = MainActivity.agentPollActive();
+        if (!hist.isEmpty()) {
+            OtpHistoryStore.Entry en = hist.get(0);
+            AgentLog.append(ctx, Lang.t("Chat: checked code ") + en.code);
+            reply(listener, ar
+                    ? "آخر كود وصل: " + en.code + " للرقم +" + en.number
+                            + " الساعة " + fmtTime(en.timeMs)
+                    : "Latest code: " + en.code + " for +" + en.number
+                            + " at " + fmtTime(en.timeMs),
+                    false);
+        } else if (polling) {
+            AgentLog.append(ctx, Lang.t("Chat: checked code — still waiting"));
+            reply(listener, ar
+                    ? "لم يصل كود بعد — ما زلت أراقب " + live + " أرقام."
+                    : "No code yet — still watching " + live + " number(s).",
+                    false);
+        } else {
+            AgentLog.append(ctx, Lang.t("Chat: checked code — nothing watched"));
+            reply(listener, ar
+                    ? "لم يصل كود بعد — لا توجد أرقام قيد المراقبة."
+                    : "No code yet — no numbers being watched.",
+                    false);
+        }
     }
 
     /** Forward the latest code to Telegram via the saved token/chatId. */
@@ -752,27 +886,36 @@ public final class AgentChat {
     // ---------- Reply texts ----------
 
     private static String helpEn() {
-        return "I can do: get number, delete number, change number, "
-                + "clear tabs, copy code, forward to Telegram, open "
-                + "Facebook window, show history, strongest range, "
-                + "temp-mail code, 2FA code, summary, status. "
+        return "I can do anything in this app, at once, no confirmation: "
+                + "get number, copy number, delete number, change number, "
+                + "clear tabs, copy code, check code, forward to Telegram, "
+                + "open Facebook / Instagram / Gmail / TikTok / Temp Mail "
+                + "windows, open Facebook Tools, Authenticator, Temp Mail, "
+                + "history, console, ranges, settings, tools, strongest "
+                + "range, temp-mail code, 2FA code, summary, status. "
                 + "Tell me in Arabic or English.";
     }
 
     private static String helpAr() {
-        return "يمكنني القيام بما يلي: إحضار رقم، حذف الرقم، تغيير الرقم، مسح "
-                + "التبويبات، نسخ الكود، تحويل الكود إلى تيليجرام، فتح "
-                + "نافذة فيسبوك، عرض السجل، أقوى نطاق، كود البريد "
-                + "المؤقت، كود 2FA، ملخص، الحالة. حدّثني بالعربية أو بالإنجليزية.";
+        return "يمكنني تنفيذ أي شيء في هذا التطبيق فورًا دون تأكيد: "
+                + "إحضار رقم، نسخ الرقم، حذف الرقم، تغيير الرقم، مسح "
+                + "التبويبات، نسخ الكود، التحقق من الكود، تحويل الكود إلى "
+                + "تيليجرام، فتح نوافذ فيسبوك وانستغرام وجيميل وتيك توك "
+                + "والبريد المؤقت، فتح أدوات فيسبوك والمصادق والبريد "
+                + "المؤقت، عرض السجل ووحدة التحكم والنطاقات والإعدادات "
+                + "والأدوات، أقوى نطاق، كود البريد المؤقت، كود 2FA، "
+                + "ملخص، الحالة. حدّثني بالعربية أو بالإنجليزية.";
     }
 
     private static String unknownEn() {
         return "I can't do that yet — try: get number, copy code, "
+                + "check code, open Instagram window, open Facebook Tools, "
                 + "show history, strongest range, summary, status, help.";
     }
 
     private static String unknownAr() {
         return "لا يمكنني فعل ذلك بعد — جرّب: احصل على رقم، انسخ الكود، "
+                + "تحقق من الكود، افتح نافذة انستغرام، افتح أدوات فيسبوك، "
                 + "اعرض السجل، أقوى نطاق، ملخص، الحالة، مساعدة.";
     }
 
