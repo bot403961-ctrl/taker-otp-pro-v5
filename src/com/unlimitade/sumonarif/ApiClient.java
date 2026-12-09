@@ -77,13 +77,21 @@ public class ApiClient {
     private int proxyPort = 0;
     private String proxyUser = "";
     private String proxyPass = "";
+    private String proxyType = "http";
 
     public synchronized void setProxy(String host, int port,
                                       String user, String pass) {
+        setProxy(host, port, user, pass, "http");
+    }
+
+    public synchronized void setProxy(String host, int port,
+                                      String user, String pass,
+                                      String type) {
         proxyHost = host == null ? "" : host.trim();
         proxyPort = port;
         proxyUser = user == null ? "" : user;
         proxyPass = pass == null ? "" : pass;
+        proxyType = "socks5".equals(type) ? "socks5" : "http";
         if (!proxyHost.isEmpty() && !proxyUser.isEmpty()) {
             final String u = proxyUser;
             final String p = proxyPass;
@@ -102,7 +110,9 @@ public class ApiClient {
 
     private Proxy proxy() {
         if (!hasProxy()) return Proxy.NO_PROXY;
-        return new Proxy(Proxy.Type.HTTP,
+        Proxy.Type t = "socks5".equals(proxyType)
+                ? Proxy.Type.SOCKS : Proxy.Type.HTTP;
+        return new Proxy(t,
                 new java.net.InetSocketAddress(proxyHost, proxyPort));
     }
 
