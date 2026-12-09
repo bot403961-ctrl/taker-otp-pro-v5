@@ -142,19 +142,19 @@ public class AutomationActivity extends Activity {
         sv.addView(root);
         setContentView(sv);
 
-        root.addView(titleView("Automation Agent"));
+        root.addView(titleView(Lang.t("Automation Agent")));
         TextView sub = UiKit.label(this,
-                "Your agent works with you here — live status, rules, "
+                Lang.t("Your agent works with you here — live status, rules, "
                 + "activity log and connected tools. Nothing runs unless "
-                + "its rule is ON.");
+                + "its rule is ON."));
         sub.setPadding(0, UiKit.dp(this, 4), 0, UiKit.dp(this, 8));
         root.addView(sub);
 
         // ---- Live status ----
-        root.addView(section("Live status"));
+        root.addView(section(Lang.t("Live status")));
         statusView = UiKit.body(this, "");
         root.addView(statusView);
-        Button refreshBtn = UiKit.iconButton(this, "Refresh",
+        Button refreshBtn = UiKit.iconButton(this, Lang.t("Refresh"),
                 Theme.chipOff(this), Theme.ink(this), "refresh", Theme.ink(this));
         refreshBtn.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -170,15 +170,15 @@ public class AutomationActivity extends Activity {
         root.addView(refreshBtn);
 
         // ---- What it will do next ----
-        root.addView(section("What it will do next"));
+        root.addView(section(Lang.t("What it will do next")));
         nextView = UiKit.body(this, "");
         root.addView(nextView);
 
         // ---- Chat with the agent (in-app screen, never floating) ----
-        root.addView(section("Chat with the agent"));
+        root.addView(section(Lang.t("Chat with the agent")));
         TextView chatHint = UiKit.label(this,
-                "Tell it what to do, in Arabic or English — it does it "
-                + "for real, or says plainly that it can't.");
+                Lang.t("Tell it what to do, in Arabic or English — it does it "
+                + "for real, or says plainly that it can't."));
         chatHint.setPadding(0, 0, 0, UiKit.dp(this, 6));
         root.addView(chatHint);
         chatScroll = new ScrollView(this);
@@ -192,7 +192,7 @@ public class AutomationActivity extends Activity {
         LinearLayout chatRow = UiKit.row(this);
         chatRow.setPadding(0, UiKit.dp(this, 6), 0, 0);
         chatInput = new EditText(this);
-        chatInput.setHint("Tell the agent what to do…");
+        chatInput.setHint(Lang.t("Tell the agent what to do…"));
         chatInput.setTextSize(12);
         chatInput.setSingleLine(true);
         chatInput.setImeOptions(EditorInfo.IME_ACTION_SEND);
@@ -212,7 +212,7 @@ public class AutomationActivity extends Activity {
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         chatInput.setLayoutParams(cip);
         chatRow.addView(chatInput);
-        Button sendBtn = UiKit.iconButton(this, "Send",
+        Button sendBtn = UiKit.iconButton(this, Lang.t("Send"),
                 UiKit.BLUE, 0xFFFFFFFF, "send", 0xFFFFFFFF);
         sendBtn.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -222,7 +222,7 @@ public class AutomationActivity extends Activity {
         });
         chatRow.addView(sendBtn);
         root.addView(chatRow);
-        Button clearChatBtn = UiKit.iconButton(this, "Clear chat",
+        Button clearChatBtn = UiKit.iconButton(this, Lang.t("Clear chat"),
                 Theme.chipOff(this), Theme.ink(this), "trash", Theme.ink(this));
         clearChatBtn.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -239,10 +239,10 @@ public class AutomationActivity extends Activity {
         root.addView(clearChatBtn);
 
         // ---- Rules ----
-        root.addView(section("Rules"));
-        root.addView(ruleRow("On code arrival: forward to Telegram",
-                "Copy + notify always happen. This switch turns the "
-                + "Telegram forward on or off.",
+        root.addView(section(Lang.t("Rules")));
+        root.addView(ruleRow(Lang.t("On code arrival: forward to Telegram"),
+                Lang.t("Copy + notify always happen. This switch turns the "
+                + "Telegram forward on or off."),
                 AgentPrefs.arrivalOn(this),
                 new CompoundButton.OnCheckedChangeListener() {
                     @Override
@@ -250,15 +250,15 @@ public class AutomationActivity extends Activity {
                             boolean on) {
                         AgentPrefs.setArrivalOn(AutomationActivity.this, on);
                         AgentLog.append(AutomationActivity.this,
-                                "Rule changed: forward to Telegram "
-                                + (on ? "ON" : "OFF"));
+                                Lang.t("Rule changed: forward to Telegram ")
+                                + (on ? Lang.t("ON") : Lang.t("OFF")));
                         refreshStatus();
                         refreshNext();
                     }
                 }));
-        root.addView(ruleRow("Offer next number when one is used up",
-                "When a code arrives, the number did its job — offer the "
-                + "next number from the strongest range.",
+        root.addView(ruleRow(Lang.t("Offer next number when one is used up"),
+                Lang.t("When a code arrives, the number did its job — offer the "
+                + "next number from the strongest range."),
                 AgentPrefs.offerNextOn(this),
                 new CompoundButton.OnCheckedChangeListener() {
                     @Override
@@ -266,14 +266,14 @@ public class AutomationActivity extends Activity {
                             boolean on) {
                         AgentPrefs.setOfferNextOn(AutomationActivity.this, on);
                         AgentLog.append(AutomationActivity.this,
-                                "Rule changed: offer next number "
-                                + (on ? "ON" : "OFF"));
+                                Lang.t("Rule changed: offer next number ")
+                                + (on ? Lang.t("ON") : Lang.t("OFF")));
                         refreshNext();
                     }
                 }));
-        root.addView(ruleRow("Auto-take next number on code arrival",
-                "Opt-in only. When a code arrives, delete that number "
-                + "and take a new one from the strongest range.",
+        root.addView(ruleRow(Lang.t("Auto-take next number on code arrival"),
+                Lang.t("Opt-in only. When a code arrives, delete that number "
+                + "and take a new one from the strongest range."),
                 AgentPrefs.autoTakeOn(this),
                 new CompoundButton.OnCheckedChangeListener() {
                     @Override
@@ -281,14 +281,14 @@ public class AutomationActivity extends Activity {
                             boolean on) {
                         AgentPrefs.setAutoTakeOn(AutomationActivity.this, on);
                         AgentLog.append(AutomationActivity.this,
-                                "Rule changed: auto-take next number "
-                                + (on ? "ON" : "OFF"));
+                                Lang.t("Rule changed: auto-take next number ")
+                                + (on ? Lang.t("ON") : Lang.t("OFF")));
                         refreshNext();
                     }
                 }));
-        root.addView(ruleRow("Daily summary notification",
-                "Once a day on launch: codes received today + strongest "
-                + "ranges.",
+        root.addView(ruleRow(Lang.t("Daily summary notification"),
+                Lang.t("Once a day on launch: codes received today + strongest "
+                + "ranges."),
                 AgentPrefs.dailySummaryOn(this),
                 new CompoundButton.OnCheckedChangeListener() {
                     @Override
@@ -297,18 +297,18 @@ public class AutomationActivity extends Activity {
                         AgentPrefs.setDailySummaryOn(
                                 AutomationActivity.this, on);
                         AgentLog.append(AutomationActivity.this,
-                                "Rule changed: daily summary "
-                                + (on ? "ON" : "OFF"));
+                                Lang.t("Rule changed: daily summary ")
+                                + (on ? Lang.t("ON") : Lang.t("OFF")));
                         refreshNext();
                     }
                 }));
-        Button summaryBtn = UiKit.iconButton(this, "Send summary now",
+        Button summaryBtn = UiKit.iconButton(this, Lang.t("Send summary now"),
                 UiKit.BLUE, 0xFFFFFFFF, "send", 0xFFFFFFFF);
         summaryBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 UiKit.toast(AutomationActivity.this,
-                        "Sending today's summary…");
+                        Lang.t("Sending today's summary…"));
                 sendDailySummary(AutomationActivity.this, true);
             }
         });
@@ -318,8 +318,8 @@ public class AutomationActivity extends Activity {
         slp.setMargins(0, UiKit.dp(this, 6), 0, 0);
         summaryBtn.setLayoutParams(slp);
         root.addView(summaryBtn);
-        root.addView(ruleRow("Save codes to history",
-                "Every arrived code is saved to OTP history.",
+        root.addView(ruleRow(Lang.t("Save codes to history"),
+                Lang.t("Every arrived code is saved to OTP history."),
                 AgentPrefs.historyOn(this),
                 new CompoundButton.OnCheckedChangeListener() {
                     @Override
@@ -327,25 +327,25 @@ public class AutomationActivity extends Activity {
                             boolean on) {
                         AgentPrefs.setHistoryOn(AutomationActivity.this, on);
                         AgentLog.append(AutomationActivity.this,
-                                "Rule changed: save to history "
-                                + (on ? "ON" : "OFF"));
+                                Lang.t("Rule changed: save to history ")
+                                + (on ? Lang.t("ON") : Lang.t("OFF")));
                         refreshTools();
                     }
                 }));
 
         // ---- Activity log ----
-        root.addView(section("Activity log"));
+        root.addView(section(Lang.t("Activity log")));
         logBox = new LinearLayout(this);
         logBox.setOrientation(LinearLayout.VERTICAL);
         root.addView(logBox);
-        Button clearLogBtn = UiKit.iconButton(this, "Clear log",
+        Button clearLogBtn = UiKit.iconButton(this, Lang.t("Clear log"),
                 UiKit.RED_BG, UiKit.RED, "trash", UiKit.RED);
         clearLogBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 AgentLog.clear(AutomationActivity.this);
                 refreshLog();
-                UiKit.toast(AutomationActivity.this, "Log cleared");
+                UiKit.toast(AutomationActivity.this, Lang.t("Log cleared"));
             }
         });
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
@@ -356,23 +356,23 @@ public class AutomationActivity extends Activity {
         root.addView(clearLogBtn);
 
         // ---- Connected tools ----
-        root.addView(section("Connected tools"));
+        root.addView(section(Lang.t("Connected tools")));
         toolsBox = new LinearLayout(this);
         toolsBox.setOrientation(LinearLayout.VERTICAL);
         root.addView(toolsBox);
 
         // ---- Not connected (plainly) ----
-        root.addView(section("Not connected"));
+        root.addView(section(Lang.t("Not connected")));
         TextView nc = UiKit.label(this,
-                "Fresh / used check — no real API exists\n"
+                Lang.t("Fresh / used check — no real API exists\n"
                 + "Generate Token — no real API exists\n"
                 + "Get Code All Gmail — no real API exists\n"
                 + "dongvanfb — no usable API (tested, the site has none)\n"
                 + "Auto account creation, auto-fill, auto-click, "
-                + "auto-login — excluded by your rule");
+                + "auto-login — excluded by your rule"));
         root.addView(nc);
 
-        Button backBtn = UiKit.iconButton(this, "Back",
+        Button backBtn = UiKit.iconButton(this, Lang.t("Back"),
                 Theme.chipOff(this), Theme.ink(this), "back", Theme.ink(this));
         backBtn.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -437,7 +437,8 @@ public class AutomationActivity extends Activity {
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         t.setLayoutParams(tp);
         row.addView(t);
-        final TextView state = UiKit.body(this, checked ? "ON" : "OFF");
+        final TextView state = UiKit.body(this,
+                checked ? Lang.t("ON") : Lang.t("OFF"));
         state.setPadding(UiKit.dp(this, 8), 0, 0, 0);
         Switch sw = new Switch(this);
         // Set the state BEFORE attaching the listener, so opening the
@@ -448,7 +449,7 @@ public class AutomationActivity extends Activity {
                     @Override
                     public void onCheckedChanged(CompoundButton b,
                             boolean on) {
-                        state.setText(on ? "ON" : "OFF");
+                        state.setText(on ? Lang.t("ON") : Lang.t("OFF"));
                         listener.onCheckedChanged(b, on);
                     }
                 });
@@ -492,38 +493,38 @@ public class AutomationActivity extends Activity {
         boolean polling = MainActivity.agentPollActive();
         String pollLine;
         if (polling) {
-            pollLine = "Poll: running every 8s — watching " + live
-                    + (live == 1 ? " number" : " numbers");
+            pollLine = Lang.t("Poll: running every 8s — watching ") + live
+                    + (live == 1 ? Lang.t(" number") : Lang.t(" numbers"));
         } else if (live == 0) {
-            pollLine = "Poll: idle — no numbers";
+            pollLine = Lang.t("Poll: idle — no numbers");
         } else {
-            pollLine = "Poll: idle — " + live
-                    + (live == 1 ? " number" : " numbers")
-                    + ", all have codes";
+            pollLine = Lang.t("Poll: idle — ") + live
+                    + (live == 1 ? Lang.t(" number") : Lang.t(" numbers"))
+                    + Lang.t(", all have codes");
         }
         List<OtpHistoryStore.Entry> hist = OtpHistoryStore.list(this);
-        String lastLine = "Last code: none received yet";
+        String lastLine = Lang.t("Last code: none received yet");
         if (!hist.isEmpty()) {
             OtpHistoryStore.Entry e = hist.get(0);
-            lastLine = "Last code: " + e.code + " for +" + e.number
-                    + " at " + fmtTime(e.timeMs);
+            lastLine = Lang.tf("Last code: %s for +%s at %s", e.code,
+                    e.number, fmtTime(e.timeMs));
         }
         String range = MainActivity.agentStrongestRange();
-        String rangeLine = "Strongest range: "
-                + (range.length() > 0 ? range : "not loaded yet");
+        String rangeLine = Lang.t("Strongest range: ")
+                + (range.length() > 0 ? range : Lang.t("not loaded yet"));
         long rx = TrafficStats.getUidRxBytes(Process.myUid());
         long tx = TrafficStats.getUidTxBytes(Process.myUid());
-        String dataLine = "Data used by this app: "
-                + (rx < 0 ? "—" : fmtMb(rx)) + " received / "
-                + (tx < 0 ? "—" : fmtMb(tx)) + " sent";
+        String dataLine = Lang.t("Data used by this app: ")
+                + (rx < 0 ? "—" : fmtMb(rx)) + Lang.t(" received / ")
+                + (tx < 0 ? "—" : fmtMb(tx)) + Lang.t(" sent");
         String proxyLine = ProxyPrefs.enabled(this)
-                ? "Proxy: ON (" + ProxyPrefs.host(this) + ":"
+                ? Lang.t("Proxy: ON (") + ProxyPrefs.host(this) + ":"
                         + ProxyPrefs.port(this) + ")"
-                : "Proxy: OFF";
+                : Lang.t("Proxy: OFF");
         long snap = MainActivity.agentSnapshotMs();
         String snapLine = snap > 0
-                ? "Status updated " + fmtTime(snap)
-                : "Status not loaded yet — open the main screen";
+                ? Lang.tf("Status updated %s", fmtTime(snap))
+                : Lang.t("Status not loaded yet — open the main screen");
         statusView.setText(pollLine + "\n" + lastLine + "\n" + rangeLine
                 + "\n" + dataLine + "\n" + proxyLine + "\n" + snapLine);
     }
@@ -532,25 +533,25 @@ public class AutomationActivity extends Activity {
     private void refreshNext() {
         StringBuilder sb = new StringBuilder();
         if (MainActivity.agentPollActive()) {
-            sb.append("Next poll tick: ~8s\n");
+            sb.append(Lang.t("Next poll tick: ~8s\n"));
         } else {
-            sb.append("Next poll tick: — (poll idle)\n");
+            sb.append(Lang.t("Next poll tick: — (poll idle)\n"));
         }
         if (!AgentPrefs.dailySummaryOn(this)) {
-            sb.append("Daily summary: OFF\n");
+            sb.append(Lang.t("Daily summary: OFF\n"));
         } else if (todayString().equals(AgentPrefs.lastSummaryDate(this))) {
-            sb.append("Daily summary: already sent today\n");
+            sb.append(Lang.t("Daily summary: already sent today\n"));
         } else {
-            sb.append("Daily summary: will send on next app launch\n");
+            sb.append(Lang.t("Daily summary: will send on next app launch\n"));
         }
         if (AgentPrefs.autoTakeOn(this)) {
-            sb.append("Auto-take: ON — the next code arrival deletes that "
-                    + "number and takes a new one from the strongest range");
+            sb.append(Lang.t("Auto-take: ON — the next code arrival deletes that "
+                    + "number and takes a new one from the strongest range"));
         } else if (AgentPrefs.offerNextOn(this)) {
-            sb.append("Offer: ON — the next code arrival offers a new "
-                    + "number from the strongest range");
+            sb.append(Lang.t("Offer: ON — the next code arrival offers a new "
+                    + "number from the strongest range"));
         } else {
-            sb.append("Offer / auto-take: both OFF");
+            sb.append(Lang.t("Offer / auto-take: both OFF"));
         }
         nextView.setText(sb.toString());
     }
@@ -560,8 +561,8 @@ public class AutomationActivity extends Activity {
         List<AgentLog.Entry> entries = AgentLog.list(this);
         if (entries.isEmpty()) {
             logBox.addView(UiKit.label(this,
-                    "No activity yet — the agent logs here when it does "
-                    + "something real."));
+                    Lang.t("No activity yet — the agent logs here when it does "
+                    + "something real.")));
             return;
         }
         for (AgentLog.Entry e : entries) {
@@ -582,7 +583,7 @@ public class AutomationActivity extends Activity {
         List<AgentChat.Msg> msgs = AgentChat.loadChat(this);
         if (msgs.isEmpty()) {
             TextView t = UiKit.label(this,
-                    "No messages yet — try “get number” or “help”.");
+                    Lang.t("No messages yet — try “get number” or “help”."));
             chatBox.addView(t);
             return;
         }
@@ -651,14 +652,14 @@ public class AutomationActivity extends Activity {
         // Temp-mail (36): session saved? last pull time?
         String mailStatus;
         if (!MailCodeAgent.hasSession(this)) {
-            mailStatus = "Temp-mail: no address saved — open Temp Mail first";
+            mailStatus = Lang.t("Temp-mail: no address saved — open Temp Mail first");
         } else {
             long last = AgentPrefs.lastMailPullMs(this);
-            mailStatus = "Temp-mail: " + MailCodeAgent.savedAddress(this)
-                    + (last > 0 ? " — last code pulled " + fmtTime(last)
-                            : " — no code pulled yet");
+            mailStatus = Lang.t("Temp-mail: ") + MailCodeAgent.savedAddress(this)
+                    + (last > 0 ? Lang.t(" — last code pulled ") + fmtTime(last)
+                            : Lang.t(" — no code pulled yet"));
         }
-        mailPullBtn = UiKit.iconButton(this, "Pull temp-mail code",
+        mailPullBtn = UiKit.iconButton(this, Lang.t("Pull temp-mail code"),
                 UiKit.CHIP_OFF, UiKit.INK, "mail", UiKit.INK);
         mailPullBtn.setEnabled(MailCodeAgent.hasSession(this) && !mailBusy);
         mailPullBtn.setAlpha(
@@ -674,22 +675,22 @@ public class AutomationActivity extends Activity {
         // TOTP (27): first saved secret + its live code (ticker updates it).
         totpView = UiKit.body(this, "");
         totpView.setTextSize(12);
-        totpCopyBtn = UiKit.iconButton(this, "Copy current 2FA code",
+        totpCopyBtn = UiKit.iconButton(this, Lang.t("Copy current 2FA code"),
                 UiKit.CHIP_OFF, UiKit.INK, "copy", UiKit.INK);
         totpCopyBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 if (currentTotpCode.length() == 6) {
                     UiKit.copyText(AutomationActivity.this,
-                            currentTotpCode, "2FA code copied");
+                            currentTotpCode, Lang.t("2FA code copied"));
                     AgentPrefs.setLastTotpCopyMs(AutomationActivity.this,
                             System.currentTimeMillis());
                     AgentLog.append(AutomationActivity.this,
-                            "2FA code copied for " + currentTotpLabel);
+                            Lang.t("2FA code copied for ") + currentTotpLabel);
                     refreshTools();
                 } else {
                     UiKit.toast(AutomationActivity.this,
-                            "No 2FA code right now");
+                            Lang.t("No 2FA code right now"));
                 }
             }
         });
@@ -707,14 +708,14 @@ public class AutomationActivity extends Activity {
         String chat = SettingsActivity.tgChatId(this);
         String tgStatus;
         if (token.length() == 0 || chat.length() == 0) {
-            tgStatus = "Telegram: not connected — paste bot token in Settings";
+            tgStatus = Lang.t("Telegram: not connected — paste bot token in Settings");
         } else {
             long last = AgentPrefs.lastForwardMs(this);
-            tgStatus = "Telegram: connected"
-                    + (last > 0 ? " — last forward " + fmtTime(last)
-                            : " — no code forwarded yet");
+            tgStatus = Lang.t("Telegram: connected")
+                    + (last > 0 ? Lang.t(" — last forward ") + fmtTime(last)
+                            : Lang.t(" — no code forwarded yet"));
         }
-        Button tgBtn = UiKit.iconButton(this, "Open Settings",
+        Button tgBtn = UiKit.iconButton(this, Lang.t("Open Settings"),
                 UiKit.CHIP_OFF, UiKit.INK, "gear", UiKit.INK);
         tgBtn.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -728,13 +729,13 @@ public class AutomationActivity extends Activity {
         String floatStatus;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
                 && !Settings.canDrawOverlays(this)) {
-            floatStatus = "Floating window: needs overlay permission";
+            floatStatus = Lang.t("Floating window: needs overlay permission");
         } else {
             long last = AgentPrefs.lastFloatMs(this);
-            floatStatus = "Floating window: ready"
-                    + (last > 0 ? " — last opened " + fmtTime(last) : "");
+            floatStatus = Lang.t("Floating window: ready")
+                    + (last > 0 ? Lang.t(" — last opened ") + fmtTime(last) : "");
         }
-        Button floatBtn = UiKit.brandButton(this, "Open Facebook window",
+        Button floatBtn = UiKit.brandButton(this, Lang.t("Open Facebook window"),
                 UiKit.CHIP_OFF, UiKit.INK, "ic_float_facebook");
         floatBtn.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -746,9 +747,9 @@ public class AutomationActivity extends Activity {
 
         // Ranges / console (28/29): strongest range from the snapshot.
         String range = MainActivity.agentStrongestRange();
-        String rangeStatus = "Ranges: strongest now "
-                + (range.length() > 0 ? range : "not loaded yet");
-        Button consoleBtn = UiKit.iconButton(this, "Open Console",
+        String rangeStatus = Lang.t("Ranges: strongest now ")
+                + (range.length() > 0 ? range : Lang.t("not loaded yet"));
+        Button consoleBtn = UiKit.iconButton(this, Lang.t("Open Console"),
                 UiKit.CHIP_OFF, UiKit.INK, "console", UiKit.INK);
         consoleBtn.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -760,9 +761,9 @@ public class AutomationActivity extends Activity {
 
         // History (5): how many codes saved.
         int histCount = OtpHistoryStore.list(this).size();
-        String histStatus = "History: " + histCount + " code"
-                + (histCount == 1 ? "" : "s") + " saved";
-        Button histBtn = UiKit.iconButton(this, "Open History",
+        String histStatus = Lang.t("History: ") + histCount
+                + (histCount == 1 ? Lang.t(" code saved") : Lang.t(" codes saved"));
+        Button histBtn = UiKit.iconButton(this, Lang.t("Open History"),
                 UiKit.CHIP_OFF, UiKit.INK, "history", UiKit.INK);
         histBtn.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -774,14 +775,15 @@ public class AutomationActivity extends Activity {
 
         // Watch list (29): how many numbers watched.
         int watchCount = WatchStore.list(this).size();
-        toolsBox.addView(toolRow("Watch list: " + watchCount + " number"
-                + (watchCount == 1 ? "" : "s") + " watched", null));
+        toolsBox.addView(toolRow(Lang.t("Watch list: ") + watchCount
+                + (watchCount == 1 ? Lang.t(" number watched")
+                        : Lang.t(" numbers watched")), null));
 
         // Live numbers: count from the snapshot (actions live on the
         // main screen — getNumberManual / deleteNumber).
         int live = MainActivity.agentLiveNumbers();
-        toolsBox.addView(toolRow("Live numbers: " + live
-                + " (take / delete them on the main screen)", null));
+        toolsBox.addView(toolRow(Lang.t("Live numbers: ") + live
+                + Lang.t(" (take / delete them on the main screen)"), null));
     }
 
     /** TOTP line, refreshed every second by the ticker: the first
@@ -792,7 +794,7 @@ public class AutomationActivity extends Activity {
         if (first == null) {
             currentTotpCode = "";
             currentTotpLabel = "";
-            totpView.setText("2FA (TOTP): No 2FA secret saved");
+            totpView.setText(Lang.t("2FA (TOTP): No 2FA secret saved"));
             if (totpCopyBtn != null) {
                 totpCopyBtn.setEnabled(false);
                 totpCopyBtn.setAlpha(0.4f);
@@ -804,8 +806,8 @@ public class AutomationActivity extends Activity {
         String code = Totp.code(first[1], now);
         if (code.length() == 0) {
             currentTotpCode = "";
-            totpView.setText("2FA (TOTP): " + first[0]
-                    + " — invalid secret");
+            totpView.setText(Lang.t("2FA (TOTP): ") + first[0]
+                    + Lang.t(" — invalid secret"));
             if (totpCopyBtn != null) {
                 totpCopyBtn.setEnabled(false);
                 totpCopyBtn.setAlpha(0.4f);
@@ -814,10 +816,10 @@ public class AutomationActivity extends Activity {
         }
         currentTotpCode = code;
         long lastCopy = AgentPrefs.lastTotpCopyMs(this);
-        totpView.setText("2FA (TOTP): " + first[0] + " — "
+        totpView.setText(Lang.t("2FA (TOTP): ") + first[0] + " — "
                 + code.substring(0, 3) + " " + code.substring(3)
-                + " (" + Totp.secondsLeft(now) + "s left)"
-                + (lastCopy > 0 ? " — last copied " + fmtTime(lastCopy) : ""));
+                + Lang.tf(" (%ds left)", Totp.secondsLeft(now))
+                + (lastCopy > 0 ? Lang.t(" — last copied ") + fmtTime(lastCopy) : ""));
         if (totpCopyBtn != null) {
             totpCopyBtn.setEnabled(true);
             totpCopyBtn.setAlpha(1f);
@@ -853,7 +855,7 @@ public class AutomationActivity extends Activity {
         if (mailBusy) return;
         mailBusy = true;
         refreshTools();
-        UiKit.toast(this, "Checking temp-mail inbox…");
+        UiKit.toast(this, Lang.t("Checking temp-mail inbox…"));
         bg.execute(new Runnable() {
             @Override
             public void run() {
@@ -865,18 +867,18 @@ public class AutomationActivity extends Activity {
                         mailBusy = false;
                         if (code.length() > 0) {
                             UiKit.copyText(AutomationActivity.this, code,
-                                    "Temp-mail code copied: " + code);
+                                    Lang.tf("Temp-mail code copied: %s", code));
                             AgentPrefs.setLastMailPullMs(
                                     AutomationActivity.this,
                                     System.currentTimeMillis());
                             AgentLog.append(AutomationActivity.this,
-                                    "Temp-mail code " + code
-                                    + " pulled and copied");
+                                    Lang.t("Temp-mail code ") + code
+                                    + Lang.t(" pulled and copied"));
                         } else {
                             UiKit.toast(AutomationActivity.this,
-                                    "No code in temp-mail inbox");
+                                    Lang.t("No code in temp-mail inbox"));
                             AgentLog.append(AutomationActivity.this,
-                                    "Temp-mail pull: no code found");
+                                    Lang.t("Temp-mail pull: no code found"));
                         }
                         refreshTools();
                         refreshLog();
@@ -892,9 +894,9 @@ public class AutomationActivity extends Activity {
     private void openFloatWindow() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
                 && !Settings.canDrawOverlays(this)) {
-            UiKit.toastLong(this, "Floating windows need the "
+            UiKit.toastLong(this, Lang.t("Floating windows need the "
                     + "“Display over other apps” permission — enable it "
-                    + "in the app settings first");
+                    + "in the app settings first"));
             return;
         }
         try {
@@ -909,11 +911,11 @@ public class AutomationActivity extends Activity {
                 startService(i);
             }
             AgentPrefs.setLastFloatMs(this, System.currentTimeMillis());
-            AgentLog.append(this, "Opened Facebook floating window");
-            UiKit.toast(this, "Facebook window opened");
+            AgentLog.append(this, Lang.t("Opened Facebook floating window"));
+            UiKit.toast(this, Lang.t("Facebook window opened"));
             refreshTools();
         } catch (Exception e) {
-            UiKit.toast(this, "Could not open the floating window");
+            UiKit.toast(this, Lang.t("Could not open the floating window"));
         }
     }
 
@@ -926,7 +928,7 @@ public class AutomationActivity extends Activity {
             i.setComponent(new ComponentName(PKG, PKG + "." + className));
             startActivity(i);
         } catch (Exception e) {
-            UiKit.toast(this, "Not available in this build");
+            UiKit.toast(this, Lang.t("Not available in this build"));
         }
     }
 
@@ -963,23 +965,23 @@ public class AutomationActivity extends Activity {
                     // with the real code count.
                 }
                 StringBuilder text = new StringBuilder();
-                text.append("Today: ").append(today).append(
-                        today == 1 ? " code" : " codes");
+                text.append(Lang.t("Today: ")).append(today).append(
+                        today == 1 ? Lang.t(" code") : Lang.t(" codes"));
                 if (fb.length() > 0 || wa.length() > 0) {
-                    text.append(" — strongest: ");
+                    text.append(Lang.t(" — strongest: "));
                     boolean needComma = false;
                     if (fb.length() > 0) {
-                        text.append("Facebook ").append(fb);
+                        text.append(Lang.t("Facebook ")).append(fb);
                         needComma = true;
                     }
                     if (wa.length() > 0) {
                         if (needComma) text.append(", ");
-                        text.append("WhatsApp ").append(wa);
+                        text.append(Lang.t("WhatsApp ")).append(wa);
                     }
                 }
                 postSummaryNotification(ctx, text.toString());
                 AgentPrefs.setLastSummaryDate(ctx, todayString());
-                AgentLog.append(ctx, "Daily summary sent: "
+                AgentLog.append(ctx, Lang.t("Daily summary sent: ")
                         + text.toString());
             }
         }).start();
@@ -1110,9 +1112,9 @@ public class AutomationActivity extends Activity {
             if (nm == null) return;
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 NotificationChannel ch = new NotificationChannel(
-                        OTP_CHANNEL_ID, "Code arrivals",
+                        OTP_CHANNEL_ID, Lang.t("Code arrivals"),
                         NotificationManager.IMPORTANCE_HIGH);
-                ch.setDescription("Alert when a new code arrives.");
+                ch.setDescription(Lang.t("Alert when a new code arrives."));
                 nm.createNotificationChannel(ch);
             }
             Intent openApp = new Intent();
@@ -1131,7 +1133,7 @@ public class AutomationActivity extends Activity {
                 b = new Notification.Builder(ctx);
             }
             Notification n = b
-                    .setContentTitle("Daily summary")
+                    .setContentTitle(Lang.t("Daily summary"))
                     .setContentText(text)
                     .setSmallIcon(android.R.drawable.ic_dialog_info)
                     .setContentIntent(pi)
