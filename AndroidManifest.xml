@@ -3,8 +3,8 @@
      updates over the installed 5.1. Framework APIs only, no SDKs. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.unlimitade.sumonarif"
-    android:versionCode="32"
-    android:versionName="6.1.1">
+    android:versionCode="33"
+    android:versionName="6.1.2">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -20,7 +20,8 @@
         android:label="TAKER OTP Pro"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
-        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        android:theme="@android:style/Theme.Material.Light.NoActionBar"
+        android:supportsRtl="true">
         <activity
             android:name=".MainActivity"
             android:exported="true"
