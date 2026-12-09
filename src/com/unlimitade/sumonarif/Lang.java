@@ -2,46 +2,123 @@ package com.unlimitade.sumonarif;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import java.util.Locale;
 
 /**
- * (10) Language selector. Pref "app_lang" in "taker_tools_settings",
- * "en" (default) or "ar". get(ctx, key) returns the label in the
- * chosen language; unknown keys fall back to the key itself so a
- * missing translation never shows a blank label.
- * Main-screen labels are fully mapped here; MainActivity switches
- * them via the integration spec (see coordinator report).
+ * UI language for TAKER OTP Pro 6.1.2.
+ *
+ * The UI follows the DEVICE language automatically: when the device
+ * locale is Arabic ("ar") every visible string is shown in Arabic
+ * (Modern Standard Arabic — فصحى, no dialects); otherwise English.
+ * English is the fallback/default.
+ *
+ * A manual override lives in Settings ("app_lang" pref in
+ * "taker_tools_settings"): "auto" (default — follow the device),
+ * "en" or "ar". The override only matters when the user picks it
+ * explicitly; the default is always the device language.
+ *
+ * Two lookup styles:
+ *  - get(ctx, key): the older key-based table (Settings, Tools,
+ *    Profile, main screen). Unknown keys fall back to the key itself
+ *    so a missing translation never shows a blank label.
+ *  - t(en): translate a literal English UI string. The English text
+ *    itself is the key; when Arabic is active and the table has a
+ *    translation it is returned, otherwise the English text is
+ *    returned unchanged. t() needs no Context: the resolved language
+ *    is cached (init from App.onCreate, refreshed by setLang).
+ *  - tf(en, args...): t() + String.format, for strings with %s/%d.
+ *
+ * All Arabic in this file is Modern Standard Arabic (فصحى) — never
+ * dialect wording.
  */
 public final class Lang {
 
     public static final String PREFS = "taker_tools_settings";
     private static final String KEY_LANG = "app_lang";
 
+    /** Cached resolved language: "en" or "ar". Null = not resolved yet. */
+    private static volatile String sLang = null;
+
     private Lang() {}
 
+    /** Stored preference: "auto" (default), "en" or "ar". */
+    public static String pref(Context ctx) {
+        String l = ctx.getSharedPreferences(
+                PREFS, Context.MODE_PRIVATE).getString(KEY_LANG, "auto");
+        if ("en".equals(l) || "ar".equals(l)) return l;
+        return "auto";
+    }
+
+    /** Resolve the effective language: explicit choice, else device locale. */
+    public static String resolve(Context ctx) {
+        String p = pref(ctx);
+        if ("en".equals(p)) return "en";
+        if ("ar".equals(p)) return "ar";
+        String dl = Locale.getDefault().getLanguage();
+        return "ar".equals(dl) ? "ar" : "en";
+    }
+
+    /** Resolve from the device locale only (no Context). */
+    public static String resolveDevice() {
+        String dl = Locale.getDefault().getLanguage();
+        return "ar".equals(dl) ? "ar" : "en";
+    }
+
+    /** Call once from App.onCreate so t() works before any Activity. */
+    public static void init(Context ctx) {
+        sLang = resolve(ctx);
+    }
+
     public static String lang(Context ctx) {
-        SharedPreferences p = ctx.getSharedPreferences(
-                PREFS, Context.MODE_PRIVATE);
-        String l = p.getString(KEY_LANG, "en");
-        return "ar".equals(l) ? "ar" : "en";
+        if (sLang == null) sLang = resolve(ctx);
+        return sLang;
     }
 
     public static void setLang(Context ctx, String lang) {
-        if (!"ar".equals(lang)) lang = "en";
+        if (!"en".equals(lang) && !"ar".equals(lang) && !"auto".equals(lang)) {
+            lang = "auto";
+        }
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .edit().putString(KEY_LANG, lang).apply();
+        sLang = "auto".equals(lang) ? resolveDevice() : lang;
     }
 
     public static boolean isArabic(Context ctx) {
         return "ar".equals(lang(ctx));
     }
 
-    // key, English, Arabic
+    /** No-Context check used by t(): cached language, else device locale. */
+    public static boolean isArabic() {
+        if (sLang == null) sLang = resolveDevice();
+        return "ar".equals(sLang);
+    }
+
+    /** Translate a literal English UI string. Falls back to English. */
+    public static String t(String en) {
+        if (en == null) return null;
+        if (!isArabic()) return en;
+        for (int i = 0; i < T.length; i++) {
+            if (T[i][0].equals(en)) return T[i][1];
+        }
+        return en;
+    }
+
+    /** t() + String.format for strings carrying %s / %d / %.2f. */
+    public static String tf(String en, Object... args) {
+        try {
+            return String.format(t(en), args);
+        } catch (Exception e) {
+            return t(en);
+        }
+    }
+
+    // key, English, Arabic (Modern Standard Arabic)
     private static final String[][] STRINGS = {
-        {"app_title", "TAKER OTP Pro 6.1.0", "TAKER OTP Pro 6.1.0"},
+        {"app_title", "TAKER OTP Pro 6.1.2", "TAKER OTP Pro 6.1.2"},
         {"status_loading", "Loading", "جارٍ التحميل"},
         {"status_ready", "Ready — pick a range then “Get Number Manually”",
-                "جاهز — اختر نطاقاً ثم “جيب رقم يدوي”"},
-        {"get_number", "Get Number Manually", "جيب رقم يدوي"},
+                "جاهز — اختر نطاقًا ثم اضغط «احصل على رقم يدويًا»"},
+        {"get_number", "Get Number Manually", "احصل على رقم يدويًا"},
         {"copy_number", "Copy Number", "نسخ الرقم"},
         {"copy_code", "Copy Code", "نسخ الكود"},
         {"delete_number", "Delete Number", "حذف الرقم"},
@@ -51,7 +128,7 @@ public final class Lang {
         {"tab", "Tab", "تبويب"},
         {"waiting_code", "Waiting for code", "بانتظار الكود"},
         {"no_number_yet", "No number yet — tap “Get Number Manually”",
-                "لا يوجد رقم بعد — اضغط “جيب رقم يدوي”"},
+                "لا يوجد رقم بعد — اضغط «احصل على رقم يدويًا»"},
         {"settings", "Settings", "الإعدادات"},
         {"profile", "Profile", "الملف الشخصي"},
         {"back", "Back", "رجوع"},
@@ -60,6 +137,7 @@ public final class Lang {
         {"refresh", "Refresh", "تحديث"},
         {"test", "Test", "اختبار"},
         {"language", "Language", "اللغة"},
+        {"language_device", "Device language", "لغة الجهاز"},
         {"theme", "Dark theme", "الوضع الداكن"},
         {"theme_on", "Dark theme: ON", "الوضع الداكن: يعمل"},
         {"theme_off", "Dark theme: OFF", "الوضع الداكن: متوقف"},
@@ -82,7 +160,7 @@ public final class Lang {
         {"ua_random_android", "Random Android", "أندرويد عشوائي"},
         {"ua_custom", "Custom UA", "مخصص"},
         {"ua_custom_hint", "Paste a custom User-Agent here",
-                "الصق User-Agent مخصصاً هنا"},
+                "الصق User-Agent مخصصًا هنا"},
         {"version_check", "Check for updates", "التحقق من التحديثات"},
         {"checking", "Checking…", "جارٍ التحقق…"},
         {"latest_version", "You have the latest version",
@@ -160,4 +238,497 @@ public final class Lang {
         }
         return key;
     }
+
+    // ---- Literal translation table for t() ----
+    // English UI string, Modern Standard Arabic (فصحى — no dialects).
+    // Entries are merged here by the 6.1.2 localization pass; keep the
+    // table sorted by the English text so duplicates are easy to spot.
+    // __T_ENTRIES__
+    private static final String[][] T = {
+        {"\nAndroid: ", "\nأندرويد: "},
+        {"\nBrand: ", "\nالعلامة التجارية: "},
+        {"\nDevice: ", "\nالجهاز: "},
+        {"\nLast code: %s for +%s at %s", "\nآخر كود: %s للرقم +%s في %s"},
+        {"\nLast code: none received yet", "\nآخر كود: لم يصل كود بعد"},
+        {"\nLive numbers: %d", "\nالأرقام الحية: %d"},
+        {"\nManufacturer: ", "\nالشركة المصنعة: "},
+        {"\nStrongest range: ", "\nأقوى نطاق: "},
+        {" (%ds left)", " (تبقى %d ثوانٍ)"},
+        {" (SDK ", " (SDK "},
+        {" (take / delete them on the main screen)", " (احصل عليها أو احذفها من الشاشة الرئيسية)"},
+        {" - see the status line", " - راجع سطر الحالة"},
+        {" code", " كود"},
+        {" code saved", " كود محفوظ"},
+        {" codes", " أكواد"},
+        {" codes saved", " أكواد محفوظة"},
+        {" deleted", " تم حذفه"},
+        {" gone)", " أُزيل)"},
+        {" number", " رقم"},
+        {" number - waiting for the strongest range", " - بانتظار أقوى نطاق"},
+        {" number watched", " رقم تتم مراقبته"},
+        {" numbers", " أرقام"},
+        {" numbers watched", " أرقام تتم مراقبتها"},
+        {" pulled and copied", " تم سحبه ونسخه"},
+        {" received / ", " مستلمة / "},
+        {" recent hits", " نتائج حديثة"},
+        {" sent", " مرسلة"},
+        {" to Telegram", " إلى تيليجرام"},
+        {" — handed to main screen", " — تم تمريره إلى الشاشة الرئيسية"},
+        {" — invalid secret", " — سر غير صالح"},
+        {" — last code pulled ", " — آخر كود تم سحبه "},
+        {" — last copied ", " — آخر نسخة "},
+        {" — last forward ", " — آخر تحويل "},
+        {" — last opened ", " — آخر مرة فُتحت "},
+        {" — no code forwarded yet", " — لم يتم تحويل أي كود بعد"},
+        {" — no code pulled yet", " — لم يتم سحب أي كود بعد"},
+        {" — strongest: ", " — الأقوى: "},
+        {"%d live ranges for %s — tap one to use it", "%d نطاقات حية لخدمة %s — اضغط على أحدها لاستخدامه"},
+        {"%d message", "%d رسالة"},
+        {"%d messages", "%d رسائل"},
+        {"%s will load on next start", "سيتم تحميل %s عند التشغيل التالي"},
+        {"%s — Number +%s", "%s — الرقم +%s"},
+        {"%s — loading now", "%s — جارٍ التحميل الآن"},
+        {"(no subject)", "(بدون موضوع)"},
+        {", all have codes", "، وصل الكود إلى كل منها"},
+        {"2FA (TOTP): ", "2FA (TOTP): "},
+        {"2FA (TOTP): No 2FA secret saved", "2FA (TOTP): لا يوجد سر 2FA محفوظ"},
+        {"2FA Codes (TOTP)", "أكواد المصادقة الثنائية (TOTP)"},
+        {"2FA code copied", "تم نسخ كود 2FA"},
+        {"2FA code copied for ", "تم نسخ كود 2FA لـ "},
+        {"Acc Center", "مركز الحسابات"},
+        {"Account", "الحساب"},
+        {"Accounts Center", "مركز الحسابات"},
+        {"Accounts Center will load on next start", "سيتم تحميل مركز الحسابات عند التشغيل التالي"},
+        {"Accounts Center — loading now", "مركز الحسابات — جارٍ التحميل الآن"},
+        {"Activity log", "سجل النشاط"},
+        {"Address copied", "تم نسخ العنوان"},
+        {"Address ready", "العنوان جاهز"},
+        {"Agent", "الوكيل"},
+        {"Agent chat: all tabs cleared", "محادثة الوكيل: تم مسح كل التبويبات"},
+        {"Agent chat: changing number +", "محادثة الوكيل: جارٍ تغيير الرقم +"},
+        {"Agent chat: clearing all tabs", "محادثة الوكيل: جارٍ مسح كل التبويبات"},
+        {"Agent chat: could not change +", "محادثة الوكيل: تعذّر تغيير +"},
+        {"Agent chat: could not clear all tabs - ", "محادثة الوكيل: تعذّر مسح كل التبويبات - "},
+        {"Agent chat: could not delete +", "محادثة الوكيل: تعذّر حذف +"},
+        {"Agent chat: could not get a number - ", "محادثة الوكيل: تعذّر الحصول على رقم - "},
+        {"Agent chat: deleting +", "محادثة الوكيل: جارٍ حذف +"},
+        {"Agent chat: new number received", "محادثة الوكيل: تم استلام رقم جديد"},
+        {"Agent chat: no number to change", "محادثة الوكيل: لا يوجد رقم لتغييره"},
+        {"Agent chat: no number to delete", "محادثة الوكيل: لا يوجد رقم لحذفه"},
+        {"Agent chat: number +", "محادثة الوكيل: الرقم +"},
+        {"Agent chat: number changed (old +", "محادثة الوكيل: تم تغيير الرقم (القديم +"},
+        {"Agent chat: taking a ", "محادثة الوكيل: جارٍ الحصول على رقم "},
+        {"Agent chat: taking a new number", "محادثة الوكيل: جارٍ الحصول على رقم جديد"},
+        {"Agent chat: unknown command ignored: ", "محادثة الوكيل: تم تجاهل أمر غير معروف: "},
+        {"Alert when a new code arrives.", "تنبيه عند وصول كود جديد."},
+        {"All live ranges — tap one to use it for Get Number", "كل النطاقات الحية — اضغط على أحدها لاستخدامه في الحصول على رقم"},
+        {"All tabs cleared", "تم مسح كل التبويبات"},
+        {"Android: ", "أندرويد: "},
+        {"Authenticator", "المصادق"},
+        {"Auto Num OFF", "الأرقام التلقائية معطّلة"},
+        {"Auto Num ON — a number will be taken automatically when you have none", "الأرقام التلقائية مفعّلة — سيتم الحصول على رقم تلقائيًا عندما لا يكون لديك رقم"},
+        {"Auto Num is on — waiting for the strongest range", "الرقم التلقائي مفعّل — بانتظار أقوى نطاق"},
+        {"Auto Num — automatically take a number using your takersms stock when you have none", "الأرقام التلقائية — احصل على رقم تلقائيًا باستخدام رصيد takersms عندما لا يكون لديك رقم"},
+        {"Auto-take next number on code arrival", "الحصول تلقائيًا على الرقم التالي عند وصول الكود"},
+        {"Auto-take: ON — the next code arrival deletes that number and takes a new one from the strongest range", "الحصول التلقائي: مفعّل — عند وصول الكود التالي سيتم حذف ذلك الرقم والحصول على رقم جديد من أقوى نطاق"},
+        {"Auto-take: code arrived for +%s - taking a new number in 15s", "الأخذ التلقائي: وصل الكود للرقم +%s - جارٍ الحصول على رقم جديد خلال 15 ثانية"},
+        {"Automation Agent", "وكيل الأتمتة"},
+        {"Back", "رجوع"},
+        {"Bangladesh", "بنغلاديش"},
+        {"Base32 secret", "السر بصيغة Base32"},
+        {"Brand: ", "العلامة التجارية: "},
+        {"Browser", "المتصفح"},
+        {"Cancel", "إلغاء"},
+        {"Change Number", "تغيير الرقم"},
+        {"Changing number — deleting the old one first", "جارٍ تغيير الرقم — حذف الرقم القديم أولاً"},
+        {"Chat with the agent", "المحادثة مع الوكيل"},
+        {"Chat: 2FA code for ", "المحادثة: كود 2FA لـ "},
+        {"Chat: 2FA code — no secret saved", "المحادثة: كود 2FA — لا يوجد سر محفوظ"},
+        {"Chat: Telegram forward failed for code ", "المحادثة: فشل تحويل تيليجرام للكود "},
+        {"Chat: change number — handed to main screen", "المحادثة: تغيير الرقم — تم تمريره إلى الشاشة الرئيسية"},
+        {"Chat: clear tabs — handed to main screen", "المحادثة: مسح التبويبات — تم تمريره إلى الشاشة الرئيسية"},
+        {"Chat: copied latest code ", "المحادثة: تم نسخ أحدث كود "},
+        {"Chat: copy code — no code yet", "المحادثة: نسخ الكود — لا يوجد كود بعد"},
+        {"Chat: delete number — handed to main screen", "المحادثة: حذف الرقم — تم تمريره إلى الشاشة الرئيسية"},
+        {"Chat: forward — no Telegram token saved", "المحادثة: التحويل — لا يوجد رمز تيليجرام محفوظ"},
+        {"Chat: forward — no code yet", "المحادثة: التحويل — لا يوجد كود بعد"},
+        {"Chat: forwarded code ", "المحادثة: تم تحويل الكود "},
+        {"Chat: get number", "المحادثة: الحصول على رقم"},
+        {"Chat: help asked", "المحادثة: طُلبت المساعدة"},
+        {"Chat: opened Facebook floating window", "المحادثة: تم فتح نافذة فيسبوك العائمة"},
+        {"Chat: opened console", "المحادثة: تم فتح وحدة التحكم"},
+        {"Chat: opened history", "المحادثة: تم فتح السجل"},
+        {"Chat: opened settings", "المحادثة: تم فتح الإعدادات"},
+        {"Chat: opened tools", "المحادثة: تم فتح الأدوات"},
+        {"Chat: status asked", "المحادثة: طُلبت الحالة"},
+        {"Chat: strongest range (last loaded): ", "المحادثة: أقوى نطاق (آخر تحميل): "},
+        {"Chat: strongest range — ", "المحادثة: أقوى نطاق — "},
+        {"Chat: strongest range — could not load", "المحادثة: أقوى نطاق — تعذّر التحميل"},
+        {"Chat: summary — ", "المحادثة: الملخص — "},
+        {"Chat: temp-mail code ", "المحادثة: كود البريد المؤقت "},
+        {"Chat: temp-mail pull — no code found", "المحادثة: سحب البريد المؤقت — لم يتم العثور على كود"},
+        {"Chat: unknown command — ", "المحادثة: أمر غير معروف — "},
+        {"Check Code", "التحقق من الكود"},
+        {"Check failed (error %d)", "فشل التحقق (الخطأ %d)"},
+        {"Check the secret — Base32 letters A-Z and digits 2-7", "تحقق من السر — أحرف Base32 من A إلى Z وأرقام من 2 إلى 7"},
+        {"Checking inbox...", "جارٍ التحقق من البريد..."},
+        {"Checking temp-mail inbox…", "جارٍ فحص صندوق البريد المؤقت…"},
+        {"Checking...", "جارٍ التحقق..."},
+        {"Choose a photo", "اختر صورة"},
+        {"Clear All", "مسح الكل"},
+        {"Clear All Tabs", "مسح كل التبويبات"},
+        {"Clear chat", "مسح المحادثة"},
+        {"Clear log", "مسح السجل"},
+        {"Close All", "إغلاق الكل"},
+        {"Close Menu", "إغلاق القائمة"},
+        {"Code %s arrived for +%s", "وصل الكود %s للرقم +%s"},
+        {"Code %s forwarded to Telegram", "تمت إعادة توجيه الكود %s إلى تيليجرام"},
+        {"Code arrivals", "وصول الأكواد"},
+        {"Code arrived", "وصل الكود"},
+        {"Code arrived and copied: %s", "وصل الكود وتم نسخه: %s"},
+        {"Code arrived for number +%s", "وصل الكود للرقم +%s"},
+        {"Code arrived ✓", "وصل الكود ✓"},
+        {"Code copied", "تم نسخ الكود"},
+        {"Code copied: %s", "تم نسخ الكود: %s"},
+        {"Code found — tap the code text to copy it", "تم العثور على الكود — اضغط على نص الكود لنسخه"},
+        {"Code: ", "الكود: "},
+        {"Code: —", "الكود: —"},
+        {"Connected tools", "الأدوات المتصلة"},
+        {"Cookie set name (e.g. account 1)", "اسم مجموعة ملفات تعريف الارتباط (مثال: الحساب 1)"},
+        {"Cookie set saved: ", "تم حفظ مجموعة ملفات تعريف الارتباط: "},
+        {"Cookie set saved: %s", "تم حفظ مجموعة ملفات تعريف الارتباط: %s"},
+        {"Cookies", "ملفات تعريف الارتباط"},
+        {"Cookies copied (%d chars)", "تم نسخ ملفات تعريف الارتباط (%d حرفًا)"},
+        {"Cookies read (%d chars)", "تمت قراءة ملفات تعريف الارتباط (%d حرفًا)"},
+        {"Cookies restored: %s — reload the Facebook page to use them", "تمت استعادة ملفات تعريف الارتباط: %s — أعد تحميل صفحة فيسبوك لاستخدامها"},
+        {"Copied", "تم النسخ"},
+        {"Copied: ", "تم النسخ: "},
+        {"Copy", "نسخ"},
+        {"Copy + notify always happen. This switch turns the Telegram forward on or off.", "النسخ والتنبيه يحدثان دائمًا. هذا المفتاح يفعّل التحويل إلى تيليجرام أو يعطّله."},
+        {"Copy Address", "نسخ العنوان"},
+        {"Copy Code", "نسخ الكود"},
+        {"Copy Device Info", "نسخ معلومات الجهاز"},
+        {"Copy Number", "نسخ الرقم"},
+        {"Copy Random Name", "نسخ اسم عشوائي"},
+        {"Copy UID", "نسخ المعرّف"},
+        {"Copy current 2FA code", "نسخ كود 2FA الحالي"},
+        {"Copy failed", "فشل النسخ"},
+        {"Copy only — paste the values yourself into the signup form", "للنسخ فقط — الصق القيم بنفسك في نموذج التسجيل"},
+        {"Could not check (error %d)", "تعذّر التحقق (خطأ %d)"},
+        {"Could not delete the number (error %d)", "تعذّر حذف الرقم (خطأ %d)"},
+        {"Could not find the number in your account", "تعذّر العثور على الرقم في حسابك"},
+        {"Could not get a number (error %d)", "تعذّر الحصول على رقم (خطأ %d)"},
+        {"Could not get an address: ", "تعذّر الحصول على عنوان: "},
+        {"Could not load numbers (error %d)", "تعذّر تحميل الأرقام (خطأ %d)"},
+        {"Could not load ranges (error %d)", "تعذّر تحميل النطاقات (خطأ %d)"},
+        {"Could not load services (error %d)", "تعذّر تحميل الخدمات (خطأ %d)"},
+        {"Could not load the page — check your connection and try again", "تعذّر تحميل الصفحة — تحقق من اتصالك وحاول مجددًا"},
+        {"Could not load the page.\nCheck your internet connection and try again.", "تعذّر تحميل الصفحة.\nتحقق من اتصالك بالإنترنت وحاول مجددًا"},
+        {"Could not open Authenticator", "تعذّر فتح المصادق"},
+        {"Could not open message: ", "تعذّر فتح الرسالة: "},
+        {"Could not open that screen", "تعذّر فتح تلك الشاشة"},
+        {"Could not open the floating window", "تعذّر فتح النافذة العائمة"},
+        {"Could not open the floating window — try again", "تعذّر فتح النافذة العائمة — حاول مجددًا"},
+        {"Could not reach the server — ", "تعذّر الوصول إلى الخادم — "},
+        {"Could not reach the server — %s", "تعذّر الوصول إلى الخادم — %s"},
+        {"Could not show the floating menu", "تعذّر عرض القائمة العائمة"},
+        {"Country", "البلد"},
+        {"Custom numbers", "أرقام مخصصة"},
+        {"Daily summary", "الملخص اليومي"},
+        {"Daily summary notification", "إشعار الملخص اليومي"},
+        {"Daily summary sent: ", "تم إرسال الملخص اليومي: "},
+        {"Daily summary: OFF\n", "الملخص اليومي: معطّل\n"},
+        {"Daily summary: already sent today\n", "الملخص اليومي: تم إرساله اليوم\n"},
+        {"Daily summary: will send on next app launch\n", "الملخص اليومي: سيُرسل عند التشغيل التالي للتطبيق\n"},
+        {"Data used by this app: ", "البيانات المستخدمة بواسطة هذا التطبيق: "},
+        {"Delete", "حذف"},
+        {"Deleted cookie set: %s", "تم حذف مجموعة ملفات تعريف الارتباط: %s"},
+        {"Deleted: %s", "تم الحذف: %s"},
+        {"Deleting number", "جارٍ حذف الرقم"},
+        {"Desktop Mode", "وضع سطح المكتب"},
+        {"Desktop Mode: OFF", "وضع سطح المكتب: متوقف"},
+        {"Desktop Mode: ON", "وضع سطح المكتب: يعمل"},
+        {"Desktop mode OFF — mobile view on next start", "وضع سطح المكتب متوقف — عرض الجوال عند التشغيل التالي"},
+        {"Desktop mode ON — applies on next start", "وضع سطح المكتب يعمل — يُطبَّق عند التشغيل التالي"},
+        {"Device info copied", "تم نسخ معلومات الجهاز"},
+        {"Device: ", "الجهاز: "},
+        {"DoH: all resolved IPs failed", "DoH: فشلت جميع عناوين IP المحلولة"},
+        {"DoH: no A record for ", "DoH: لا يوجد سجل A لـ "},
+        {"English", "الإنجليزية"},
+        {"Every arrived code is saved to OTP history.", "يُحفظ كل كود يصل في سجل رموز OTP."},
+        {"FB Tools", "أدوات فيسبوك"},
+        {"Facebook", "فيسبوك"},
+        {"Facebook ", "فيسبوك "},
+        {"Facebook 2FA settings", "إعدادات المصادقة الثنائية في فيسبوك"},
+        {"Facebook Basic", "فيسبوك الأساسي"},
+        {"Facebook Signup", "التسجيل في فيسبوك"},
+        {"Facebook Tools", "أدوات فيسبوك"},
+        {"Facebook page ready — fill in the details yourself", "صفحة فيسبوك جاهزة — أدخل البيانات بنفسك"},
+        {"Facebook site variant", "نسخة موقع فيسبوك"},
+        {"Facebook window opened", "تم فتح نافذة فيسبوك"},
+        {"Female", "أنثى"},
+        {"Floating Menu", "القائمة العائمة"},
+        {"Floating Windows", "النوافذ العائمة"},
+        {"Floating menu", "القائمة العائمة"},
+        {"Floating menu needs the “Display over other apps” permission — ", "القائمة العائمة تحتاج إلى إذن «العرض فوق التطبيقات الأخرى» — "},
+        {"Floating quick menu is open — tap to return to the app", "القائمة العائمة السريعة مفتوحة — اضغط للعودة إلى التطبيق"},
+        {"Floating window permission: checking", "إذن النافذة العائمة: جارٍ التحقق"},
+        {"Floating window permission: not granted", "إذن النافذة العائمة: غير ممنوح"},
+        {"Floating window: needs overlay permission", "النافذة العائمة: تحتاج إلى إذن العرض فوق التطبيقات"},
+        {"Floating window: ready", "النافذة العائمة: جاهزة"},
+        {"Floating windows", "النوافذ العائمة"},
+        {"Floating windows are open — tap to return to the app", "النوافذ العائمة مفتوحة — اضغط للعودة إلى التطبيق"},
+        {"Floating windows need the “Display over other apps” permission — ", "النوافذ العائمة تحتاج إلى إذن «العرض فوق التطبيقات الأخرى» — "},
+        {"Floating windows need the “Display over other apps” permission — enable it in the app settings first", "النوافذ العائمة تحتاج إلى إذن «العرض فوق التطبيقات» — فعّله في إعدادات التطبيق أولًا"},
+        {"Fresh / used check — no real API exists\nGenerate Token — no real API exists\nGet Code All Gmail — no real API exists\ndongvanfb — no usable API (tested, the site has none)\nAuto account creation, auto-fill, auto-click, auto-login — excluded by your rule", "فحص الجديد / المستخدم — لا توجد واجهة برمجة حقيقية\nGenerate Token — لا توجد واجهة برمجة حقيقية\nGet Code All Gmail — لا توجد واجهة برمجة حقيقية\ndongvanfb — لا توجد واجهة برمجة قابلة للاستخدام (تم اختباره، والموقع لا يوفر أي واجهة)\nإنشاء الحسابات تلقائيًا، والتعبئة التلقائية، والنقر التلقائي، وتسجيل الدخول التلقائي — مستبعدة بموجب قاعدتك"},
+        {"Full name", "الاسم الكامل"},
+        {"Gender", "الجنس"},
+        {"Gender saved: %s — copy it yourself when needed", "تم حفظ الجنس: %s — انسخه بنفسك عند الحاجة"},
+        {"Generate 2FA codes from your saved secrets", "إنشاء أكواد المصادقة الثنائية من أسرارك المحفوظة"},
+        {"Generate Address", "إنشاء عنوان"},
+        {"Get 2FA", "الحصول على رمز 2FA"},
+        {"Get Code", "الحصول على كود"},
+        {"Get Mail", "الحصول على بريد"},
+        {"Get Old Code", "الحصول على كود قديم"},
+        {"Get Password", "الحصول على كلمة مرور"},
+        {"Getting a number for %s", "جارٍ الحصول على رقم لـ %s"},
+        {"Getting an address...", "جارٍ الحصول على عنوان..."},
+        {"Gmail", "جيميل"},
+        {"Google Sheets", "جداول بيانات جوجل"},
+        {"GuerrillaMail inbox (real API, no sign-in). ", "بريد GuerrillaMail الوارد (واجهة برمجية حقيقية، بدون تسجيل دخول). "},
+        {"Hide", "إخفاء"},
+        {"Hide Bubble", "إخفاء الفقاعة"},
+        {"History cleared", "تم مسح السجل"},
+        {"History: ", "السجل: "},
+        {"Home", "الرئيسية"},
+        {"Inbox", "البريد الوارد"},
+        {"Inbox check failed: ", "فشل التحقق من البريد: "},
+        {"Inbox is empty — no messages yet", "البريد الوارد فارغ — لا توجد رسائل بعد"},
+        {"India", "الهند"},
+        {"Indonesia", "إندونيسيا"},
+        {"Instagram", "إنستغرام"},
+        {"Invalid secret", "السر غير صالح"},
+        {"Label (e.g. Facebook 1)", "التسمية (مثال: فيسبوك 1)"},
+        {"Last code: %s for +%s at %s", "آخر كود: %s للرقم +%s في %s"},
+        {"Last code: none received yet", "آخر كود: لم يصل كود بعد"},
+        {"Latest code:", "أحدث كود:"},
+        {"Live Ranges Console", "وحدة تحكم النطاقات الحية"},
+        {"Live numbers: ", "الأرقام الحية: "},
+        {"Live status", "الحالة المباشرة"},
+        {"Load", "تحميل"},
+        {"Load URL manually", "تحميل رابط يدويًا"},
+        {"Loaded %d live numbers from your account", "تم تحميل %d رقمًا مباشرًا من حسابك"},
+        {"Loaded: %s", "تم التحميل: %s"},
+        {"Loading live ranges", "جارٍ تحميل النطاقات الحية"},
+        {"Loading live ranges for %s", "جارٍ تحميل النطاقات الحية لخدمة %s"},
+        {"Loading your live numbers", "جارٍ تحميل أرقامك المباشرة"},
+        {"Loading...", "جارٍ التحميل…"},
+        {"Log cleared", "تم مسح السجل"},
+        {"Log in to Facebook first", "سجّل الدخول إلى فيسبوك أولاً"},
+        {"Male", "ذكر"},
+        {"Manufacturer: ", "الشركة المصنعة: "},
+        {"Message opened", "تم فتح الرسالة"},
+        {"Model: ", "الطراز: "},
+        {"Name for this tab", "اسم لهذا التبويب"},
+        {"Name lists — tap a name to copy it", "قوائم الأسماء — اضغط على اسم لنسخه"},
+        {"Nepal", "نيبال"},
+        {"New code in %ds", "كود جديد خلال %d ثوانٍ"},
+        {"Next number ready from strongest range - ", "الرقم التالي جاهز من أقوى نطاق - "},
+        {"Next poll tick: ~8s\n", "نبضة الفحص التالية: بعد ~8 ثوانٍ\n"},
+        {"Next poll tick: — (poll idle)\n", "نبضة الفحص التالية: — (الفحص متوقف)\n"},
+        {"No 2FA code right now", "لا يوجد كود 2FA الآن"},
+        {"No API key built in — cannot get a number", "لا يوجد مفتاح API مضمّن — لا يمكن الحصول على رقم"},
+        {"No API key built in — check unavailable", "لا يوجد مفتاح API مضمّن — التحقق غير متوفر"},
+        {"No API key built in — numbers unavailable", "لا يوجد مفتاح API مضمّن — الأرقام غير متوفرة"},
+        {"No Facebook cookies to save — log in to Facebook first", "لا توجد ملفات تعريف ارتباط لفيسبوك لحفظها — سجّل الدخول إلى فيسبوك أولاً"},
+        {"No Facebook cookies — log in to Facebook first", "لا توجد ملفات تعريف ارتباط لفيسبوك — سجّل الدخول إلى فيسبوك أولاً"},
+        {"No activity yet — the agent logs here when it does something real.", "لا يوجد نشاط بعد — يسجّل الوكيل هنا عندما يفعل شيئًا حقيقيًا."},
+        {"No address yet", "لا يوجد عنوان بعد"},
+        {"No address yet — tap Generate Address", "لا يوجد عنوان بعد — اضغط «إنشاء عنوان»"},
+        {"No code in temp-mail inbox", "لا يوجد كود في صندوق البريد المؤقت"},
+        {"No code in this message", "لا يوجد كود في هذه الرسالة"},
+        {"No code yet for +%s", "لا يوجد كود بعد للرقم +%s"},
+        {"No code yet — number still waiting", "لا يوجد كود بعد — الرقم ما زال منتظرًا"},
+        {"No code yet — paste a secret first", "لا يوجد كود بعد — الصق سرًا أولاً"},
+        {"No cookies found", "لم يتم العثور على ملفات تعريف ارتباط"},
+        {"No cookies read yet", "لم تتم قراءة ملفات تعريف الارتباط بعد"},
+        {"No messages yet — try “get number” or “help”.", "لا توجد رسائل بعد — جرّب «احصل على رقم» أو «مساعدة»."},
+        {"No number in this tab", "لا يوجد رقم في هذا التبويب"},
+        {"No number in this tab yet", "لا يوجد رقم في هذا التبويب بعد"},
+        {"No number to change", "لا يوجد رقم لتغييره"},
+        {"No number to delete", "لا يوجد رقم لحذفه"},
+        {"No numbers assigned to you right now", "لا توجد أرقام مخصصة لك حاليًا"},
+        {"No numbers available in this range right now", "لا توجد أرقام متوفرة في هذا النطاق حاليًا"},
+        {"No range selected", "لم يتم اختيار نطاق"},
+        {"No ranges for %s right now", "لا توجد نطاقات لخدمة %s الآن"},
+        {"No ranges for %s right now — try another service", "لا توجد نطاقات لـ %s حاليًا — جرّب خدمة أخرى"},
+        {"No ranges for this service right now", "لا توجد نطاقات لهذه الخدمة حاليًا"},
+        {"No saved 2FA secrets yet", "لا توجد أسرار مصادقة ثنائية محفوظة بعد"},
+        {"No saved codes yet — codes arrive here when a number gets one", "لا توجد أكواد محفوظة بعد — تصل الأكواد إلى هنا عندما يستلم رقمٌ ما كودًا"},
+        {"No saved cookie sets yet", "لا توجد مجموعات ملفات تعريف ارتباط محفوظة بعد"},
+        {"Not available in this build", "غير متوفر في هذه النسخة"},
+        {"Not connected", "غير متصل"},
+        {"Nothing to copy", "لا يوجد ما يُنسخ"},
+        {"Nothing to copy — type it first", "لا يوجد ما يُنسخ — اكتبه أولاً"},
+        {"Number copied", "تم نسخ الرقم"},
+        {"Number copied to clipboard", "تم نسخ الرقم إلى الحافظة"},
+        {"Number deleted", "تم حذف الرقم"},
+        {"Number received — waiting for code", "تم استلام الرقم — بانتظار الكود"},
+        {"Number, e.g. 23674328041", "الرقم، مثال: 23674328041"},
+        {"Number, e.g. 38267966485", "الرقم، مثال: 38267966485"},
+        {"Numbers", "الأرقام"},
+        {"OFF", "معطّل"},
+        {"ON", "مفعّل"},
+        {"OTP History", "سجل الأكواد"},
+        {"OTP: ", "رمز التحقق: "},
+        {"OTP: —", "رمز التحقق: —"},
+        {"Offer / auto-take: both OFF", "العرض / الحصول التلقائي: كلاهما معطّل"},
+        {"Offer next number when one is used up", "عرض الرقم التالي عند انتهاء الرقم الحالي"},
+        {"Offer: ON — the next code arrival offers a new number from the strongest range", "العرض: مفعّل — عند وصول الكود التالي سيتم عرض رقم جديد من أقوى نطاق"},
+        {"Offered next number from strongest range for +%s", "تم عرض الرقم التالي من أقوى نطاق للرقم +%s"},
+        {"Old Account — Check Code", "حساب قديم — التحقق من الكود"},
+        {"On code arrival: forward to Telegram", "عند وصول الكود: التحويل إلى تيليجرام"},
+        {"Once a day on launch: codes received today + strongest ranges.", "مرة واحدة يوميًا عند التشغيل: الأكواد المستلمة اليوم + أقوى النطاقات."},
+        {"Open 2FA Settings (facebook.com)", "فتح إعدادات المصادقة الثنائية (facebook.com)"},
+        {"Open 2FA Settings (m.facebook.com)", "فتح إعدادات المصادقة الثنائية (m.facebook.com)"},
+        {"Open Authenticator (TOTP)", "فتح المصادق (TOTP)"},
+        {"Open Console", "فتح وحدة التحكم"},
+        {"Open Facebook window", "فتح نافذة فيسبوك"},
+        {"Open History", "فتح السجل"},
+        {"Open Settings", "فتح الإعدادات"},
+        {"Opened Facebook floating window", "تم فتح نافذة فيسبوك العائمة"},
+        {"Opening message...", "جارٍ فتح الرسالة..."},
+        {"Opening the “Display over other apps” settings — enable it ", "جارٍ فتح إعدادات «العرض فوق التطبيقات الأخرى» — فعّل الإذن "},
+        {"Opt-in only. When a code arrives, delete that number and take a new one from the strongest range.", "اختياري فقط. عند وصول الكود، احذف ذلك الرقم واحصل على رقم جديد من أقوى نطاق."},
+        {"Or type a range prefix yourself", "أو اكتب بادئة نطاق بنفسك"},
+        {"Other sites below open in the browser — use them yourself.", "المواقع الأخرى أدناه تفتح في المتصفح — استخدمها بنفسك."},
+        {"Other temp-mail sites — tap to open in the browser", "مواقع البريد المؤقت الأخرى — اضغط لفتحها في المتصفح"},
+        {"Pakistan", "باكستان"},
+        {"Password", "كلمة المرور"},
+        {"Password for this tab", "كلمة المرور لهذا التبويب"},
+        {"Paste a number you already hold — this only checks for its code", "الصق رقمًا تملكه بالفعل — هذا يتحقق من الكود الخاص به فقط"},
+        {"Paste a secret to start", "الصق سرًا للبدء"},
+        {"Paste is manual: copy the code, then paste it yourself ", "اللصق يدوي: انسخ الكود ثم الصقه بنفسك "},
+        {"Paste your 2FA secret here", "الصق سر المصادقة الثنائية هنا"},
+        {"Poll: idle — ", "الفحص: متوقف — "},
+        {"Poll: idle — %d number(s), all have codes", "الفحص: متوقف — %d أرقام، وصل الكود إلى كل منها"},
+        {"Poll: idle — no numbers", "الفحص: متوقف — لا توجد أرقام"},
+        {"Poll: running every 8s — watching ", "الفحص: يعمل كل 8 ثوانٍ — يراقب "},
+        {"Poll: running every 8s — watching %d number(s)", "الفحص: يعمل كل 8 ثوانٍ — يراقب %d أرقام"},
+        {"Presets", "الإعدادات المسبقة"},
+        {"Proxy (host:port)", "البروكسي (المضيف:المنفذ)"},
+        {"Proxy: OFF", "البروكسي: معطّل"},
+        {"Proxy: ON (", "البروكسي: مفعّل ("},
+        {"Pull temp-mail code", "سحب كود البريد المؤقت"},
+        {"Quick Menu", "القائمة السريعة"},
+        {"Range", "النطاق"},
+        {"Range prefix, e.g. 38267", "بادئة النطاق، مثال: 38267"},
+        {"Range selected from console: %s", "تم اختيار النطاق من وحدة التحكم: %s"},
+        {"Range selected: %s — Get Number Manually will use it", "تم اختيار النطاق: %s — سيستخدمه «احصل على رقم يدويًا»"},
+        {"Range: ", "النطاق: "},
+        {"Ranges: strongest now ", "النطاقات: الأقوى الآن "},
+        {"Read Cookies", "قراءة ملفات تعريف الارتباط"},
+        {"Refresh", "تحديث"},
+        {"Refresh Inbox", "تحديث البريد"},
+        {"Reload", "إعادة التحميل"},
+        {"Remove", "إزالة"},
+        {"Replacing your current number with a new one", "جارٍ استبدال رقمك الحالي برقم جديد"},
+        {"Restore", "استعادة"},
+        {"Restore failed: ", "فشلت الاستعادة: "},
+        {"Retry", "إعادة المحاولة"},
+        {"RingBeta (sign in yourself)", "RingBeta (سجّل الدخول بنفسك)"},
+        {"Rule changed: auto-take next number ", "تم تغيير القاعدة: الحصول التلقائي على الرقم التالي "},
+        {"Rule changed: daily summary ", "تم تغيير القاعدة: الملخص اليومي "},
+        {"Rule changed: forward to Telegram ", "تم تغيير القاعدة: التحويل إلى تيليجرام "},
+        {"Rule changed: offer next number ", "تم تغيير القاعدة: عرض الرقم التالي "},
+        {"Rule changed: save to history ", "تم تغيير القاعدة: الحفظ في السجل "},
+        {"Rules", "القواعد"},
+        {"Save", "حفظ"},
+        {"Save 2FA", "حفظ المصادقة الثنائية"},
+        {"Save 2FA Secret", "حفظ سر المصادقة الثنائية"},
+        {"Save Cookies", "حفظ ملفات تعريف الارتباط"},
+        {"Save URL — loads on next start", "حفظ الرابط — يُحمَّل عند التشغيل التالي"},
+        {"Save a 2FA secret", "حفظ سر مصادقة ثنائية"},
+        {"Save codes to history", "حفظ الأكواد في السجل"},
+        {"Saved 2FA secret: %s", "تم حفظ سر المصادقة الثنائية: %s"},
+        {"Saved cookies", "ملفات تعريف الارتباط المحفوظة"},
+        {"Saved — will load once on next start: ", "تم الحفظ — سيتم تحميله مرة واحدة عند التشغيل التالي: "},
+        {"Selected range: %s", "النطاق المحدد: %s"},
+        {"Send", "إرسال"},
+        {"Send summary now", "إرسال الملخص الآن"},
+        {"Sending today's summary…", "جارٍ إرسال ملخص اليوم…"},
+        {"Shown while floating windows are running.", "تظهر أثناء تشغيل النوافذ العائمة."},
+        {"Shown while the floating quick menu is running.", "تظهر أثناء تشغيل القائمة العائمة السريعة."},
+        {"Signup Presets", "إعدادات التسجيل المسبقة"},
+        {"Site", "الموقع"},
+        {"Sites", "المواقع"},
+        {"Status not loaded yet — open the main screen", "لم يتم تحميل الحالة بعد — افتح الشاشة الرئيسية"},
+        {"Status updated %s", "تم تحديث الحالة %s"},
+        {"Strongest range: ", "أقوى نطاق: "},
+        {"TAKER OTP Pro is running", "TAKER OTP Pro يعمل"},
+        {"TAKER OTP Pro ledger", "سجل TAKER OTP Pro"},
+        {"TAKER OTP Pro test message — forwarding works.", "رسالة اختبار من TAKER OTP Pro — إعادة التوجيه تعمل."},
+        {"Tab Details", "تفاصيل التبويب"},
+        {"Tab Details — Tab %d", "تفاصيل التبويب — التبويب %d"},
+        {"Tab details saved", "تم حفظ تفاصيل التبويب"},
+        {"Tap a site to open it in this window and read its codes. ", "اضغط على موقع لفتحه في هذه النافذة وقراءة أكواده. "},
+        {"Telegram", "تيليجرام"},
+        {"Telegram forward failed for code %s", "فشلت إعادة توجيه الكود %s إلى تيليجرام"},
+        {"Telegram: connected", "تيليجرام: متصل"},
+        {"Telegram: not connected — paste bot token in Settings", "تيليجرام: غير متصل — الصق رمز البوت في الإعدادات"},
+        {"Tell it what to do, in Arabic or English — it does it for real, or says plainly that it can't.", "أخبره بما يجب فعله، بالعربية أو الإنجليزية — ينفذه فعلًا، أو يقول بوضوح إنه لا يستطيع."},
+        {"Tell the agent what to do…", "أخبر الوكيل بما يجب فعله…"},
+        {"Temp Mail", "البريد المؤقت"},
+        {"Temp Mail — pick a site", "البريد المؤقت — اختر موقعًا"},
+        {"Temp-mail code ", "كود البريد المؤقت "},
+        {"Temp-mail code copied: %s", "تم نسخ كود البريد المؤقت: %s"},
+        {"Temp-mail pull: no code found", "سحب البريد المؤقت: لم يتم العثور على كود"},
+        {"Temp-mail: ", "البريد المؤقت: "},
+        {"Temp-mail: no address saved — open Temp Mail first", "البريد المؤقت: لا يوجد عنوان محفوظ — افتح البريد المؤقت أولًا"},
+        {"That cookie set is empty", "مجموعة ملفات تعريف الارتباط هذه فارغة"},
+        {"That secret does not make a code — check it and try again", "هذا السر لا ينتج كودًا — تحقق منه وحاول مجددًا"},
+        {"The floating menu needs the “Display over other apps” ", "القائمة العائمة تحتاج إلى إذن «العرض فوق التطبيقات الأخرى» "},
+        {"The server gave no number — try again", "لم يقدّم الخادم أي رقم — حاول مجددًا"},
+        {"TikTok", "تيك توك"},
+        {"Today: ", "اليوم: "},
+        {"Tools", "الأدوات"},
+        {"Type a URL first", "اكتب رابطًا أولاً"},
+        {"Type a label first", "اكتب تسمية أولاً"},
+        {"Type a name for this cookie set first", "اكتب اسمًا لمجموعة ملفات تعريف الارتباط هذه أولاً"},
+        {"Type a number first", "اكتب رقمًا أولاً"},
+        {"Type a range prefix first", "اكتب بادئة النطاق أولاً"},
+        {"Type the secret first", "اكتب السر أولاً"},
+        {"UID copied: ", "تم نسخ المعرّف: "},
+        {"UID copied: %s", "تم نسخ المعرّف: %s"},
+        {"Use Range", "استخدام النطاق"},
+        {"Use This Range", "استخدام هذا النطاق"},
+        {"Use the Sites button above to come back to this list.", "استخدم زر «المواقع» أعلاه للعودة إلى هذه القائمة."},
+        {"Wait for the strongest range first", "انتظر أقوى نطاق أولاً"},
+        {"Watch Number", "مراقبة الرقم"},
+        {"Watch list is empty", "قائمة المراقبة فارغة"},
+        {"Watch list — paste your own numbers to watch for codes", "قائمة المراقبة — الصق أرقامك الخاصة لمراقبة الأكواد"},
+        {"Watch list: ", "قائمة المراقبة: "},
+        {"Watched +%s got code %s", "الرقم المراقَب +%s استلم الكود %s"},
+        {"Watched number +%s got code %s", "الرقم المراقَب +%s استلم الكود %s"},
+        {"Watching +%s", "تتم مراقبة +%s"},
+        {"Web data cleared", "تم مسح بيانات الويب"},
+        {"What it will do next", "ما الذي سيفعله بعد ذلك"},
+        {"WhatsApp", "واتساب"},
+        {"WhatsApp ", "واتساب "},
+        {"When a code arrives, the number did its job — offer the next number from the strongest range.", "عند وصول الكود، يكون الرقم قد أدى مهمته — اعرض الرقم التالي من أقوى نطاق."},
+        {"Will open in the main Facebook view when you go back", "سيُفتح في عرض فيسبوك الرئيسي عند الرجوع"},
+        {"Your agent works with you here — live status, rules, activity log and connected tools. Nothing runs unless its rule is ON.", "يعمل وكيلك معك هنا — الحالة المباشرة، والقواعد، وسجل النشاط، والأدوات المتصلة. لا يعمل شيء إلا إذا كانت قاعدته مفعّلة."},
+        {"bad port", "منفذ غير صالح"},
+        {"empty reply from GuerrillaMail", "رد فارغ من GuerrillaMail"},
+        {"enable it in the app settings", "فعّله من إعدادات التطبيق"},
+        {"for the app, then come back here", "للتطبيق، ثم عُد إلى هنا"},
+        {"in the app that needs it.", "في التطبيق الذي يحتاجه."},
+        {"no Downloads dir", "لا يوجد مجلد التنزيلات"},
+        {"not loaded yet", "لم يتم تحميله بعد"},
+        {"permission — enable it in the app settings", "— فعّله من إعدادات التطبيق"},
+        {"see the status line", "راجع سطر الحالة"},
+        {"tap Get Number Manually", "اضغط «احصل على رقم يدويًا»"},
+        {"tap “Grant Permission” first", "اضغط «منح الإذن» أولاً"},
+        {"unknown", "غير معروف"},
+    };
 }
