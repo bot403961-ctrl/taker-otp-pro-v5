@@ -3,6 +3,12 @@ package com.unlimitade.sumonarif;
 import android.content.Context;
 import android.content.SharedPreferences;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.List;
+
 /**
  * Group 5 — Automation Agent toggles + last-action stamps.
  *
@@ -39,8 +45,17 @@ public final class AgentPrefs {
     private static final String KEY_LAST_TOTP_COPY_MS =
             "agent_last_totp_copy_ms";
     private static final String KEY_LAST_FLOAT_MS = "agent_last_float_ms";
-    /** Pending MainActivity command handed off from the Agent chat. */
-    private static final String KEY_PENDING_COMMAND = "agent_pending_command";
+    /** 6.1.4: the service the user picked in the Numbers screen
+     *  ("facebook" or "whatsapp"). The Agent reads this the moment
+     *  the user picks — it always knows which service is chosen. */
+    private static final String KEY_CHOSEN_SERVICE = "agent_chosen_service";
+    /** 6.1.4: numbers bound to the service they were taken for —
+     *  JSON array of {number, service, timeMs}, newest first, max 50.
+     *  A number is bound the moment it is gotten, so it is never
+     *  "just a random number": it belongs to the Facebook (or
+     *  WhatsApp) account the user creates with it. */
+    private static final String KEY_NUMBER_BINDINGS = "agent_number_bindings";
+    private static final int MAX_BINDINGS = 50;
 
     private AgentPrefs() {}
 
@@ -157,24 +172,94 @@ public final class AgentPrefs {
         prefs(ctx).edit().putLong(KEY_LAST_FLOAT_MS, ms).apply();
     }
 
-    /** Pending MainActivity command handed off from the Agent chat
-     *  ("get_number", "get_number:facebook", "delete_number",
-     *  "change_number", "clear_tabs"). "" means none. MainActivity's
-     *  onResume reads it, clears it, then runs the real method. */
-    public static String getPendingCommand(Context ctx) {
-        if (ctx == null) return "";
-        String c = prefs(ctx).getString(KEY_PENDING_COMMAND, "");
-        return c == null ? "" : c;
+    /** 6.1.4 — the service the user picked in the Numbers screen.
+     *  "facebook" by default (the first service). Only the two real
+     *  services are accepted; anything else is ignored. */
+    public static String getChosenService(Context ctx) {
+        if (ctx == null) return "facebook";
+        String s = prefs(ctx).getString(KEY_CHOSEN_SERVICE, "facebook");
+        if ("whatsapp".equals(s)) return "whatsapp";
+        return "facebook";
     }
 
-    public static void setPendingCommand(Context ctx, String cmd) {
+    public static void setChosenService(Context ctx, String service) {
         if (ctx == null) return;
-        prefs(ctx).edit().putString(KEY_PENDING_COMMAND,
-                cmd == null ? "" : cmd).apply();
+        if (!"facebook".equals(service) && !"whatsapp".equals(service)) return;
+        prefs(ctx).edit().putString(KEY_CHOSEN_SERVICE, service).apply();
     }
 
-    public static void clearPendingCommand(Context ctx) {
-        if (ctx == null) return;
-        prefs(ctx).edit().remove(KEY_PENDING_COMMAND).apply();
+    /** One number bound to the service it was taken for. */
+    public static class Binding {
+        public String number;
+        public String service;
+        public long timeMs;
+
+        public Binding(String number, String service, long timeMs) {
+            this.number = number == null ? "" : number;
+            this.service = service == null ? "" : service;
+            this.timeMs = timeMs;
+        }
+    }
+
+    /** Bind a number to a service the moment it is gotten. A number
+     *  already bound is re-bound (newest first) — one entry per
+     *  number, never duplicates. */
+    public static void bindNumber(Context ctx, String number, String service) {
+        if (ctx == null || number == null || service == null) return;
+        if (number.length() == 0) return;
+        if (!"facebook".equals(service) && !"whatsapp".equals(service)) return;
+        List<Binding> list = bindings(ctx);
+        List<Binding> out = new ArrayList<Binding>();
+        out.add(new Binding(number, service, System.currentTimeMillis()));
+        for (Binding b : list) {
+            if (!b.number.equals(number)) out.add(b);
+        }
+        while (out.size() > MAX_BINDINGS) out.remove(out.size() - 1);
+        saveBindings(ctx, out);
+    }
+
+    /** The service a number was taken for, or "" when unbound. */
+    public static String bindingFor(Context ctx, String number) {
+        if (ctx == null || number == null) return "";
+        for (Binding b : bindings(ctx)) {
+            if (b.number.equals(number)) return b.service;
+        }
+        return "";
+    }
+
+    /** All bindings, newest first. Never null. */
+    public static List<Binding> bindings(Context ctx) {
+        List<Binding> out = new ArrayList<Binding>();
+        if (ctx == null) return out;
+        String raw = prefs(ctx).getString(KEY_NUMBER_BINDINGS, "");
+        if (raw == null || raw.length() == 0) return out;
+        try {
+            JSONArray arr = new JSONArray(raw);
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.optJSONObject(i);
+                if (o == null) continue;
+                out.add(new Binding(
+                        o.optString("number", ""),
+                        o.optString("service", ""),
+                        o.optLong("timeMs", 0)));
+            }
+        } catch (Exception ignored) {
+            // Corrupt JSON: treat as empty rather than crashing.
+        }
+        return out;
+    }
+
+    private static void saveBindings(Context ctx, List<Binding> list) {
+        JSONArray arr = new JSONArray();
+        for (Binding b : list) {
+            try {
+                JSONObject o = new JSONObject();
+                o.put("number", b.number);
+                o.put("service", b.service);
+                o.put("timeMs", b.timeMs);
+                arr.put(o);
+            } catch (Exception ignored) {}
+        }
+        prefs(ctx).edit().putString(KEY_NUMBER_BINDINGS, arr.toString()).apply();
     }
 }
