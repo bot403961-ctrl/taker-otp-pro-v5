@@ -42,19 +42,19 @@ public class AkunlamaActivity extends Activity {
         root.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         scroll.addView(root);
 
-        root.addView(UiKit.title(this, "Old Account — Check Code"));
+        root.addView(UiKit.title(this, Lang.t("Old Account — Check Code")));
 
         statusView = UiKit.label(this,
-                "Paste a number you already hold — this only checks for its code");
+                Lang.t("Paste a number you already hold — this only checks for its code"));
         statusView.setPadding(0, UiKit.dp(this, 4), 0, UiKit.dp(this, 8));
         root.addView(statusView);
 
         numberField = new EditText(this);
-        numberField.setHint("Number, e.g. 38267966485");
+        numberField.setHint(Lang.t("Number, e.g. 38267966485"));
         numberField.setTextSize(12);
         root.addView(numberField);
 
-        Button checkBtn = UiKit.iconButton(this, "Check Code",
+        Button checkBtn = UiKit.iconButton(this, Lang.t("Check Code"),
                 UiKit.BLUE, 0xFFFFFFFF, "search", 0xFFFFFFFF);
         checkBtn.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -70,7 +70,7 @@ public class AkunlamaActivity extends Activity {
         root.addView(checkBtn);
 
         resultView = new TextView(this);
-        resultView.setText("Code: —");
+        resultView.setText(Lang.t("Code: —"));
         resultView.setTextSize(14);
         resultView.setTextColor(UiKit.BLUE_DARK);
         resultView.setTypeface(null, android.graphics.Typeface.BOLD);
@@ -82,15 +82,15 @@ public class AkunlamaActivity extends Activity {
     private void checkCode() {
         final String number = digitsOnly(numberField.getText().toString());
         if (number.length() == 0) {
-            UiKit.toast(this, "Type a number first");
+            UiKit.toast(this, Lang.t("Type a number first"));
             return;
         }
         if (!KeyVault.hasKey()) {
-            setStatus("No API key built in — check unavailable");
+            setStatus(Lang.t("No API key built in — check unavailable"));
             return;
         }
-        setStatus("Checking...");
-        resultView.setText("Code: —");
+        setStatus(Lang.t("Checking..."));
+        resultView.setText(Lang.t("Code: —"));
         new Thread(new Runnable() {
             @Override
             public void run() {
@@ -100,7 +100,7 @@ public class AkunlamaActivity extends Activity {
                     ApiClient.Result r = api.takerPost(
                             "/api/numbers/check-otp", body, true);
                     if (r.code != 200) {
-                        setStatus("Check failed (error " + r.code + ")");
+                        setStatus(Lang.tf("Check failed (error %d)", r.code));
                         return;
                     }
                     JSONObject j = new JSONObject(r.body);
@@ -112,10 +112,10 @@ public class AkunlamaActivity extends Activity {
                     if (code.length() > 0) {
                         showCode(code);
                     } else {
-                        setStatus("No code yet for +" + number);
+                        setStatus(Lang.tf("No code yet for +%s", number));
                     }
                 } catch (final Exception e) {
-                    setStatus("Could not reach the server — " + diag(e));
+                    setStatus(Lang.t("Could not reach the server — ") + diag(e));
                 }
             }
         }).start();
@@ -125,12 +125,12 @@ public class AkunlamaActivity extends Activity {
         runOnUiThread(new Runnable() {
             @Override
             public void run() {
-                resultView.setText("Code: " + code);
-                setStatus("Code found — tap the code text to copy it");
+                resultView.setText(Lang.t("Code: ") + code);
+                setStatus(Lang.t("Code found — tap the code text to copy it"));
                 resultView.setOnClickListener(new View.OnClickListener() {
                     @Override
                     public void onClick(View v) {
-                        UiKit.copyText(AkunlamaActivity.this, code, "Code copied");
+                        UiKit.copyText(AkunlamaActivity.this, code, Lang.t("Code copied"));
                     }
                 });
             }
