@@ -14,7 +14,7 @@ import android.graphics.drawable.Drawable;
  * "اي حاجة بي ايقونتها ما على الخدمات فقط" — everything gets its icon,
  * not just the services).
  *
- * Real brand icons (Facebook/WhatsApp/Instagram/Gmail/TikTok) come from
+ * Real brand icons (Facebook/WhatsApp/Instagram/Gmail) come from
  * the bundled PNG drawables via UiKit.brandIcon. Everything else is a
  * simple clear line glyph drawn here on a Canvas — no emoji, no fake
  * text glyphs, tinted to the caller's color so it stays visible on
@@ -23,6 +23,14 @@ import android.graphics.drawable.Drawable;
  * Glyphs are drawn in a 0..100 coordinate space, scaled to the
  * requested dp size. Keep them geometric and simple: at 14-16dp only
  * bold simple shapes read.
+ *
+ * Audit 2026-12-10 (6.1.4, professional-icons order): 33 kinds are
+ * used across the app and ALL are defined here — no button falls back
+ * to the fallback dot. Text-only action buttons found in the audit
+ * (Check: search/doc/save; WhatsApp Tools: refresh/gear/search/globe)
+ * got icons. Deliberate text-only exceptions: range chips (their icon
+ * is the country FLAG, per his order) and the HTTP/SOCKS5 segmented
+ * selector (a radio-style choice, not an action button).
  */
 public final class Icons {
 
