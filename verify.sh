@@ -1,13 +1,13 @@
 #!/bin/bash
-# Verification for TAKER OTP Pro 6.1.1 (unsigned build):
-#  - package + versionCode 32 + versionName 6.1.1
+# Verification for TAKER OTP Pro 6.1.2 (unsigned build):
+#  - package + versionCode 33 + versionName 6.1.2
 #  - size < 3 MB
 #  - no banned strings anywhere in the APK
 #  - trace gate on startup-reachable methods (MainActivity.onCreate,
 #    App.onCreate): 0 register-type violations
 set -e
 cd "$(dirname "$0")"
-APK="${1:-$HOME/workspace/apk-build/pg-otp/pg-otp-6.1.1-aligned.apk}"
+APK="${1:-$HOME/workspace/apk-build/pg-otp/pg-otp-6.1.2-aligned.apk}"
 BT="$HOME/workspace/apk-build/android-sdk/build-tools/34.0.0"
 
 echo "== badging =="
@@ -16,8 +16,8 @@ PKG=$( "$BT/aapt2" dump badging "$APK" | sed -n "s/^package: name='\([^']*\)'.*/
 VCODE=$( "$BT/aapt2" dump badging "$APK" | sed -n "s/^package:.*versionCode='\([^']*\)'.*/\1/p" )
 VNAME=$( "$BT/aapt2" dump badging "$APK" | sed -n "s/^package:.*versionName='\([^']*\)'.*/\1/p" )
 [ "$PKG" = "com.unlimitade.sumonarif" ] || { echo "FAIL: package=$PKG"; exit 1; }
-[ "$VCODE" = "32" ] || { echo "FAIL: versionCode=$VCODE"; exit 1; }
-[ "$VNAME" = "6.1.1" ] || { echo "FAIL: versionName=$VNAME"; exit 1; }
+[ "$VCODE" = "33" ] || { echo "FAIL: versionCode=$VCODE"; exit 1; }
+[ "$VNAME" = "6.1.2" ] || { echo "FAIL: versionName=$VNAME"; exit 1; }
 echo "package OK: $PKG v$VNAME ($VCODE)"
 
 echo "== size =="
