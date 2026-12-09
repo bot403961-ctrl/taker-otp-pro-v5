@@ -1,14 +1,11 @@
 package com.unlimitade.sumonarif;
 
 import android.app.Activity;
-import android.content.Intent;
 import android.content.SharedPreferences;
-import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
 import android.webkit.CookieManager;
 import android.widget.Button;
-import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -16,28 +13,28 @@ import android.widget.TextView;
 import java.util.Map;
 
 /**
- * Facebook tools (group 2, v6.1.0) — manual helpers only.
+ * Facebook tools (group 2, v6.1.0) — 6.1.4 dedup: ONE place per
+ * function, small buttons only, the rest automatic.
  *
- * (3) Save Cookies: read the m.facebook.com cookies from the shared
- *     CookieManager, save them under a typed name, list / restore / delete.
- * (4) Copy UID: parse the c_user cookie value and copy it.
- * (7) Site-variant switcher: Facebook / Signup / Basic / Instagram,
- *     stored as pref "fb_variant" — MainActivity loads it on start.
- * (8) Load URL manually: store pref "fb_custom_url" — MainActivity
- *     loads it once on next start (and clears it).
- * (12) Desktop mode: toggle pref "web_desktop_ua" — MainActivity
- *      applies a desktop UA string to its WebView when ON.
- * (13) Acc Center: stores fb_custom_url =
- *      https://accountscenter.facebook.com (same mechanism as 8).
- * (20) Copy Dev: copy device info (model / maker / Android / SDK).
+ * KEPT here: the saved cookie-sets list (sessions save THEMSELVES
+ * automatically — this screen only restores / deletes them),
+ * Accounts Center, and the site-variant switcher (Facebook / Signup
+ * / Basic / Instagram, pref "fb_variant" — MainActivity loads it).
  *
- * (18) Generate Token is NOT built here: there is no verified real
- * mechanism to extract a usable Facebook access token from the
- * logged-in WebView session (cookies hold c_user/xs/sb, no token),
- * and it cannot be proven in the emulator. See the build report.
+ * REMOVED (duplicates / no benefit): Save Cookies (auto-save), Read
+ * Cookies, Copy UID, Copy Device Info, Desktop Mode, manual URL
+ * input, TOTP entry (TOTP lives in the tab / floating window /
+ * Authenticator only) — each lives in exactly one place now.
+ *
+ * (18) Generate Token — BUILT in 6.1.4 (user order 2026-12-10
+ * ~00:40 CAT): the button below fetches the Facebook homepage with
+ * HIS OWN session cookies (FbToken) and reads the session's access
+ * token ("EAA…") out of the page HTML. The token is shown masked,
+ * with Copy, and a warning that it is like a password. It is never
+ * stored (in-memory only, cleared in onPause), never sent anywhere,
+ * and never used to act on his account.
  *
  * Nothing here auto-fills or auto-clicks anything in a WebView.
- * Everything is a manual copy / save / restore helper.
  */
 public class FbToolsActivity extends Activity {
 
@@ -47,7 +44,7 @@ public class FbToolsActivity extends Activity {
             "https://accountscenter.facebook.com";
 
     private static final String[] VARIANT_NAMES = {
-            Lang.t("Facebook"), Lang.t("Facebook Signup"), Lang.t("Facebook Basic"), Lang.t("Instagram")};
+            Lang.t("Facebook"), Lang.t("Signup"), Lang.t("Basic"), Lang.t("Instagram")};
     private static final String[] VARIANT_URLS = {
             "https://m.facebook.com",
             "https://m.facebook.com/reg",
@@ -55,13 +52,13 @@ public class FbToolsActivity extends Activity {
             "https://www.instagram.com"};
 
     private SharedPreferences prefs;
-    private EditText nameField;
-    private EditText urlField;
     private TextView statusView;
-    private TextView cookieView;
     private LinearLayout savedList;
-    private Button desktopBtn;
     private Button[] variantBtns = new Button[VARIANT_URLS.length];
+    /** The fetched token — memory only, never stored (see onPause). */
+    private String liveToken = null;
+    private TextView tokenResultView;
+    private Button tokenCopyBtn;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -80,71 +77,19 @@ public class FbToolsActivity extends Activity {
         statusView.setPadding(0, UiKit.dp(this, 4), 0, UiKit.dp(this, 8));
         root.addView(statusView);
 
-        // ---------- Cookies (3): save / read + saved sets ----------
+        // ---------- Saved cookie sets (auto-saved sessions) ----------
+        // Sessions save themselves when he logs in (MainActivity +
+        // floating window). This screen only restores / deletes them.
         LinearLayout cookiesCard = section(Lang.t("Cookies"));
-        cookiesCard.addView(UiKit.label(this, Lang.t("Saved cookies")));
-        cookieView = UiKit.body(this, Lang.t("No cookies read yet"));
-        cookieView.setPadding(0, UiKit.dp(this, 4), 0, UiKit.dp(this, 4));
-        cookiesCard.addView(cookieView);
-
-        nameField = new EditText(this);
-        nameField.setHint(Lang.t("Cookie set name (e.g. account 1)"));
-        nameField.setTextSize(12);
-        cookiesCard.addView(nameField);
-
-        LinearLayout row1 = UiKit.row(this);
-        row1.setPadding(0, UiKit.dp(this, 4), 0, UiKit.dp(this, 8));
-        Button saveBtn = UiKit.iconButton(this, Lang.t("Save Cookies"),
-                UiKit.BLUE, 0xFFFFFFFF, "cookie", 0xFFFFFFFF);
-        saveBtn.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                saveCookies();
-            }
-        });
-        Button readBtn = UiKit.iconButton(this, Lang.t("Read Cookies"),
-                UiKit.CHIP_OFF, UiKit.INK, "eye", UiKit.INK);
-        readBtn.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                readCookies();
-            }
-        });
-        UiKit.addWeighted(row1, saveBtn, this);
-        UiKit.addWeighted(row1, readBtn, this);
-        cookiesCard.addView(row1);
-
         savedList = new LinearLayout(this);
         savedList.setOrientation(LinearLayout.VERTICAL);
         cookiesCard.addView(savedList);
         root.addView(cookiesCard);
 
-        // ---------- Account (4) (20) (13) (14) ----------
+        // ---------- Account ----------
         LinearLayout accountCard = section(Lang.t("Account"));
-        LinearLayout row2 = UiKit.row(this);
-        row2.setPadding(0, UiKit.dp(this, 4), 0, UiKit.dp(this, 8));
-        Button uidBtn = UiKit.iconButton(this, Lang.t("Copy UID"),
-                UiKit.CHIP_OFF, UiKit.INK, "link", UiKit.INK);
-        uidBtn.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                copyUid();
-            }
-        });
-        Button devBtn = UiKit.iconButton(this, Lang.t("Copy Device Info"),
-                UiKit.CHIP_OFF, UiKit.INK, "info", UiKit.INK);
-        devBtn.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                copyDeviceInfo();
-            }
-        });
-        UiKit.addWeighted(row2, uidBtn, this);
-        UiKit.addWeighted(row2, devBtn, this);
-        accountCard.addView(row2);
-
-        Button accBtn = UiKit.iconButton(this, Lang.t("Accounts Center"),
-                UiKit.CHIP_OFF, UiKit.INK, "user", UiKit.INK);
+        Button accBtn = UiKit.iconButton(this, Lang.t("Accounts"),
+                0, UiKit.INK, "user", UiKit.INK);
         accBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -152,30 +97,8 @@ public class FbToolsActivity extends Activity {
                 setStatus(Lang.t("Accounts Center will load on next start"));
             }
         });
-        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT);
-        alp.setMargins(0, UiKit.dp(this, 8), 0, 0);
-        accBtn.setLayoutParams(alp);
+        UiKit.smallCenter(accBtn, this);
         accountCard.addView(accBtn);
-
-        // (14) Save 2FA lives in the Authenticator screen (TotpActivity)
-        // — this button opens it from the Account group.
-        Button save2faBtn = UiKit.iconButton(this, Lang.t("Save 2FA"),
-                UiKit.CHIP_OFF, UiKit.INK, "key", UiKit.INK);
-        save2faBtn.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                startActivity(new Intent(FbToolsActivity.this,
-                        TotpActivity.class));
-            }
-        });
-        LinearLayout.LayoutParams s2lp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT);
-        s2lp.setMargins(0, UiKit.dp(this, 8), 0, 0);
-        save2faBtn.setLayoutParams(s2lp);
-        accountCard.addView(save2faBtn);
         root.addView(accountCard);
 
         // ---------- Browser (7) (8) (12) ----------
@@ -203,70 +126,101 @@ public class FbToolsActivity extends Activity {
         browserCard.addView(varRowB);
         paintVariants();
 
-        browserCard.addView(UiKit.label(this, Lang.t("Load URL manually")));
-        urlField = new EditText(this);
-        urlField.setHint("https://...");
-        urlField.setTextSize(12);
-        browserCard.addView(urlField);
-        Button saveUrlBtn = UiKit.iconButton(this, Lang.t("Save URL — loads on next start"),
-                UiKit.BLUE, 0xFFFFFFFF, "save", 0xFFFFFFFF);
-        saveUrlBtn.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                saveCustomUrl();
-            }
-        });
-        LinearLayout.LayoutParams ulp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT);
-        ulp.setMargins(0, UiKit.dp(this, 4), 0, UiKit.dp(this, 8));
-        saveUrlBtn.setLayoutParams(ulp);
-        browserCard.addView(saveUrlBtn);
-
-        desktopBtn = UiKit.iconButton(this, Lang.t("Desktop Mode: OFF"),
-                UiKit.CHIP_OFF, UiKit.INK, "globe", UiKit.INK);
-        desktopBtn.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                toggleDesktop();
-            }
-        });
-        browserCard.addView(desktopBtn);
-        paintDesktop();
         root.addView(browserCard);
 
-        // ---------- Authenticator (27): its own section, full-width
-        // blue button so it is clearly visible, not buried. ----------
-        LinearLayout authCard = section(Lang.t("Authenticator"));
-        authCard.addView(UiKit.label(this,
-                Lang.t("Generate 2FA codes from your saved secrets")));
-        Button totpBtn = UiKit.iconButton(this, Lang.t("Open Authenticator (TOTP)"),
-                UiKit.BLUE, 0xFFFFFFFF, "key", 0xFFFFFFFF);
-        totpBtn.setOnClickListener(new View.OnClickListener() {
+        // ---------- Token (18) ----------
+        // Generates an access token from HIS OWN logged-in session.
+        // The token is shown masked, with Copy — and the warning
+        // that it is like a password. It is never stored anywhere.
+        LinearLayout tokenCard = section(Lang.t("Token"));
+        tokenCard.addView(UiKit.label(this, Lang.t("Token is like a "
+                + "password — anyone who has it can act as your "
+                + "account. Never share it with anyone.")));
+        Button tokenBtn = UiKit.iconButton(this, Lang.t("Token"),
+                0, UiKit.INK, "key", UiKit.INK);
+        tokenBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                startActivity(new Intent(FbToolsActivity.this,
-                        TotpActivity.class));
+                generateToken();
             }
         });
-        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT);
-        tlp.setMargins(0, UiKit.dp(this, 4), 0, 0);
-        totpBtn.setLayoutParams(tlp);
-        authCard.addView(totpBtn);
-        root.addView(authCard);
+        UiKit.smallCenter(tokenBtn, this);
+        tokenCard.addView(tokenBtn);
+        tokenResultView = UiKit.body(this, "");
+        tokenResultView.setPadding(0, UiKit.dp(this, 6), 0, 0);
+        tokenCard.addView(tokenResultView);
+        tokenCopyBtn = UiKit.iconButton(this, Lang.t("Copy"),
+                0, UiKit.INK, "copy", UiKit.INK);
+        tokenCopyBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (liveToken != null) {
+                    UiKit.copyText(FbToolsActivity.this, liveToken,
+                            Lang.t("Copied"));
+                }
+            }
+        });
+        UiKit.smallCenter(tokenCopyBtn, this);
+        tokenCopyBtn.setVisibility(View.GONE);
+        tokenCard.addView(tokenCopyBtn);
+        root.addView(tokenCard);
 
         setContentView(scroll);
         refreshSavedList();
     }
 
-    /** One labeled group in its own card — the screen reads as four
-     *  clear sections instead of one long mixed list (6.1.1). */
+    @Override
+    protected void onPause() {
+        // The token never survives leaving this screen: memory only.
+        liveToken = null;
+        if (tokenResultView != null) tokenResultView.setText("");
+        if (tokenCopyBtn != null) {
+            tokenCopyBtn.setVisibility(View.GONE);
+        }
+        super.onPause();
+    }
+
+    /** Fetch the token from his own session (FbToken) and show it
+     *  masked, with Copy. Nothing is stored, nothing is sent. */
+    private void generateToken() {
+        setStatus(Lang.t("Getting token…"));
+        tokenResultView.setText("");
+        tokenCopyBtn.setVisibility(View.GONE);
+        liveToken = null;
+        FbToken.generate(this, new FbToken.Result() {
+            @Override
+            public void onResult(String token, String error) {
+                if (token != null) {
+                    liveToken = token;
+                    tokenResultView.setText(maskToken(token));
+                    tokenCopyBtn.setVisibility(View.VISIBLE);
+                    setStatus(Lang.t("Token ready — tap Copy to copy it"));
+                } else if ("not_logged_in".equals(error)) {
+                    setStatus(Lang.t("Log in to Facebook first"));
+                } else if ("not_found".equals(error)) {
+                    setStatus(Lang.t("No token found in this session — "
+                            + "the page did not include one. Log in to "
+                            + "Facebook and try again."));
+                } else {
+                    setStatus(Lang.t("Could not get the token: ") + error);
+                }
+            }
+        });
+    }
+
+    /** First 10 + last 6 chars only — the full token is never shown
+     *  on screen (Copy gives it to him when he asks). */
+    private String maskToken(String token) {
+        if (token == null || token.length() <= 20) return "…";
+        return token.substring(0, 10) + "…"
+                + token.substring(token.length() - 6);
+    }
+
+    /** One flat labeled group — no card around it (6.1.4): the
+     *  heading is the section, nothing fills space for nothing. */
     private LinearLayout section(String heading) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(UiKit.cardBg(this));
         card.setPadding(UiKit.dp(this, 12), UiKit.dp(this, 10),
                 UiKit.dp(this, 12), UiKit.dp(this, 12));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
@@ -282,44 +236,6 @@ public class FbToolsActivity extends Activity {
 
     private void setStatus(String msg) {
         statusView.setText(msg);
-    }
-
-    /** Raw cookie header for m.facebook.com, or "" when not logged in. */
-    private String fbCookies() {
-        try {
-            String c = CookieManager.getInstance().getCookie(FB_URL);
-            return c == null ? "" : c;
-        } catch (Exception e) {
-            return "";
-        }
-    }
-
-    private void readCookies() {
-        String c = fbCookies();
-        if (c.length() == 0) {
-            cookieView.setText(Lang.t("No Facebook cookies — log in to Facebook first"));
-            setStatus(Lang.t("No cookies found"));
-            return;
-        }
-        cookieView.setText(c);
-        setStatus(Lang.tf("Cookies read (%d chars)", c.length()));
-    }
-
-    private void saveCookies() {
-        String name = nameField.getText().toString().trim();
-        if (name.length() == 0) {
-            UiKit.toast(this, Lang.t("Type a name for this cookie set first"));
-            return;
-        }
-        String c = fbCookies();
-        if (c.length() == 0) {
-            UiKit.toastLong(this, Lang.t("No Facebook cookies to save — log in to Facebook first"));
-            return;
-        }
-        prefs.edit().putString("cookie_" + name, c).apply();
-        nameField.setText("");
-        setStatus(Lang.tf("Cookie set saved: %s", name));
-        refreshSavedList();
     }
 
     private void refreshSavedList() {
@@ -338,7 +254,7 @@ public class FbToolsActivity extends Activity {
             t.setLayoutParams(tlp);
             row.addView(t);
             Button restoreBtn = UiKit.iconButton(this, Lang.t("Restore"),
-                    UiKit.CHIP_OFF, UiKit.INK, "refresh", UiKit.INK);
+                    0, UiKit.INK, "refresh", UiKit.INK);
             restoreBtn.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -385,38 +301,6 @@ public class FbToolsActivity extends Activity {
         }
     }
 
-    /** (4) Parse the c_user cookie value (= the Facebook user id). */
-    private void copyUid() {
-        String c = fbCookies();
-        if (c.length() == 0) {
-            UiKit.toastLong(this, Lang.t("Log in to Facebook first"));
-            return;
-        }
-        String[] parts = c.split(";");
-        for (int i = 0; i < parts.length; i++) {
-            String p = parts[i].trim();
-            if (p.startsWith("c_user=")) {
-                String uid = p.substring("c_user=".length()).trim();
-                if (uid.length() > 0) {
-                    UiKit.copyText(this, uid, Lang.tf("UID copied: %s", uid));
-                    return;
-                }
-            }
-        }
-        UiKit.toastLong(this, Lang.t("Log in to Facebook first"));
-    }
-
-    /** (20) Device info, plain text, copied to clipboard. */
-    private void copyDeviceInfo() {
-        String info = Lang.t("Model: ") + Build.MODEL
-                + Lang.t("\nManufacturer: ") + Build.MANUFACTURER
-                + Lang.t("\nAndroid: ") + Build.VERSION.RELEASE
-                + " (SDK " + Build.VERSION.SDK_INT + ")"
-                + Lang.t("\nDevice: ") + Build.DEVICE
-                + Lang.t("\nBrand: ") + Build.BRAND;
-        UiKit.copyText(this, info, Lang.t("Device info copied"));
-    }
-
     private void setVariant(int idx) {
         prefs.edit()
                 .putString("fb_variant", VARIANT_URLS[idx])
@@ -432,40 +316,9 @@ public class FbToolsActivity extends Activity {
             boolean sel = VARIANT_URLS[i].equals(cur);
             variantBtns[i].setBackground(sel
                     ? UiKit.pillBg(this, UiKit.BLUE)
-                    : UiKit.pillBg(this, UiKit.CHIP_OFF));
+                    : UiKit.flatBg(this));
             variantBtns[i].setTextColor(sel ? 0xFFFFFFFF : UiKit.INK);
         }
     }
 
-    private void saveCustomUrl() {
-        String u = urlField.getText().toString().trim();
-        if (u.length() == 0) {
-            UiKit.toast(this, Lang.t("Type a URL first"));
-            return;
-        }
-        if (!u.startsWith("http://") && !u.startsWith("https://")) {
-            u = "https://" + u;
-        }
-        prefs.edit().putString("fb_custom_url", u).apply();
-        setStatus(Lang.t("Saved — will load once on next start: ") + u);
-    }
-
-    private void toggleDesktop() {
-        boolean on = !prefs.getBoolean("web_desktop_ua", false);
-        prefs.edit().putBoolean("web_desktop_ua", on).apply();
-        paintDesktop();
-        setStatus(on ? Lang.t("Desktop mode ON — applies on next start")
-                : Lang.t("Desktop mode OFF — mobile view on next start"));
-    }
-
-    private void paintDesktop() {
-        boolean on = prefs.getBoolean("web_desktop_ua", false);
-        desktopBtn.setText(on ? Lang.t("Desktop Mode: ON") : Lang.t("Desktop Mode: OFF"));
-        desktopBtn.setBackground(on
-                ? UiKit.pillBg(this, UiKit.BLUE)
-                : UiKit.pillBg(this, UiKit.CHIP_OFF));
-        desktopBtn.setTextColor(on ? 0xFFFFFFFF : UiKit.INK);
-        UiKit.setIcon(desktopBtn, this, "globe",
-                on ? 0xFFFFFFFF : UiKit.INK);
-    }
 }
