@@ -248,6 +248,16 @@ public class MainActivity extends Activity {
                     }
                 }, 22000);
             }
+        } else if ("copy_number".equals(cmd)) {
+            int filled = firstFilledSlot();
+            if (filled < 0) {
+                AgentLog.append(this, Lang.t("Agent chat: no number to copy"));
+                toast(Lang.t("No number to copy"));
+                return;
+            }
+            final String num = slots[filled].number;
+            UiKit.copyText(this, num, null);
+            AgentLog.append(this, Lang.t("Agent chat: copied number +") + num);
         } else if ("delete_number".equals(cmd)) {
             int filled = firstFilledSlot();
             if (filled < 0) {
