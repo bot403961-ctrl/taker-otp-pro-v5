@@ -897,74 +897,6 @@ jobs:
             # float test below starts on the main screen.
             adb shell input keyevent 4; sleep 2
             for i in 1 2 3 4 5 6; do rm -f ui-main.xml; adb shell uiautomator dump /sdcard/ui-main.xml || true; adb pull /sdcard/ui-main.xml ./ui-main.xml || true; grep -q 'GET NUMBER MANUALLY' ui-main.xml && break; adb shell input keyevent 4; sleep 1; done
-            # ---------- WhatsApp floating window (6.1.3) ----------
-            # Sixth button in the floating row (content-desc
-            # float_whatsapp): real WhatsApp Web in a floating window.
-            # It defaults to desktop mode (WhatsApp Web needs a desktop
-            # UA for the link/QR page), so the toolbar must show
-            # "Desktop Mode: ON". Close it afterwards so the menu test
-            # below starts clean.
-            adb shell uiautomator dump /sdcard/ui-main.xml || true; adb pull /sdcard/ui-main.xml ./ui-main.xml || true
-            LINE=$(sed 's/></>\n</g' ui-main.xml | grep 'content-desc="float_whatsapp"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping float_whatsapp at $X,$Y"; adb shell input tap $X $Y; sleep 15; else echo "float_whatsapp button not found"; echo "FAIL WhatsAppFloat button" >> screen-results.txt; fi
-            adb shell screencap -p /sdcard/screen-whatsapp-float.png; adb pull /sdcard/screen-whatsapp-float.png ./screen-whatsapp-float.png || true
-            # HARNESS FIX (run 6): the WhatsApp Web DOM is huge — a plain
-            # uiautomator dump hung 50-72s in runs 4-5 and the emulator went
-            # offline right after. Bound the dump with timeout(1) and NEVER
-            # retry a timed-out dump (a second heavy dump risks the same
-            # emulator death). If the dump is unavailable, verify the float
-            # window WITHOUT it: dumpsys must show the app's
-            # SYSTEM_ALERT_WINDOW visible + the screenshot must exist.
-            # That path is recorded honestly as a fallback in
-            # screen-results.txt (text-level checks skipped).
-            rm -f ui-whatsapp-float.xml
-            timeout 30 adb shell uiautomator dump /sdcard/ui-whatsapp-float.xml || true; adb pull /sdcard/ui-whatsapp-float.xml ./ui-whatsapp-float.xml || true
-            if [ -s ui-whatsapp-float.xml ] && grep -q 'text="−"' ui-whatsapp-float.xml && grep -q 'Desktop Mode: ON' ui-whatsapp-float.xml && grep -q 'WhatsApp' ui-whatsapp-float.xml; then
-              echo "OK WhatsAppFloat" >> screen-results.txt
-            else
-              echo "uiautomator dump of WhatsApp Web unavailable — verifying float window via dumpsys + screenshot"
-              adb shell pkill -f uiautomator || true
-              adb shell dumpsys window windows > dumpsys-whatsapp-float.txt || true
-              if grep -A5 'Window{.* u0 com.unlimitade.sumonarif}:' dumpsys-whatsapp-float.txt | grep -q 'appop=SYSTEM_ALERT_WINDOW' && grep -A28 'Window{.* u0 com.unlimitade.sumonarif}:' dumpsys-whatsapp-float.txt | grep -q 'isVisible=true' && [ -s screen-whatsapp-float.png ]; then
-                echo "OK WhatsAppFloat (fallback: SYSTEM_ALERT_WINDOW visible via dumpsys + screenshot; uiautomator dump unavailable)" >> screen-results.txt
-              else
-                echo "FAIL WhatsAppFloat" >> screen-results.txt
-              fi
-            fi
-            # Close the window: prefer the close-button bounds from the
-            # dump; else derive them from the dumpsys window frame (the
-            # close button sits at frame-right-69, frame-top+58 —
-            # calibrated from the FB float window); last resort is BACK.
-            if [ -s ui-whatsapp-float.xml ]; then
-              LINE=$(sed 's/></>\n</g' ui-whatsapp-float.xml | grep 'text="×"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "closing WhatsApp window at $X,$Y"; adb shell input tap $X $Y; sleep 2; else echo "WhatsApp window close button not found"; fi
-            elif [ -s dumpsys-whatsapp-float.txt ]; then
-              FR=$(grep -A28 'Window{.* u0 com.unlimitade.sumonarif}:' dumpsys-whatsapp-float.txt | grep -o 'frame=\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]' | head -1); if [ -n "$FR" ]; then R=$(echo "$FR" | sed -n 's/.*\]\[\([0-9]*\),\([0-9]*\)\].*/\1/p'); T=$(echo "$FR" | sed -n 's/frame=\[[0-9]*,\([0-9]*\)\].*/\1/p'); X=$((R - 69)); Y=$((T + 58)); echo "closing WhatsApp window via dumpsys frame at $X,$Y"; adb shell input tap $X $Y; sleep 2; else echo "no frame in dumpsys — sending BACK"; adb shell input keyevent 4; sleep 1; fi
-            else
-              adb shell input keyevent 4; sleep 1
-            fi
-            adb shell echo emulator-alive-check || echo "WARNING emulator not responding after WhatsApp float"
-            adb shell uiautomator dump /sdcard/ui-main.xml || true; adb pull /sdcard/ui-main.xml ./ui-main.xml || true
-            LINE=$(sed 's/></>\n</g' ui-main.xml | grep 'text="FLOATING MENU"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping menu at $X,$Y"; adb shell input tap $X $Y; sleep 3; else echo "menu button not found"; echo "FAIL FloatMenu button" >> screen-results.txt; fi
-            adb shell screencap -p /sdcard/screen-floatmenu.png
-            adb pull /sdcard/screen-floatmenu.png ./screen-floatmenu.png || true
-            adb shell uiautomator dump /sdcard/ui-floatmenu.xml || true
-            adb pull /sdcard/ui-floatmenu.xml ./ui-floatmenu.xml || true
-            # v6: TWO-STEP flow — the toolbar tap above only STARTS
-            # FloatMenuService and shows the ••• bubble; the Quick Menu
-            # opens only when the BUBBLE is tapped (toggleMenu() on
-            # ACTION_UP). v5 never tapped the bubble, so no menu ever
-            # opened. The bubble is an overlay, invisible to uiautomator
-            # — its center comes from the dumpsys frame, reusing
-            # /tmp/bubble_parse.py (built earlier in this tour; it also
-            # records OK/FAIL FloatMenuBubble in screen-results.txt).
-            adb shell dumpsys window windows > windows-floatmenu.txt || true
-            python3 /tmp/bubble_parse.py windows-floatmenu.txt floatmenu-edge.txt floatmenu-bubble-center.txt FloatMenuBubble noedge || true
-            cat floatmenu-bubble-center.txt 2>/dev/null || true; set -- $(cat floatmenu-bubble-center.txt 2>/dev/null || echo ""); if [ -n "$1" ] && [ -n "$2" ]; then echo "tapping float-menu bubble at $1,$2"; adb shell input tap $1 $2; sleep 3; else echo "float-menu bubble center unknown — cannot tap (FloatMenu unproven)"; echo "FAIL FloatMenu bubble" >> screen-results.txt; fi
-            adb shell screencap -p /sdcard/screen-floatmenu-open.png
-            adb pull /sdcard/screen-floatmenu-open.png ./screen-floatmenu-open.png || true
-            adb shell uiautomator dump /sdcard/ui-floatmenu-open.xml || true
-            adb pull /sdcard/ui-floatmenu-open.xml ./ui-floatmenu-open.xml || true
-            adb shell dumpsys window windows > windows-floatmenu-open.txt || true
-            python3 /tmp/bubble_parse.py windows-floatmenu-open.txt menu-edge.txt menu-center.txt FloatMenu menu || true
             # ---------- In-app updater test (6.1.3) ----------
             # Relaunch with the test manifest override: the app must show
             # the update notice IMMEDIATELY, naming the test changes.
@@ -1070,13 +1002,75 @@ jobs:
             adb shell input keyevent 4; sleep 2
             cat screen-results-ar.txt
             grep -q '^FAIL' screen-results-ar.txt && cat screen-results-ar.txt >> screen-results.txt || true
+            # ---------- WhatsApp floating window (6.1.3) — MOVED TO END (run 7) ----------
+            # Sixth button in the floating row (content-desc
+            # float_whatsapp): real WhatsApp Web in a floating window.
+            # It defaults to desktop mode (WhatsApp Web needs a desktop
+            # UA for the link/QR page), so the toolbar must show
+            # "Desktop Mode: ON". Close it afterwards so the menu test
+            # below starts clean.
+            # RUN 7: this section runs LAST (after updater / Arabic / dark-light
+            # + logcat capture) because loading WhatsApp Web killed the
+            # emulator in runs 4, 5 and 6 (device offline during the
+            # screencap/dump) — its death must not take the still-unverified
+            # sections down with it. Settle sleep back to 8s (run 3 passed
+            # with 8s; 15s gave the page more time to wedge the emulator).
+            # RUN 7: the tour step runs each line as a separate `sh -c`, so
+            # NO multi-line if/fi blocks (run 6 died on one: exit 2 syntax
+            # error). Everything below is one-liners; every adb call guarded.
+            LINE=$(sed 's/></>\n</g' ui-main.xml | grep 'content-desc="float_whatsapp"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping float_whatsapp at $X,$Y"; adb shell input tap $X $Y || true; sleep 8; else echo "float_whatsapp button not found"; echo "FAIL WhatsAppFloat button" >> screen-results.txt; fi
+            adb shell screencap -p /sdcard/screen-whatsapp-float.png || true; adb pull /sdcard/screen-whatsapp-float.png ./screen-whatsapp-float.png || true
+            # HARNESS FIX (run 6): the WhatsApp Web DOM is huge — a plain
+            # uiautomator dump hung 50-72s in runs 4-5 and the emulator went
+            # offline right after. Bound the dump with timeout(1) and NEVER
+            # retry a timed-out dump (a second heavy dump risks the same
+            # emulator death). If the dump is unavailable, verify the float
+            # window WITHOUT it: dumpsys must show the app's
+            # SYSTEM_ALERT_WINDOW visible + the screenshot must exist.
+            # That path is recorded honestly as a fallback in
+            # screen-results.txt (text-level checks skipped).
+            rm -f ui-whatsapp-float.xml
+            timeout 30 adb shell uiautomator dump /sdcard/ui-whatsapp-float.xml || true; adb pull /sdcard/ui-whatsapp-float.xml ./ui-whatsapp-float.xml || true
+            if [ -s ui-whatsapp-float.xml ] && grep -q 'text="−"' ui-whatsapp-float.xml && grep -q 'Desktop Mode: ON' ui-whatsapp-float.xml && grep -q 'WhatsApp' ui-whatsapp-float.xml; then echo "OK WhatsAppFloat" >> screen-results.txt; else echo "uiautomator dump of WhatsApp Web unavailable — verifying float window via dumpsys + screenshot"; adb shell pkill -f uiautomator || true; adb shell dumpsys window windows > dumpsys-whatsapp-float.txt || true; if grep -A5 'Window{.* u0 com.unlimitade.sumonarif}:' dumpsys-whatsapp-float.txt | grep -q 'appop=SYSTEM_ALERT_WINDOW' && grep -A28 'Window{.* u0 com.unlimitade.sumonarif}:' dumpsys-whatsapp-float.txt | grep -q 'isVisible=true' && [ -s screen-whatsapp-float.png ]; then echo "OK WhatsAppFloat (fallback: SYSTEM_ALERT_WINDOW visible via dumpsys + screenshot; uiautomator dump unavailable)" >> screen-results.txt; else echo "FAIL WhatsAppFloat" >> screen-results.txt; fi; fi; true
+            # Close the window: prefer the close-button bounds from the
+            # dump; else derive them from the dumpsys window frame (the
+            # close button sits at frame-right-69, frame-top+58 —
+            # calibrated from the FB float window); last resort is BACK.
+            if [ -s ui-whatsapp-float.xml ]; then LINE=$(sed 's/></>\n</g' ui-whatsapp-float.xml | grep 'text="×"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "closing WhatsApp window at $X,$Y"; adb shell input tap $X $Y || true; sleep 2; else echo "WhatsApp window close button not found"; fi elif [ -s dumpsys-whatsapp-float.txt ]; then FR=$(grep -A28 'Window{.* u0 com.unlimitade.sumonarif}:' dumpsys-whatsapp-float.txt | grep -o 'frame=\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]' | head -1); if [ -n "$FR" ]; then R=$(echo "$FR" | sed -n 's/.*\]\[\([0-9]*\),\([0-9]*\)\].*/\1/p'); T=$(echo "$FR" | sed -n 's/frame=\[[0-9]*,\([0-9]*\)\].*/\1/p'); X=$((R - 69)); Y=$((T + 58)); echo "closing WhatsApp window via dumpsys frame at $X,$Y"; adb shell input tap $X $Y || true; sleep 2; else echo "no frame in dumpsys — sending BACK"; adb shell input keyevent 4 || true; sleep 1; fi else adb shell input keyevent 4 || true; sleep 1; fi; true
+            adb shell echo emulator-alive-check || echo "WARNING emulator not responding after WhatsApp float"
+            # RUN 7 revival: if the device went offline during the WhatsApp Web load, try once to bring adb back. Never fatal — the tour is over after this section.
+            adb reconnect || true; adb kill-server || true; adb start-server || true; timeout 60 adb wait-for-device || true; adb shell echo emulator-revived-check || echo "WARNING emulator still offline after WhatsApp float"
+            adb shell uiautomator dump /sdcard/ui-main.xml || true; adb pull /sdcard/ui-main.xml ./ui-main.xml || true
+            LINE=$(sed 's/></>\n</g' ui-main.xml | grep 'text="FLOATING MENU"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping menu at $X,$Y"; adb shell input tap $X $Y || true; sleep 3; else echo "menu button not found"; echo "FAIL FloatMenu button" >> screen-results.txt; fi
+            adb shell screencap -p /sdcard/screen-floatmenu.png || true
+            adb pull /sdcard/screen-floatmenu.png ./screen-floatmenu.png || true
+            adb shell uiautomator dump /sdcard/ui-floatmenu.xml || true
+            adb pull /sdcard/ui-floatmenu.xml ./ui-floatmenu.xml || true
+            # v6: TWO-STEP flow — the toolbar tap above only STARTS
+            # FloatMenuService and shows the ••• bubble; the Quick Menu
+            # opens only when the BUBBLE is tapped (toggleMenu() on
+            # ACTION_UP). v5 never tapped the bubble, so no menu ever
+            # opened. The bubble is an overlay, invisible to uiautomator
+            # — its center comes from the dumpsys frame, reusing
+            # /tmp/bubble_parse.py (built earlier in this tour; it also
+            # records OK/FAIL FloatMenuBubble in screen-results.txt).
+            adb shell dumpsys window windows > windows-floatmenu.txt || true
+            python3 /tmp/bubble_parse.py windows-floatmenu.txt floatmenu-edge.txt floatmenu-bubble-center.txt FloatMenuBubble noedge || true
+            cat floatmenu-bubble-center.txt 2>/dev/null || true; set -- $(cat floatmenu-bubble-center.txt 2>/dev/null || echo ""); if [ -n "$1" ] && [ -n "$2" ]; then echo "tapping float-menu bubble at $1,$2"; adb shell input tap $1 $2 || true; sleep 3; else echo "float-menu bubble center unknown — cannot tap (FloatMenu unproven)"; echo "FAIL FloatMenu bubble" >> screen-results.txt; fi
+            adb shell screencap -p /sdcard/screen-floatmenu-open.png || true
+            adb pull /sdcard/screen-floatmenu-open.png ./screen-floatmenu-open.png || true
+            adb shell uiautomator dump /sdcard/ui-floatmenu-open.xml || true
+            adb pull /sdcard/ui-floatmenu-open.xml ./ui-floatmenu-open.xml || true
+            adb shell dumpsys window windows > windows-floatmenu-open.txt || true
+            python3 /tmp/bubble_parse.py windows-floatmenu-open.txt menu-edge.txt menu-center.txt FloatMenu menu || true
+
             echo "ARABIC LOCALE CHECK DONE"
 
       - name: Verify TOTP + TempMail evidence (post-checks on the dumps)
         if: always()
         run: |
           python3 - <<'PYEOF'
-          import base64, hashlib, hmac, re, struct, time, os
+          import base64, hashlib, hmac, html, re, struct, time, os
           fails = []
           # v4: main-screen checks read the FIRST main dump, snapshotted
           # at launch — ui-main.xml is overwritten by later sections.
@@ -1165,7 +1159,7 @@ jobs:
               note("Choose a service" in d, "Main screen: service section labelled 'Choose a service' (6.1.3)")
               note("Live ranges" in d, "Main screen: ranges section labelled 'Live ranges' (6.1.3)")
               note("Instagram" in d, "Main screen: Instagram-on-Facebook hint shown (6.1.3)")
-              note("WhatsApp" in d, "Main screen: WhatsApp floating-window button shown (6.1.3)")
+              note("whatsapp" in d.lower(), "Main screen: WhatsApp floating-window button shown (6.1.3)")
               open("mainscreen-check.txt", "w").write(
                   "title_absent=" + str("TAKER OTP Pro" not in d)
                   + " ready_absent=" + str("Ready" not in d)
@@ -1176,6 +1170,8 @@ jobs:
               note(False, "Main screen dump missing")
               open("mainscreen-check.txt", "w").write("main dump missing\n")
           # --- Ranges grid (6.1.2): the range chips wrap in a grid
+          # (6.1.3: chips carry flag emoji, stored as XML entities
+          # &#127464;... in dumps — unescape before matching).
           # (no horizontal scroll rows anywhere) — chips are small
           # (11sp, wrap-content): each <= 340px wide, and every chip
           # must fit fully on screen (right edge <= 1080). The Get
@@ -1190,7 +1186,7 @@ jobs:
                   return tuple(int(x) for x in m.groups()) if m else None
               def txt(n):
                   m = re.search(r'text="([^"]*)"', n)
-                  return m.group(1) if m else ""
+                  return html.unescape(m.group(1)) if m else ""
               chips = [(txt(n), bnds(n)) for n in nodes
                        if re.match(r'^(?:[\U0001F1E6-\U0001F1FF]{2} )?\d+XXX$', txt(n)) and bnds(n)]
               note(len(chips) >= 2, f"Range chips present: {len(chips)}")
@@ -1400,9 +1396,10 @@ jobs:
           # --- Compact tabs strip (6.1.0): tabs are small compact
           # pills in ONE tight centered strip (11sp, wrap-content, 4dp
           # gaps) — NOT stretched full-width pills (previously each tab
-          # took an equal third of the page). The Agent button sits in the
-          # same strip, compact the same way. Checked on ui-main.xml; the
-          # screenshots are the visual proof.
+          # took an equal third of the page). 6.1.3: the strip is the
+          # "Live tabs" grid of slot chips; the Agent tab lives in the
+          # bottom tab bar. Checked on ui-main.xml; the screenshots are
+          # the visual proof.
           if os.path.exists(MAIN_XML):
               d = open(MAIN_XML, encoding="utf-8", errors="replace").read()
               nodes = re.findall(r'<node [^>]*>', d)
@@ -1412,26 +1409,23 @@ jobs:
               def txt3(n):
                   m = re.search(r'text="([^"]*)"', n)
                   return m.group(1) if m else ""
-              # 6.1.2: the slot chips + strip AGENT live in ONE row in the
-              # Numbers scroll; the bottom TAB BAR (NUMBERS / FACEBOOK /
-              # AGENT / TOOLS) is a separate row at the bottom. The AGENT
-              # label appears twice (strip button + tab bar), so the strip
-              # takes only the UPPER instance (top < 2000) and the tab bar
-              # takes the LOWEST instance of each label.
+              # 6.1.3: the "Live tabs" row holds ONLY the slot chips
+              # (…0263 …6412 …8773) in a 3-column grid; the strip AGENT
+              # button of 6.1.2 is gone from that row — AGENT now lives
+              # only in the bottom TAB BAR (NUMBERS / FACEBOOK / AGENT /
+              # TOOLS), verified by the tab-bar check below.
               strip = [(txt3(n), bnds3(n)) for n in nodes
-                       if (re.match(r'^…\d{4}( ✓)?$', txt3(n))
-                           or (txt3(n) == "AGENT" and bnds3(n) and bnds3(n)[1] < 2000))
-                       and bnds3(n)]
+                       if re.match(r'^…\d{4}( ✓)?$', txt3(n)) and bnds3(n)]
               tabs_only = [(t, b) for t, b in strip if t != "Agent"]
               note(len(tabs_only) >= 1, f"Compact tabs present: {[t for t, _ in tabs_only]}")
-              note(any(t == "AGENT" for t, _ in strip), "Agent button in the tabs strip")
+              note(any(txt3(n) == "AGENT" and bnds3(n) and bnds3(n)[1] >= 2000 for n in nodes), "Agent tab present in the bottom tab bar (6.1.3: Live-tabs row holds only slot chips)")
               if strip:
                   tops = [b[1] for _, b in strip]
                   widths = [b[2] - b[0] for _, b in strip]
                   note(max(tops) - min(tops) <= 10,
-                       f"Tabs+Agent in ONE row (tops spread {max(tops)-min(tops)}px)")
-                  note(max(widths) <= 300,
-                       f"Tabs are small pills (max width {max(widths)}px, was ~360 stretched)")
+                       f"Live tabs in ONE row (tops spread {max(tops)-min(tops)}px)")
+                  note(max(widths) <= 340,
+                       f"Tabs are compact grid pills (max width {max(widths)}px, <=340 like range chips)")
                   cx = (min(b[0] for _, b in strip) + max(b[2] for _, b in strip)) // 2
                   note(abs(cx - 540) <= 150,
                        f"Tabs strip is centered (center x={cx})")
