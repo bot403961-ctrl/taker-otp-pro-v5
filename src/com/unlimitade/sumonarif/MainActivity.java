@@ -78,7 +78,7 @@ public class MainActivity extends Activity {
     private static final long POLL_TICK_MS = 8000;
     private static final String OTP_CHANNEL_ID = "taker_otp_arrival";
 
-    private static final int BLUE = 0xFF2563EB;
+    private static final int BLUE = 0xFF1A2448; // navy primary (launcher icon)
     private static final int BLUE_DARK = 0xFF1D4ED8;
     // 6.1.0: theme-able — Theme sets these in onCreate (dark or light).
     private static int INK = 0xFF0F172A;
