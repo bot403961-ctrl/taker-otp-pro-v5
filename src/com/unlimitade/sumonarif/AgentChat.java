@@ -182,7 +182,7 @@ public final class AgentChat {
         if (ctx == null || listener == null) return;
         final String raw = input == null ? "" : input.trim();
         if (raw.length() == 0) {
-            reply(listener, isArabic(raw) ? "اكتب أمر — أو اكتب مساعدة"
+            reply(listener, isArabic(raw) ? "اكتب أمرًا — أو اكتب مساعدة"
                     : "Type a command — or type help", false);
             return;
         }
@@ -193,7 +193,7 @@ public final class AgentChat {
         if (has(n, "help", "مساعدة", "مساعده", "what can you do",
                 "بتقدر تعمل شنو")) {
             reply(listener, ar ? helpAr() : helpEn(), false);
-            AgentLog.append(ctx, "Chat: help asked");
+            AgentLog.append(ctx, Lang.t("Chat: help asked"));
             return;
         }
 
@@ -213,15 +213,15 @@ public final class AgentChat {
             else if (has(n, "واتساب", "whatsapp")) svc = "whatsapp";
             String cmd = "get_number" + (svc.length() > 0 ? ":" + svc : "");
             AgentPrefs.setPendingCommand(ctx, cmd);
-            AgentLog.append(ctx, "Chat: get number"
+            AgentLog.append(ctx, Lang.t("Chat: get number")
                     + (svc.length() > 0 ? " (" + svc + ")" : "")
-                    + " — handed to main screen");
+                    + Lang.t(" — handed to main screen"));
             if (ar) {
                 reply(listener, "facebook".equals(svc)
-                        ? "حاضر، بجيب ليك رقم فيسبوك هسي — بفتح الشاشة الرئيسية."
+                        ? "حاضر، سأحضر لك رقم فيسبوك الآن — سأفتح الشاشة الرئيسية."
                         : "whatsapp".equals(svc)
-                        ? "حاضر، بجيب ليك رقم واتساب هسي — بفتح الشاشة الرئيسية."
-                        : "حاضر، بجيب ليك رقم هسي — بفتح الشاشة الرئيسية.",
+                        ? "حاضر، سأحضر لك رقم واتساب الآن — سأفتح الشاشة الرئيسية."
+                        : "حاضر، سأحضر لك رقمًا الآن — سأفتح الشاشة الرئيسية.",
                         true);
             } else {
                 reply(listener, "facebook".equals(svc)
@@ -238,9 +238,9 @@ public final class AgentChat {
         if (has(n, "احذف الرقم", "احذف رقم", "delete number",
                 "remove number", "delete the number")) {
             AgentPrefs.setPendingCommand(ctx, "delete_number");
-            AgentLog.append(ctx, "Chat: delete number — handed to main screen");
+            AgentLog.append(ctx, Lang.t("Chat: delete number — handed to main screen"));
             reply(listener, ar
-                    ? "حاضر، بحذف الرقم هسي — بفتح الشاشة الرئيسية."
+                    ? "حاضر، سأحذف الرقم الآن — سأفتح الشاشة الرئيسية."
                     : "Deleting the number now — opening the main screen.",
                     true);
             return;
@@ -250,9 +250,9 @@ public final class AgentChat {
         if (has(n, "غيّر الرقم", "غير الرقم", "غيّر رقم", "change number",
                 "change the number")) {
             AgentPrefs.setPendingCommand(ctx, "change_number");
-            AgentLog.append(ctx, "Chat: change number — handed to main screen");
+            AgentLog.append(ctx, Lang.t("Chat: change number — handed to main screen"));
             reply(listener, ar
-                    ? "حاضر، بغيّر الرقم هسي — بفتح الشاشة الرئيسية."
+                    ? "حاضر، سأغيّر الرقم الآن — سأفتح الشاشة الرئيسية."
                     : "Changing the number now — opening the main screen.",
                     true);
             return;
@@ -262,9 +262,9 @@ public final class AgentChat {
         if (has(n, "امسح التبويبات", "امسح كل التبويبات", "clear tabs",
                 "clear all tabs", "مسح التبويبات")) {
             AgentPrefs.setPendingCommand(ctx, "clear_tabs");
-            AgentLog.append(ctx, "Chat: clear tabs — handed to main screen");
+            AgentLog.append(ctx, Lang.t("Chat: clear tabs — handed to main screen"));
             reply(listener, ar
-                    ? "حاضر، بمسح كل التبويبات هسي — بفتح الشاشة الرئيسية."
+                    ? "حاضر، سأمسح كل التبويبات الآن — سأفتح الشاشة الرئيسية."
                     : "Clearing all tabs now — opening the main screen.",
                     true);
             return;
@@ -283,15 +283,15 @@ public final class AgentChat {
             List<OtpHistoryStore.Entry> hist = OtpHistoryStore.list(ctx);
             if (hist.isEmpty()) {
                 reply(listener, ar
-                        ? "لسه ما وصل كود — ما في كود وصل لحد هسي."
+                        ? "لم يصل كود بعد — لا يوجد كود وصل حتى الآن."
                         : "No code yet — no code has arrived.", false);
-                AgentLog.append(ctx, "Chat: copy code — no code yet");
+                AgentLog.append(ctx, Lang.t("Chat: copy code — no code yet"));
             } else {
                 String code = hist.get(0).code;
                 UiKit.copyText(ctx, code, null);
-                reply(listener, ar ? "نسخت الكود: " + code
+                reply(listener, ar ? "تم نسخ الكود: " + code
                         : "Copied: " + code, false);
-                AgentLog.append(ctx, "Chat: copied latest code " + code);
+                AgentLog.append(ctx, Lang.t("Chat: copied latest code ") + code);
             }
             return;
         }
@@ -308,21 +308,21 @@ public final class AgentChat {
         if (has(n, "جيب كود 2fa", "كود 2fa", "totp", "2fa code", "2fa")) {
             String[] first = firstTotp(ctx);
             if (first == null) {
-                reply(listener, ar ? "ما في سر 2FA محفوظ."
+                reply(listener, ar ? "لا يوجد سر 2FA محفوظ."
                         : "No 2FA secret saved.", false);
-                AgentLog.append(ctx, "Chat: 2FA code — no secret saved");
+                AgentLog.append(ctx, Lang.t("Chat: 2FA code — no secret saved"));
             } else {
                 String code = Totp.code(first[1],
                         System.currentTimeMillis());
                 if (code.length() == 0) {
-                    reply(listener, ar ? "السر المحفوظ ما بيعمل كود — تحقق منه."
+                    reply(listener, ar ? "السر المحفوظ لا ينتج كودًا — تحقق منه."
                             : "The saved secret does not make a code — check it.",
                             false);
                 } else {
                     reply(listener, ar
                             ? "كود 2FA (" + first[0] + "): " + code
                             : "2FA code (" + first[0] + "): " + code, false);
-                    AgentLog.append(ctx, "Chat: 2FA code for " + first[0]);
+                    AgentLog.append(ctx, Lang.t("Chat: 2FA code for ") + first[0]);
                 }
             }
             return;
@@ -344,7 +344,7 @@ public final class AgentChat {
         // (A) Status.
         if (has(n, "شنو شغال", "status", "الحالة")) {
             reply(listener, ar ? statusAr(ctx) : statusEn(ctx), false);
-            AgentLog.append(ctx, "Chat: status asked");
+            AgentLog.append(ctx, Lang.t("Chat: status asked"));
             return;
         }
 
@@ -352,38 +352,38 @@ public final class AgentChat {
         if (has(n, "وريّني السجل", "وريني السجل", "show history",
                 "history", "السجل")) {
             launch(ctx, "OtpHistoryActivity");
-            reply(listener, ar ? "بفتح ليك السجل."
+            reply(listener, ar ? "سأفتح السجل."
                     : "Opening your history.", false);
-            AgentLog.append(ctx, "Chat: opened history");
+            AgentLog.append(ctx, Lang.t("Chat: opened history"));
             return;
         }
 
         // (A) Open console / settings / tools.
         if (has(n, "open console", "افتح الكونسول", "console")) {
             launch(ctx, "ConsoleActivity");
-            reply(listener, ar ? "بفتح ليك الكونسول."
+            reply(listener, ar ? "سأفتح وحدة التحكم."
                     : "Opening the console.", false);
-            AgentLog.append(ctx, "Chat: opened console");
+            AgentLog.append(ctx, Lang.t("Chat: opened console"));
             return;
         }
         if (has(n, "open settings", "افتح الإعدادات", "settings")) {
             launch(ctx, "SettingsActivity");
-            reply(listener, ar ? "بفتح ليك الإعدادات."
+            reply(listener, ar ? "سأفتح الإعدادات."
                     : "Opening Settings.", false);
-            AgentLog.append(ctx, "Chat: opened settings");
+            AgentLog.append(ctx, Lang.t("Chat: opened settings"));
             return;
         }
         if (has(n, "open tools", "افتح الأدوات", "tools")) {
             launch(ctx, "ToolsActivity");
-            reply(listener, ar ? "بفتح ليك الأدوات."
+            reply(listener, ar ? "سأفتح الأدوات."
                     : "Opening Tools.", false);
-            AgentLog.append(ctx, "Chat: opened tools");
+            AgentLog.append(ctx, Lang.t("Chat: opened tools"));
             return;
         }
 
         // Unknown — honest, with the command list. Never faked.
         reply(listener, ar ? unknownAr() : unknownEn(), false);
-        AgentLog.append(ctx, "Chat: unknown command — \"" + raw + "\"");
+        AgentLog.append(ctx, Lang.t("Chat: unknown command — ") + "\"" + raw + "\"");
     }
 
     // ---------- (A) actions ----------
@@ -405,8 +405,8 @@ public final class AgentChat {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
                 && !Settings.canDrawOverlays(ctx)) {
             reply(listener, ar
-                    ? "النوافذ العائمة محتاجة إذن “العرض فوق التطبيقات” — "
-                    + "فعّلو من إعدادات التطبيق أول."
+                    ? "النوافذ العائمة تحتاج إلى إذن «العرض فوق التطبيقات» — "
+                    + "فعّله من إعدادات التطبيق أولًا."
                     : "Floating windows need the “Display over other apps” "
                     + "permission — enable it in the app settings first.",
                     false);
@@ -424,11 +424,11 @@ public final class AgentChat {
                 ctx.startService(i);
             }
             AgentPrefs.setLastFloatMs(ctx, System.currentTimeMillis());
-            AgentLog.append(ctx, "Chat: opened Facebook floating window");
-            reply(listener, ar ? "فتحت نافذة فيسبوك."
+            AgentLog.append(ctx, Lang.t("Chat: opened Facebook floating window"));
+            reply(listener, ar ? "تم فتح نافذة فيسبوك."
                     : "Facebook window opened.", false);
         } catch (Exception e) {
-            reply(listener, ar ? "ما قدرت أفتح النافذة — حاول تاني."
+            reply(listener, ar ? "تعذّر فتح النافذة — حاول مجددًا."
                     : "Could not open the floating window — try again.",
                     false);
         }
@@ -449,17 +449,17 @@ public final class AgentChat {
                             AgentPrefs.setLastMailPullMs(ctx,
                                     System.currentTimeMillis());
                             AgentLog.append(ctx,
-                                    "Chat: temp-mail code " + code
-                                    + " pulled and copied");
+                                    Lang.t("Chat: temp-mail code ") + code
+                                    + Lang.t(" pulled and copied"));
                             reply(listener, ar
-                                    ? "كود الإيميل: " + code + " (نسختو)"
+                                    ? "كود البريد الإلكتروني: " + code + " (تم نسخه)"
                                     : "Temp-mail code: " + code + " (copied)",
                                     false);
                         } else {
                             AgentLog.append(ctx,
-                                    "Chat: temp-mail pull — no code found");
+                                    Lang.t("Chat: temp-mail pull — no code found"));
                             reply(listener, ar
-                                    ? "لسه ما في كود في الإيميل المؤقت."
+                                    ? "لا يوجد كود بعد في البريد المؤقت."
                                     : "No code in the temp-mail inbox yet.",
                                     false);
                         }
@@ -477,9 +477,9 @@ public final class AgentChat {
             public void run() {
                 List<OtpHistoryStore.Entry> hist = OtpHistoryStore.list(ctx);
                 if (hist.isEmpty()) {
-                    reply(listener, ar ? "ما في كود أحوّلو لسه."
+                    reply(listener, ar ? "لا يوجد كود لتحويله بعد."
                             : "No code to forward yet.", false);
-                    AgentLog.append(ctx, "Chat: forward — no code yet");
+                    AgentLog.append(ctx, Lang.t("Chat: forward — no code yet"));
                     return;
                 }
                 final String code = hist.get(0).code;
@@ -488,28 +488,28 @@ public final class AgentChat {
                 String chat = SettingsActivity.tgChatId(ctx);
                 if (token.length() == 0 || chat.length() == 0) {
                     reply(listener, ar
-                            ? "الصق توكن البوت ومعرّف المحادثة في الإعدادات أول."
+                            ? "الصق رمز البوت ومعرّف المحادثة في الإعدادات أولًا."
                             : "Paste your bot token and chat ID in Settings first.",
                             false);
                     AgentLog.append(ctx,
-                            "Chat: forward — no Telegram token saved");
+                            Lang.t("Chat: forward — no Telegram token saved"));
                     return;
                 }
                 boolean ok = TelegramForward.sendViaBot(token, chat,
-                        "Code " + code + " arrived for +" + number);
+                        Lang.tf("Code %s arrived for +%s", code, number));
                 if (ok) {
                     AgentPrefs.setLastForwardMs(ctx,
                             System.currentTimeMillis());
-                    AgentLog.append(ctx, "Chat: forwarded code " + code
-                            + " to Telegram");
+                    AgentLog.append(ctx, Lang.t("Chat: forwarded code ") + code
+                            + Lang.t(" to Telegram"));
                     reply(listener, ar
-                            ? "حوّلت الكود للتليجرام: " + code
+                            ? "تم تحويل الكود إلى تيليجرام: " + code
                             : "Forwarded to Telegram: " + code, false);
                 } else {
                     AgentLog.append(ctx,
-                            "Chat: Telegram forward failed for code " + code);
+                            Lang.t("Chat: Telegram forward failed for code ") + code);
                     reply(listener, ar
-                            ? "فشل الإرسال للتليجرام — تحقق من التوكن ومعرّف المحادثة."
+                            ? "فشل الإرسال إلى تيليجرام — تحقق من الرمز ومعرّف المحادثة."
                             : "Telegram send failed — check the token and chat ID.",
                             false);
                 }
@@ -557,7 +557,7 @@ public final class AgentChat {
                                     MainActivity.agentStrongestRange();
                             if (saved.length() > 0) {
                                 AgentLog.append(ctx,
-                                        "Chat: strongest range (last loaded): "
+                                        Lang.t("Chat: strongest range (last loaded): ")
                                         + saved);
                                 reply(listener, ar
                                         ? "أقوى نطاق (آخر تحميل): " + saved
@@ -565,10 +565,10 @@ public final class AgentChat {
                                         false);
                             } else {
                                 AgentLog.append(ctx,
-                                        "Chat: strongest range — could not load");
+                                        Lang.t("Chat: strongest range — could not load"));
                                 reply(listener, ar
-                                        ? "ما قدرت أجيب النطاقات هسي — "
-                                        + "تحقق من الاتصال وحاول تاني."
+                                        ? "تعذّر جلب النطاقات الآن — "
+                                        + "تحقق من الاتصال وحاول مجددًا."
                                         : "Could not load ranges right now — "
                                         + "check the connection and try again.",
                                         false);
@@ -576,7 +576,7 @@ public final class AgentChat {
                             return;
                         }
                         StringBuilder en = new StringBuilder("Strongest now: ");
-                        StringBuilder arb = new StringBuilder("أقوى نطاق هسي: ");
+                        StringBuilder arb = new StringBuilder("أقوى نطاق الآن: ");
                         boolean needComma = false;
                         if (fFb.length() > 0) {
                             en.append("Facebook ").append(fFb)
@@ -595,7 +595,7 @@ public final class AgentChat {
                             arb.append("واتساب ").append(fWa)
                                     .append(" (").append(fWaHits).append(")");
                         }
-                        AgentLog.append(ctx, "Chat: strongest range — "
+                        AgentLog.append(ctx, Lang.t("Chat: strongest range — ")
                                 + en.toString());
                         reply(listener, ar ? arb.toString() : en.toString(),
                                 false);
@@ -657,7 +657,7 @@ public final class AgentChat {
                                 arb.append("واتساب ").append(fWa);
                             }
                         }
-                        AgentLog.append(ctx, "Chat: summary — "
+                        AgentLog.append(ctx, Lang.t("Chat: summary — ")
                                 + en.toString());
                         reply(listener, ar ? arb.toString() : en.toString(),
                                 false);
@@ -674,22 +674,21 @@ public final class AgentChat {
         boolean polling = MainActivity.agentPollActive();
         StringBuilder sb = new StringBuilder();
         sb.append(polling
-                ? "Poll: running every 8s — watching " + live + " number(s)"
-                : (live == 0 ? "Poll: idle — no numbers"
-                        : "Poll: idle — " + live + " number(s), all have codes"));
+                ? Lang.tf("Poll: running every 8s — watching %d number(s)", live)
+                : (live == 0 ? Lang.t("Poll: idle — no numbers")
+                        : Lang.tf("Poll: idle — %d number(s), all have codes", live)));
         List<OtpHistoryStore.Entry> hist = OtpHistoryStore.list(ctx);
         if (hist.isEmpty()) {
-            sb.append("\nLast code: none received yet");
+            sb.append(Lang.t("\nLast code: none received yet"));
         } else {
             OtpHistoryStore.Entry e = hist.get(0);
-            sb.append("\nLast code: ").append(e.code)
-                    .append(" for +").append(e.number)
-                    .append(" at ").append(fmtTime(e.timeMs));
+            sb.append(Lang.tf("\nLast code: %s for +%s at %s", e.code,
+                    e.number, fmtTime(e.timeMs)));
         }
         String range = MainActivity.agentStrongestRange();
-        sb.append("\nStrongest range: ")
-                .append(range.length() > 0 ? range : "not loaded yet");
-        sb.append("\nLive numbers: ").append(live);
+        sb.append(Lang.t("\nStrongest range: "))
+                .append(range.length() > 0 ? range : Lang.t("not loaded yet"));
+        sb.append(Lang.tf("\nLive numbers: %d", live));
         return sb.toString();
     }
 
@@ -698,12 +697,12 @@ public final class AgentChat {
         boolean polling = MainActivity.agentPollActive();
         StringBuilder sb = new StringBuilder();
         sb.append(polling
-                ? "الفحص: شغال كل 8 ثواني — براقب " + live + " أرقام"
-                : (live == 0 ? "الفحص: واقف — ما في أرقام"
-                        : "الفحص: واقف — " + live + " أرقام، كلها وصلها كود"));
+                ? "الفحص: يعمل كل 8 ثوانٍ — يراقب " + live + " أرقام"
+                : (live == 0 ? "الفحص: متوقف — لا توجد أرقام"
+                        : "الفحص: متوقف — " + live + " أرقام، وصل الكود إلى كل منها"));
         List<OtpHistoryStore.Entry> hist = OtpHistoryStore.list(ctx);
         if (hist.isEmpty()) {
-            sb.append("\nآخر كود: لسه ما وصل كود");
+            sb.append("\nآخر كود: لم يصل كود بعد");
         } else {
             OtpHistoryStore.Entry e = hist.get(0);
             sb.append("\nآخر كود: ").append(e.code)
@@ -712,7 +711,7 @@ public final class AgentChat {
         }
         String range = MainActivity.agentStrongestRange();
         sb.append("\nأقوى نطاق: ")
-                .append(range.length() > 0 ? range : "لسه ما تحمل");
+                .append(range.length() > 0 ? range : "لم يتم تحميله بعد");
         sb.append("\nالأرقام الحية: ").append(live);
         return sb.toString();
     }
@@ -761,10 +760,10 @@ public final class AgentChat {
     }
 
     private static String helpAr() {
-        return "أقدر أعمل: أجيب رقم، أحذف الرقم، أغيّر الرقم، أمسح "
-                + "التبويبات، أنسخ الكود، أحوّل الكود للتليجرام، أفتح "
-                + "نافذة فيسبوك، أوريك السجل، أقوى نطاق، كود الإيميل "
-                + "المؤقت، كود 2FA، ملخص، الحالة. كلمني بالعربي أو بالإنجليزي.";
+        return "يمكنني القيام بما يلي: إحضار رقم، حذف الرقم، تغيير الرقم، مسح "
+                + "التبويبات، نسخ الكود، تحويل الكود إلى تيليجرام، فتح "
+                + "نافذة فيسبوك، عرض السجل، أقوى نطاق، كود البريد "
+                + "المؤقت، كود 2FA، ملخص، الحالة. حدّثني بالعربية أو بالإنجليزية.";
     }
 
     private static String unknownEn() {
@@ -773,8 +772,8 @@ public final class AgentChat {
     }
 
     private static String unknownAr() {
-        return "لسه ما بقدر أعمل كده — جرّب: جيب رقم، انسخ الكود، "
-                + "وريني السجل، أقوى نطاق، ملخص، الحالة، مساعدة.";
+        return "لا يمكنني فعل ذلك بعد — جرّب: احصل على رقم، انسخ الكود، "
+                + "اعرض السجل، أقوى نطاق، ملخص، الحالة، مساعدة.";
     }
 
     private static String fmtTime(long ms) {
