@@ -848,23 +848,7 @@ jobs:
             adb pull /sdcard/ui-main-ar.xml ./ui-main-ar.xml || true
             adb shell screencap -p /sdcard/screen-main-ar.png
             adb pull /sdcard/screen-main-ar.png ./screen-main-ar.png || true
-            if ! grep -q 'احصل على رقم يدويًا' ui-main-ar.xml; then
-            echo "AR device locale did not apply — falling back to in-app Arabic button"
-            LINE=$(sed 's/></>\n</g' ui-main-ar.xml | grep 'text="TOOLS"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping Tools tab (AR fallback) at $X,$Y"; adb shell input tap $X $Y; sleep 4; else echo "Tools button not found"; fi
-            adb shell uiautomator dump /sdcard/ui-tools.xml || true; adb pull /sdcard/ui-tools.xml ./ui-tools.xml || true
-            LINE=$(sed 's/></>\n</g' ui-tools.xml | grep 'text="SETTINGS"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping Settings (AR fallback) at $X,$Y"; adb shell input tap $X $Y; sleep 3; else echo "Settings button not found"; fi
-            adb shell uiautomator dump /sdcard/ui-settings.xml || true; adb pull /sdcard/ui-settings.xml ./ui-settings.xml || true
-            LINE=$(sed 's/></>\n</g' ui-settings.xml | grep 'text="العربية"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping Arabic button (AR fallback) at $X,$Y"; adb shell input tap $X $Y; sleep 3; else echo "Settings button not found"; fi
-            sleep 3
-            adb shell am force-stop com.unlimitade.sumonarif || true
-            sleep 2
-            adb shell am start -n com.unlimitade.sumonarif/.MainActivity || true
-            sleep 20
-            adb shell uiautomator dump /sdcard/ui-main-ar.xml || true
-            adb pull /sdcard/ui-main-ar.xml ./ui-main-ar.xml || true
-            adb shell screencap -p /sdcard/screen-main-ar.png
-            adb pull /sdcard/screen-main-ar.png ./screen-main-ar.png || true
-            fi
+            grep -q 'احصل على رقم يدويًا' ui-main-ar.xml || { echo "AR device locale did not apply — falling back to in-app Arabic button"; LINE=$(sed 's/></>\n</g' ui-main-ar.xml | grep 'text="TOOLS"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping Tools tab (AR fallback) at $X,$Y"; adb shell input tap $X $Y; sleep 4; else echo "Tools button not found"; fi; adb shell uiautomator dump /sdcard/ui-tools.xml || true; adb pull /sdcard/ui-tools.xml ./ui-tools.xml || true; LINE=$(sed 's/></>\n</g' ui-tools.xml | grep 'text="SETTINGS"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping Settings (AR fallback) at $X,$Y"; adb shell input tap $X $Y; sleep 3; else echo "Settings button not found"; fi; adb shell uiautomator dump /sdcard/ui-settings.xml || true; adb pull /sdcard/ui-settings.xml ./ui-settings.xml || true; LINE=$(sed 's/></>\n</g' ui-settings.xml | grep 'text="العربية"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping Arabic button (AR fallback) at $X,$Y"; adb shell input tap $X $Y; sleep 3; else echo "Settings button not found"; fi; sleep 3; adb shell am force-stop com.unlimitade.sumonarif || true; sleep 2; adb shell am start -n com.unlimitade.sumonarif/.MainActivity || true; sleep 20; adb shell uiautomator dump /sdcard/ui-main-ar.xml || true; adb pull /sdcard/ui-main-ar.xml ./ui-main-ar.xml || true; adb shell screencap -p /sdcard/screen-main-ar.png; adb pull /sdcard/screen-main-ar.png ./screen-main-ar.png || true; }
             : > screen-results-ar.txt
             grep -q 'احصل على رقم يدويًا' ui-main-ar.xml && grep -q 'الأرقام' ui-main-ar.xml && grep -q 'الأدوات' ui-main-ar.xml && grep -q 'النوافذ العائمة' ui-main-ar.xml && echo "OK ArMain" >> screen-results-ar.txt || echo "FAIL ArMain" >> screen-results-ar.txt
             grep -q 'GET NUMBER MANUALLY' ui-main-ar.xml && echo "FAIL ArMainEnglishLeft" >> screen-results-ar.txt || echo "OK ArMainNoEnglish" >> screen-results-ar.txt
