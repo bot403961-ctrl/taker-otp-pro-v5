@@ -45,7 +45,6 @@ public class WhatsAppActivity extends Activity {
 
     private TextView ipView;
     private TextView proxyStateView;
-    private Button proxyToggleBtn;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -73,6 +72,7 @@ public class WhatsAppActivity extends Activity {
         ipRow.setGravity(Gravity.CENTER_HORIZONTAL);
         Button refreshBtn = UiKit.pillButton(this,
                 Lang.get(this, "refresh"), UiKit.BLUE, 0xFFFFFFFF);
+        UiKit.setIcon(refreshBtn, this, "refresh", 0xFFFFFFFF);
         refreshBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -82,23 +82,19 @@ public class WhatsAppActivity extends Activity {
         ipRow.addView(refreshBtn);
         root.addView(ipRow);
 
-        // ---- Proxy: state + on/off + settings ----
+        // ---- Proxy: state (read-only here) + settings ----
+        // 6.1.4: the on/off switch lives ONLY in Settings —
+        // one place per setting, no duplicates.
         root.addView(UiKit.label(this, Lang.get(this, "proxy")));
         proxyStateView = UiKit.body(this, "");
         root.addView(proxyStateView);
         LinearLayout proxyRow = UiKit.row(this);
         proxyRow.setGravity(Gravity.CENTER_HORIZONTAL);
-        proxyToggleBtn = UiKit.pillButton(this, "",
-                Theme.chipOff(this), Theme.ink(this));
-        proxyToggleBtn.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                toggleProxy();
-            }
-        });
         Button proxySettingsBtn = UiKit.pillButton(this,
                 Lang.get(this, "wa_proxy_settings"),
                 Theme.chipOff(this), Theme.ink(this));
+        UiKit.setIcon(proxySettingsBtn, this, "gear", Theme.ink(this));
+        proxySettingsBtn.setBackground(UiKit.flatBg(this));
         proxySettingsBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -106,7 +102,6 @@ public class WhatsAppActivity extends Activity {
                         SettingsActivity.class));
             }
         });
-        proxyRow.addView(proxyToggleBtn);
         proxyRow.addView(proxySettingsBtn);
         root.addView(proxyRow);
         refreshProxyState();
@@ -117,6 +112,7 @@ public class WhatsAppActivity extends Activity {
         toolsRow.setGravity(Gravity.CENTER_HORIZONTAL);
         Button checkBtn = UiKit.pillButton(this,
                 Lang.get(this, "check_numbers"), UiKit.BLUE, 0xFFFFFFFF);
+        UiKit.setIcon(checkBtn, this, "search", 0xFFFFFFFF);
         checkBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -127,6 +123,8 @@ public class WhatsAppActivity extends Activity {
         Button webBtn = UiKit.pillButton(this,
                 Lang.get(this, "wa_open_web"),
                 Theme.chipOff(this), Theme.ink(this));
+        UiKit.setIcon(webBtn, this, "globe", Theme.ink(this));
+        webBtn.setBackground(UiKit.flatBg(this));
         webBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -138,18 +136,14 @@ public class WhatsAppActivity extends Activity {
         root.addView(toolsRow);
 
         Button backBtn = UiKit.iconButton(this, Lang.get(this, "back"),
-                Theme.chipOff(this), Theme.ink(this), "back", Theme.ink(this));
+                0, Theme.ink(this), "back", Theme.ink(this));
         backBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 finish();
             }
         });
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT);
-        lp.setMargins(0, UiKit.dp(this, 12), 0, 0);
-        backBtn.setLayoutParams(lp);
+        UiKit.smallCenter(backBtn, this);
         root.addView(backBtn);
 
         fetchIp();
@@ -217,19 +211,6 @@ public class WhatsAppActivity extends Activity {
             state = Lang.get(this, "wa_no_proxy");
         }
         proxyStateView.setText(state);
-        proxyToggleBtn.setText(en
-                ? Lang.get(this, "proxy_enabled")
-                : Lang.get(this, "proxy_disabled"));
-    }
-
-    private void toggleProxy() {
-        boolean en = !ProxyPrefs.enabled(this);
-        ProxyPrefs.save(this, en,
-                ProxyPrefs.host(this), ProxyPrefs.port(this),
-                ProxyPrefs.user(this), ProxyPrefs.pass(this),
-                ProxyPrefs.type(this));
-        refreshProxyState();
-        fetchIp();
     }
 
     /** WhatsApp Web floating window (link an existing account — the user
