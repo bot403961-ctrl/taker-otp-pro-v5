@@ -878,6 +878,25 @@ jobs:
             # float test below starts on the main screen.
             adb shell input keyevent 4; sleep 1
             for i in 1 2 3 4 5 6; do rm -f ui-main.xml; adb shell uiautomator dump /sdcard/ui-main.xml || true; adb pull /sdcard/ui-main.xml ./ui-main.xml || true; grep -q 'GET NUMBER MANUALLY' ui-main.xml && break; adb shell input keyevent 4; sleep 1; done
+            # ---------- WhatsApp tools window (6.1.3) ----------
+            # Tools hub -> "أدوات واتساب": ban warning + honest
+            # no-registration note + live IP + proxy state must all be
+            # visible. No proxy is set in the emulator, so the IP
+            # shown is the direct IP and the window must say so.
+            adb shell uiautomator dump /sdcard/ui-tools.xml || true; adb pull /sdcard/ui-tools.xml ./ui-tools.xml || true
+            grep -q 'text="CONSOLE"' ui-tools.xml 2>/dev/null || { for i in 1 2 3 4 5 6; do rm -f ui-main.xml; adb shell uiautomator dump /sdcard/ui-main.xml || true; adb pull /sdcard/ui-main.xml ./ui-main.xml || true; grep -q 'GET NUMBER MANUALLY' ui-main.xml && break; adb shell input keyevent 4; sleep 1; done; grep -q 'GET NUMBER MANUALLY' ui-main.xml || { adb shell am start -n com.unlimitade.sumonarif/.MainActivity; sleep 3; adb shell uiautomator dump /sdcard/ui-main.xml || true; adb pull /sdcard/ui-main.xml ./ui-main.xml || true; }; LINE=$(sed 's/></>\n</g' ui-main.xml | grep 'text="TOOLS"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); adb shell input tap $X $Y; sleep 3; fi; }
+            adb shell uiautomator dump /sdcard/ui-tools.xml || true; adb pull /sdcard/ui-tools.xml ./ui-tools.xml || true
+            LINE=$(sed 's/></>\n</g' ui-tools.xml | grep 'text="أدوات واتساب"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping WhatsApp Tools at $X,$Y"; adb shell input tap $X $Y; sleep 3; else echo "FAIL WhatsAppTools button"; echo "FAIL WhatsAppTools button" >> screen-results.txt; fi
+            adb shell uiautomator dump /sdcard/ui-watools.xml || true; adb pull /sdcard/ui-watools.xml ./ui-watools.xml || true; grep -q 'أدوات واتساب' ui-watools.xml && grep -q 'قد يحظرها واتساب' ui-watools.xml && grep -q 'لا يمكن لهذا التطبيق تسجيل حساب واتساب' ui-watools.xml && grep -q 'عنوان IP الحالي' ui-watools.xml && grep -q 'لا يوجد بروكسي' ui-watools.xml && echo "OK WhatsAppTools" >> screen-results.txt || echo "FAIL WhatsAppTools" >> screen-results.txt
+            adb shell screencap -p /sdcard/screen-watools.png; adb pull /sdcard/screen-watools.png ./screen-watools.png || true
+            # Live IP: ipify through the (unset) proxy = direct IP.
+            sleep 8; adb shell uiautomator dump /sdcard/ui-watools-ip.xml || true; adb pull /sdcard/ui-watools-ip.xml ./ui-watools-ip.xml || true
+            adb shell screencap -p /sdcard/screen-watools-ip.png; adb pull /sdcard/screen-watools-ip.png ./screen-watools-ip.png || true
+            grep -Eq '[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+' ui-watools-ip.xml && grep -q 'عنوانك الحقيقي' ui-watools-ip.xml && echo "OK WhatsAppToolsIP" >> screen-results.txt || echo "FAIL WhatsAppToolsIP" >> screen-results.txt
+            # Back to the hub, then walk BACK to Main so the WhatsApp
+            # float test below starts on the main screen.
+            adb shell input keyevent 4; sleep 2
+            for i in 1 2 3 4 5 6; do rm -f ui-main.xml; adb shell uiautomator dump /sdcard/ui-main.xml || true; adb pull /sdcard/ui-main.xml ./ui-main.xml || true; grep -q 'GET NUMBER MANUALLY' ui-main.xml && break; adb shell input keyevent 4; sleep 1; done
             # ---------- WhatsApp floating window (6.1.3) ----------
             # Sixth button in the floating row (content-desc
             # float_whatsapp): real WhatsApp Web in a floating window.
@@ -964,6 +983,8 @@ jobs:
             adb shell screencap -p /sdcard/screen-main-ar.png
             adb pull /sdcard/screen-main-ar.png ./screen-main-ar.png || true
             grep -q 'احصل على رقم يدويًا' ui-main-ar.xml || { echo "AR device locale did not apply — falling back to in-app Arabic button"; LINE=$(sed 's/></>\n</g' ui-main-ar.xml | grep 'text="TOOLS"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping Tools tab (AR fallback) at $X,$Y"; adb shell input tap $X $Y; sleep 4; else echo "Tools button not found"; fi; adb shell uiautomator dump /sdcard/ui-tools.xml || true; adb pull /sdcard/ui-tools.xml ./ui-tools.xml || true; LINE=$(sed 's/></>\n</g' ui-tools.xml | grep 'text="SETTINGS"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping Settings (AR fallback) at $X,$Y"; adb shell input tap $X $Y; sleep 3; else echo "Settings button not found"; fi; adb shell uiautomator dump /sdcard/ui-settings.xml || true; adb pull /sdcard/ui-settings.xml ./ui-settings.xml || true; LINE=$(sed 's/></>\n</g' ui-settings.xml | grep 'text="العربية"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping Arabic button (AR fallback) at $X,$Y"; adb shell input tap $X $Y; sleep 3; else echo "Settings button not found"; fi; sleep 3; adb shell am force-stop com.unlimitade.sumonarif || true; sleep 2; adb shell am start -n com.unlimitade.sumonarif/.MainActivity || true; sleep 20; adb shell uiautomator dump /sdcard/ui-main-ar.xml || true; adb pull /sdcard/ui-main-ar.xml ./ui-main-ar.xml || true; adb shell screencap -p /sdcard/screen-main-ar.png; adb pull /sdcard/screen-main-ar.png ./screen-main-ar.png || true; }
+            # Proxy type pills are below the fold — scroll, re-dump, check SOCKS5.
+            adb shell input swipe 540 1800 540 600 400; sleep 1; adb shell uiautomator dump /sdcard/ui-settings.xml || true; adb pull /sdcard/ui-settings.xml ./ui-settings.xml || true; grep -q 'SOCKS5' ui-settings.xml && echo "OK ProxyType" >> screen-results.txt || echo "FAIL ProxyType" >> screen-results.txt
             : > screen-results-ar.txt
             grep -q 'احصل على رقم يدويًا' ui-main-ar.xml && grep -q 'الأرقام' ui-main-ar.xml && grep -q 'الأدوات' ui-main-ar.xml && grep -q 'النوافذ العائمة' ui-main-ar.xml && echo "OK ArMain" >> screen-results-ar.txt || echo "FAIL ArMain" >> screen-results-ar.txt
             grep -q 'GET NUMBER MANUALLY' ui-main-ar.xml && echo "FAIL ArMainEnglishLeft" >> screen-results-ar.txt || echo "OK ArMainNoEnglish" >> screen-results-ar.txt
@@ -1497,7 +1518,8 @@ jobs:
                           "OK TempMailSitesBack",
                           "OK WhatsAppFloat", "OK UpdateNotice", "OK UpdatePatch",
                           "OK UpdateNoticeAr", "OK DarkToggleAr", "OK LightToggleAr",
-                          "OK CheckOpen", "OK CheckDone", "OK CheckSave"]
+                          "OK CheckOpen", "OK CheckDone", "OK CheckSave",
+                          "OK WhatsAppTools", "OK WhatsAppToolsIP", "OK ProxyType"]
               for m in required:
                   note(m in res2, f"Automation marker present: {m}")
               if "FAIL AgentWatchNoFeed" not in res2:
@@ -1563,6 +1585,10 @@ jobs:
             ui-check-done.xml
             screen-check-save.png
             ui-check-save.xml
+            screen-watools.png
+            ui-watools.xml
+            screen-watools-ip.png
+            ui-watools-ip.xml
             screen-fbtab.png
             ui-fbtab.xml
             screen-fbtab-ar.png
