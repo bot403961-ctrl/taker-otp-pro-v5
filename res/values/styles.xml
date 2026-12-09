@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- TAKER Vault 6.1.3: app theme + short fade transitions between screens.
+     The colors are still set in code per screen (Theme.*); this theme only
+     carries the window animations so every screen change fades smoothly. -->
+<resources>
+    <style name="TakerTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowAnimationStyle">@style/TakerAnim</item>
+    </style>
+    <style name="TakerAnim" parent="@android:style/Animation.Activity">
+        <item name="android:activityOpenEnterAnimation">@anim/taker_fade_in</item>
+        <item name="android:activityOpenExitAnimation">@anim/taker_fade_out</item>
+        <item name="android:activityCloseEnterAnimation">@anim/taker_fade_in</item>
+        <item name="android:activityCloseExitAnimation">@anim/taker_fade_out</item>
+    </style>
+</resources>
