@@ -16,23 +16,11 @@ public final class NumTools {
     public static final String PREFS = "taker_tools_num";
 
     private static final String KEY_CONSOLE_PREFIX = "console_prefix";
-    private static final String KEY_AUTO_NUM = "auto_num";
 
     private NumTools() {}
 
     private static SharedPreferences prefs(Context ctx) {
         return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-    }
-
-    /** (21) Auto Num opt-in. OFF by default — the user must turn it on. */
-    public static boolean autoNumOn(Context ctx) {
-        if (ctx == null) return false;
-        return prefs(ctx).getBoolean(KEY_AUTO_NUM, false);
-    }
-
-    public static void setAutoNum(Context ctx, boolean on) {
-        if (ctx == null) return;
-        prefs(ctx).edit().putBoolean(KEY_AUTO_NUM, on).apply();
     }
 
     /** (28/29) Range prefix picked in the console (tap a range or type
