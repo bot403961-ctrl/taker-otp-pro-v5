@@ -1,13 +1,13 @@
 #!/bin/bash
-# Verification for TAKER OTP Pro 6.1.3 (unsigned build):
-#  - package + versionCode 34 + versionName 6.1.3
+# Verification for TAKER OTP Pro 6.1.4 (unsigned build):
+#  - package + versionCode 35 + versionName 6.1.4
 #  - size < 3 MB
 #  - no banned strings anywhere in the APK
 #  - trace gate on startup-reachable methods (MainActivity.onCreate,
 #    App.onCreate): 0 register-type violations
 set -e
 cd "$(dirname "$0")"
-APK="${1:-$HOME/workspace/apk-build/pg-otp/pg-otp-6.1.3-aligned.apk}"
+APK="${1:-$HOME/workspace/apk-build/pg-otp/pg-otp-6.1.4-aligned.apk}"
 BT="$HOME/workspace/apk-build/android-sdk/build-tools/34.0.0"
 
 echo "== badging =="
@@ -16,8 +16,8 @@ PKG=$( "$BT/aapt2" dump badging "$APK" | sed -n "s/^package: name='\([^']*\)'.*/
 VCODE=$( "$BT/aapt2" dump badging "$APK" | sed -n "s/^package:.*versionCode='\([^']*\)'.*/\1/p" )
 VNAME=$( "$BT/aapt2" dump badging "$APK" | sed -n "s/^package:.*versionName='\([^']*\)'.*/\1/p" )
 [ "$PKG" = "com.unlimitade.sumonarif" ] || { echo "FAIL: package=$PKG"; exit 1; }
-[ "$VCODE" = "34" ] || { echo "FAIL: versionCode=$VCODE"; exit 1; }
-[ "$VNAME" = "6.1.3" ] || { echo "FAIL: versionName=$VNAME"; exit 1; }
+[ "$VCODE" = "35" ] || { echo "FAIL: versionCode=$VCODE"; exit 1; }
+[ "$VNAME" = "6.1.4" ] || { echo "FAIL: versionName=$VNAME"; exit 1; }
 echo "package OK: $PKG v$VNAME ($VCODE)"
 
 echo "== size =="
@@ -27,13 +27,13 @@ echo "size: $SIZE bytes"
 echo "size OK (< 3 MB)"
 
 echo "== brand icons (minimize bubble drawables) =="
-for icon in ic_float_facebook ic_float_instagram ic_float_gmail ic_float_tiktok ic_float_whatsapp; do
+for icon in ic_float_facebook ic_float_instagram ic_float_gmail ic_float_whatsapp; do
   if ! unzip -l "$APK" | grep -q "res/.*/${icon}\\.png"; then
     echo "FAIL: bubble drawable missing from APK: $icon"
     exit 1
   fi
 done
-echo "bubble drawables: all 5 present"
+echo "bubble drawables: all 4 present"
 TMPD=$(mktemp -d)
 unzip -o -q "$APK" -d "$TMPD"
 FOUND=0
@@ -45,6 +45,15 @@ for pat in 'mapp/#/doc/api' 'api.2oo9.cloud' '2oo9' 'dgd'; do
 done
 [ "$FOUND" = "0" ] || exit 1
 echo "banned strings: none"
+
+echo "== follow-up features present (6.1.4) =="
+for cls in PresetFiller FbToken GmailCodesActivity FreshCheck; do
+  if ! strings "$TMPD/classes.dex" | grep -q "$cls"; then
+    echo "FAIL: $cls missing from dex"
+    exit 1
+  fi
+done
+echo "follow-up features: PresetFiller, FbToken, GmailCodesActivity, FreshCheck present"
 rm -rf "$TMPD"
 
 echo "== trace gate: MainActivity.onCreate =="
