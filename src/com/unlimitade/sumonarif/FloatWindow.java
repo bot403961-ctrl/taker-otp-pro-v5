@@ -26,9 +26,11 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import java.text.SimpleDateFormat;
-import java.util.Date;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * One floating window: a WebView inside a system overlay window.
@@ -59,7 +61,6 @@ public class FloatWindow {
 
     /** Special start URL for the Temp Mail window: open the local
      *  list of the temp-mail services instead of a real site. */
-    public static final String TEMPMAIL_LIST_URL = "taker://tempmail";
 
     private static final String FB_URL = "https://m.facebook.com";
     /** Same store as FbToolsActivity — sets saved from a floating
@@ -105,6 +106,11 @@ public class FloatWindow {
     private boolean desktopOn;
     private Button desktopBtn;
 
+    // 6.1.4 auto-TOTP throttle: the code is copied at most once per
+    // 30s step, so a reloaded challenge page never spams the clipboard.
+    private long lastAutoTotpMs = 0;
+    private String lastAutoTotpCode = "";
+
     // Fullscreen video support (e.g. YouTube): a separate fullscreen overlay.
     private View fullscreenView;
     private WindowManager.LayoutParams fullscreenParams;
@@ -121,7 +127,6 @@ public class FloatWindow {
 
     /** True while the Temp Mail list page (a local page, not a URL)
      *  is showing — saved as the sentinel, never as a data: URL. */
-    private boolean showingList = false;
 
     public FloatWindow(Context ctx, WindowManager wm, int id,
                        String title, String url, Listener listener) {
@@ -173,7 +178,6 @@ public class FloatWindow {
         if ("WhatsApp".equals(title)) return "واتساب";
         if ("Instagram".equals(title)) return "إنستغرام";
         if ("Gmail".equals(title)) return "جيميل";
-        if ("TikTok".equals(title)) return "تيك توك";
         return null;
     }
 
@@ -183,7 +187,6 @@ public class FloatWindow {
         if ("WhatsApp".equals(title)) return "ic_float_whatsapp";
         if ("Instagram".equals(title)) return "ic_float_instagram";
         if ("Gmail".equals(title)) return "ic_float_gmail";
-        if ("TikTok".equals(title)) return "ic_float_tiktok";
         return null;
     }
 
@@ -220,11 +223,7 @@ public class FloatWindow {
             e.putInt(key + "_by", bubbleParams.y);
         }
         String cur = null;
-        if (showingList) {
-            // The list page is local, not a URL — reopening must
-            // show the list again, never a data: URL.
-            cur = TEMPMAIL_LIST_URL;
-        } else if (webView != null && webView.getUrl() != null) {
+        if (webView != null && webView.getUrl() != null) {
             cur = webView.getUrl();
         }
         if (cur == null || cur.isEmpty()) cur = startUrl;
@@ -304,36 +303,13 @@ public class FloatWindow {
         TextView titleView = new TextView(ctx);
         titleView.setText(title);
         titleView.setTextColor(INK);
-        titleView.setTextSize(15);
+        titleView.setTextSize(14);
         titleView.setTypeface(Typeface.DEFAULT_BOLD);
         titleView.setSingleLine(true);
         LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         titleView.setLayoutParams(titleLp);
         header.addView(titleView);
-
-        // Temp Mail window: a small "Sites" button back to the
-        // services list, so he is never stuck on one site.
-        if ("Temp Mail".equals(title)) {
-            Button sitesBtn = new Button(ctx);
-            sitesBtn.setText(Lang.t("Sites"));
-            sitesBtn.setTextSize(12);
-            sitesBtn.setTextColor(MUTED);
-            sitesBtn.setBackgroundColor(0x00000000);
-            sitesBtn.setMinWidth(0);
-            sitesBtn.setMinimumWidth(0);
-            sitesBtn.setCompoundDrawables(
-                    Icons.drawable(ctx, "list", MUTED, 12),
-                    null, null, null);
-            sitesBtn.setCompoundDrawablePadding(dp(4));
-            sitesBtn.setPadding(dp(6), 0, dp(6), 0);
-            sitesBtn.setLayoutParams(new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT, dp(44)));
-            sitesBtn.setOnClickListener(new View.OnClickListener() {
-                @Override public void onClick(View v) { showSiteList(); }
-            });
-            header.addView(sitesBtn);
-        }
 
         Button minBtn = new Button(ctx);
         minBtn.setText("\u2212"); // minus = minimize
@@ -389,43 +365,32 @@ public class FloatWindow {
         });
         root.addView(header);
 
-        // ---- Tools toolbar (6.1.1): small real buttons for what this
-        // service needs, inside the window itself. Swipeable when the
-        // window is narrow. Facebook: cookies / UID / device / desktop
-        // / TOTP. Gmail, Instagram, TikTok, WhatsApp: reload + desktop
-        // mode. Temp Mail: reload. ----
-        // ---- Tools toolbar (6.1.1): small real buttons for what this
-        // service needs, inside the window itself. Wrapping grid (2 per
-        // row) — never a scroll strip cut off at the window edge.
-        // Facebook: cookies / UID / device / desktop / TOTP. Gmail,
-        // Instagram, TikTok, WhatsApp: reload + desktop mode.
-        // Temp Mail: reload. ----
+        // ---- Tools toolbar (6.1.1, redesigned 6.1.4): small narrow
+        // buttons in ONE horizontal row, each with a small real icon
+        // beside its short name. Facebook has exactly 4: cookies
+        // (read cookies), ID (copy UID), PC (desktop mode), TOTP.
+        // No Save Cookies button — the session saves itself
+        // automatically (see autoSaveFbCookies). No Device Info
+        // button at all. Other services: reload + desktop (+ WhatsApp
+        // tools). ----
         // 6.1.3: WhatsApp Web shows its link/QR page only to a
         // desktop browser — a mobile UA gets the "download the app"
         // page instead. So WhatsApp starts in desktop mode (the user
-        // can still switch it off with the Desktop Mode button).
+        // can still switch it off with the PC button).
         desktopOn = prefs().getBoolean(key + "_desktop",
                 "WhatsApp".equals(title));
         java.util.ArrayList<Button> toolBtns =
                 new java.util.ArrayList<Button>();
         if ("Facebook".equals(title)) {
-            toolBtns.add(toolBtn(Lang.t("Save Cookies"), "cookie",
-                    new View.OnClickListener() {
-                        @Override public void onClick(View v) { saveFbCookies(); }
-                    }));
-            toolBtns.add(toolBtn(Lang.t("Read Cookies"), "eye",
+            toolBtns.add(toolBtn("cookies", "cookie",
                     new View.OnClickListener() {
                         @Override public void onClick(View v) { readFbCookies(); }
                     }));
-            toolBtns.add(toolBtn(Lang.t("Copy UID"), "link",
+            toolBtns.add(toolBtn("ID", "link",
                     new View.OnClickListener() {
                         @Override public void onClick(View v) { copyFbUid(); }
                     }));
-            toolBtns.add(toolBtn(Lang.t("Copy Device Info"), "info",
-                    new View.OnClickListener() {
-                        @Override public void onClick(View v) { copyDeviceInfo(); }
-                    }));
-            desktopBtn = toolBtn(Lang.t("Desktop Mode"), "globe",
+            desktopBtn = toolBtn("PC", "globe",
                     new View.OnClickListener() {
                         @Override public void onClick(View v) { toggleDesktop(); }
                     });
@@ -444,7 +409,7 @@ public class FloatWindow {
                     new View.OnClickListener() {
                         @Override public void onClick(View v) { reloadWindow(); }
                     }));
-            desktopBtn = toolBtn(Lang.t("Desktop Mode"), "globe",
+            desktopBtn = toolBtn("PC", "globe",
                     new View.OnClickListener() {
                         @Override public void onClick(View v) { toggleDesktop(); }
                     });
@@ -458,35 +423,33 @@ public class FloatWindow {
                         }));
             }
         }
+        // 6.1.4: BACKUP Fill button — EVERY floating window gets it.
+        // Press it yourself and it fills your saved Signup Preset
+        // into the open signup form (never OTP codes, never login
+        // forms, never clicks submit). It never runs on its own.
+        toolBtns.add(toolBtn(Lang.t("Fill"), "edit",
+                new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        PresetFiller.fillOnUserPress(ctx, webView);
+                    }
+                }));
         paintDesktopBtn();
-        LinearLayout toolsGrid = new LinearLayout(ctx);
-        toolsGrid.setOrientation(LinearLayout.VERTICAL);
-        toolsGrid.setBackgroundColor(HEADER_BG);
-        toolsGrid.setPadding(dp(8), dp(3), dp(8), dp(3));
-        for (int i = 0; i < toolBtns.size(); i += 2) {
-            LinearLayout tr = new LinearLayout(ctx);
-            tr.setOrientation(LinearLayout.HORIZONTAL);
-            tr.setGravity(Gravity.CENTER_VERTICAL);
-            tr.setPadding(0, 0, 0, dp(3));
-            for (int j = i; j < Math.min(i + 2, toolBtns.size()); j++) {
-                Button tb = toolBtns.get(j);
-                LinearLayout.LayoutParams tlp =
-                        new LinearLayout.LayoutParams(
-                                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-                tlp.setMargins(0, 0, dp(4), 0);
-                tb.setLayoutParams(tlp);
-                tr.addView(tb);
-            }
-            toolsGrid.addView(tr);
+        LinearLayout toolsRow = new LinearLayout(ctx);
+        toolsRow.setOrientation(LinearLayout.HORIZONTAL);
+        toolsRow.setGravity(Gravity.CENTER_HORIZONTAL);
+        toolsRow.setBackgroundColor(HEADER_BG);
+        toolsRow.setPadding(dp(8), dp(3), dp(8), dp(3));
+        for (int i = 0; i < toolBtns.size(); i++) {
+            toolsRow.addView(toolBtns.get(i));
         }
-        root.addView(toolsGrid);
+        root.addView(toolsRow);
 
         // ---- Loading indicator: visible while the page loads, so the
         // window is never a silent white box. ----
         loadingView = new TextView(ctx);
         loadingView.setText(Lang.t("Loading..."));
         loadingView.setTextColor(MUTED);
-        loadingView.setTextSize(13);
+        loadingView.setTextSize(10);
         loadingView.setGravity(Gravity.CENTER);
         loadingView.setBackgroundColor(WHITE);
         loadingView.setPadding(0, dp(4), 0, dp(4));
@@ -516,11 +479,6 @@ public class FloatWindow {
             public void onPageStarted(WebView view, String u, Bitmap favicon) {
                 super.onPageStarted(view, u, favicon);
                 scrollRestored = false;
-                // The list page is local (data:/about:blank) — any
-                // other URL is a real site opened from the list.
-                showingList = (u == null || u.startsWith("data:")
-                        || "about:blank".equals(u)
-                        || TEMPMAIL_LIST_URL.equals(u));
                 if (loadingView != null) {
                     loadingView.setVisibility(View.VISIBLE);
                 }
@@ -548,6 +506,13 @@ public class FloatWindow {
                     }, 300);
                 }
                 saveState();
+                // 6.1.4: Facebook only — the session saves itself
+                // when a page finishes, and a 2FA challenge page
+                // triggers the automatic TOTP copy (never typed in).
+                if ("Facebook".equals(title) && u != null) {
+                    autoSaveFbCookies();
+                    autoTotpIfChallenge(u);
+                }
             }
 
             // API < 23: main-frame errors only.
@@ -618,7 +583,7 @@ public class FloatWindow {
 
         Button retryBtn = new Button(ctx);
         retryBtn.setText(Lang.t("Retry"));
-        retryBtn.setTextSize(15);
+        retryBtn.setTextSize(10);
         retryBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -687,11 +652,15 @@ public class FloatWindow {
         }
     }
 
-    /** One small compact tool button for the in-window toolbar. */
+    /** One small narrow tool button for the in-window toolbar:
+     *  small real icon beside the short name (6.1.4). */
     private Button toolBtn(String label, String iconKind,
                            View.OnClickListener onClick) {
         Button b = UiKit.pillButton(ctx, label, Theme.chipOff(ctx), INK);
-        UiKit.setIcon(b, ctx, iconKind, INK, 12);
+        b.setBackground(UiKit.flatBg(ctx));
+        b.setTextSize(10);
+        b.setPadding(dp(6), dp(4), dp(6), dp(4));
+        UiKit.setIcon(b, ctx, iconKind, INK, 11);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -703,8 +672,7 @@ public class FloatWindow {
 
     private void reloadWindow() {
         if (webView == null) return;
-        if (showingList) showSiteList();
-        else webView.reload();
+        webView.reload();
     }
 
     private void toggleDesktop() {
@@ -720,13 +688,15 @@ public class FloatWindow {
 
     private void paintDesktopBtn() {
         if (desktopBtn == null) return;
-        desktopBtn.setText(desktopOn ? Lang.t("Desktop Mode: ON") : Lang.t("Desktop Mode: OFF"));
+        // 6.1.4: the label stays the short name "PC" — the state
+        // shows only in the button colour (blue = on).
+        desktopBtn.setText("PC");
         desktopBtn.setBackground(desktopOn
                 ? UiKit.pillBg(ctx, UiKit.BLUE)
                 : UiKit.pillBg(ctx, Theme.chipOff(ctx)));
         desktopBtn.setTextColor(desktopOn ? 0xFFFFFFFF : INK);
         UiKit.setIcon(desktopBtn, ctx, "globe",
-                desktopOn ? 0xFFFFFFFF : INK, 12);
+                desktopOn ? 0xFFFFFFFF : INK, 11);
     }
 
     /** Raw cookie header for m.facebook.com, or "" when not logged in. */
@@ -739,19 +709,91 @@ public class FloatWindow {
         }
     }
 
-    /** Save this window's Facebook cookies under an auto name
-     *  (same store as Facebook Tools, so the set shows up there). */
-    private void saveFbCookies() {
+    /** 6.1.4: the Facebook session saves ITSELF — there is no Save
+     *  button anymore. Whenever a Facebook page finishes loading and
+     *  the user is logged in (c_user cookie present), the cookie set
+     *  is stored under "Facebook <uid>" (same store as Facebook
+     *  Tools, so it shows up there for restore). It is saved only
+     *  when the cookies actually changed since the last auto-save,
+     *  so the list never fills with duplicates. Silent — no toast
+     *  on every page load. */
+    private void autoSaveFbCookies() {
         String c = fbCookies();
-        if (c.length() == 0) {
-            UiKit.toastLong(ctx, Lang.t("No Facebook cookies — log in to Facebook first"));
+        if (c.length() == 0) return;
+        String uid = null;
+        for (String part : c.split(";")) {
+            String p = part.trim();
+            if (p.startsWith("c_user=")) {
+                uid = p.substring("c_user=".length()).trim();
+                break;
+            }
+        }
+        if (uid == null || uid.length() == 0) return; // not logged in
+        SharedPreferences p = ctx.getSharedPreferences(
+                TOOLS_PREFS, Context.MODE_PRIVATE);
+        String last = p.getString("auto_cookie_last", "");
+        if (c.equals(last)) return; // unchanged — nothing new to save
+        p.edit().putString("cookie_Facebook " + uid, c)
+                .putString("auto_cookie_last", c).apply();
+    }
+
+    /** 6.1.4: when Facebook asks for a 2FA code (checkpoint / two
+     *  factor page), generate the TOTP code from the saved secret
+     *  and copy it to the clipboard automatically — he pastes it
+     *  himself. The code is NEVER typed into the page: no JavaScript
+     *  is ever injected into a login page. At most once per 30s step,
+     *  and only when a secret is actually saved. */
+    private void autoTotpIfChallenge(String url) {
+        String low = url.toLowerCase(Locale.US);
+        if (!low.contains("checkpoint")
+                && !low.contains("two_factor")
+                && !low.contains("twofactor")) {
             return;
         }
-        String name = "Facebook " + new SimpleDateFormat(
-                "yyyy-MM-dd HH:mm", Locale.US).format(new Date());
-        ctx.getSharedPreferences(TOOLS_PREFS, Context.MODE_PRIVATE)
-                .edit().putString("cookie_" + name, c).apply();
-        UiKit.toast(ctx, Lang.t("Cookie set saved: ") + name);
+        String[] totp = savedTotpSecret();
+        if (totp == null) {
+            UiKit.toastLong(ctx, Lang.t(
+                    "No saved 2FA secret — save one in Authenticator first"));
+            return;
+        }
+        long now = System.currentTimeMillis();
+        String code = Totp.code(totp[1], now);
+        if (code.length() == 0) return;
+        if (code.equals(lastAutoTotpCode)
+                && now - lastAutoTotpMs < 30000) {
+            return; // same step already copied
+        }
+        lastAutoTotpMs = now;
+        lastAutoTotpCode = code;
+        UiKit.copyText(ctx, code,
+                Lang.t("TOTP code copied — paste it yourself"));
+    }
+
+    /** Saved 2FA secret, preferring one labelled Facebook (same
+     *  store TotpActivity uses: "taker_tools_web", "totp_<label>"). */
+    private String[] savedTotpSecret() {
+        SharedPreferences p = ctx.getSharedPreferences(
+                TOOLS_PREFS, Context.MODE_PRIVATE);
+        Map<String, ?> all = p.getAll();
+        List<String> labels = new ArrayList<String>();
+        for (String k : all.keySet()) {
+            if (k != null && k.startsWith("totp_")) {
+                labels.add(k.substring("totp_".length()));
+            }
+        }
+        if (labels.isEmpty()) return null;
+        Collections.sort(labels);
+        String label = labels.get(0);
+        for (String l : labels) {
+            if (l.toLowerCase(Locale.US).contains("facebook")) {
+                label = l;
+                break;
+            }
+        }
+        Object v = all.get("totp_" + label);
+        String secret = v == null ? "" : String.valueOf(v);
+        if (secret.length() == 0) return null;
+        return new String[]{label, secret};
     }
 
     private void readFbCookies() {
@@ -783,17 +825,6 @@ public class FloatWindow {
         UiKit.toastLong(ctx, Lang.t("Log in to Facebook first"));
     }
 
-    private void copyDeviceInfo() {
-        String info = Lang.t("Model: ") + Build.MODEL
-                + "\n" + Lang.t("Manufacturer: ") + Build.MANUFACTURER
-                + "\n" + Lang.t("Android: ") + Build.VERSION.RELEASE
-                + Lang.t(" (SDK ") + Build.VERSION.SDK_INT + ")"
-                + "\n" + Lang.t("Device: ") + Build.DEVICE
-                + "\n" + Lang.t("Brand: ") + Build.BRAND;
-        UiKit.copyText(ctx, info, Lang.t("Device info copied"));
-    }
-
-    /** Anti-ban tools window (6.1.3): proxy + live IP + ban warning. */
     private void openWaTools() {
         try {
             Intent i = new Intent(ctx, WhatsAppActivity.class);
@@ -814,49 +845,9 @@ public class FloatWindow {
         }
     }
 
-    /** First load: the mail-services list for the Temp Mail window,
-     *  the real URL for every other window. */
+    /** First load: the real URL for this window. */
     private void loadStart() {
-        if (TEMPMAIL_LIST_URL.equals(startUrl)) {
-            showSiteList();
-        } else {
-            webView.loadUrl(startUrl);
-        }
-    }
-
-    /** Compact list of the temp-mail services (feature 36): tap one
-     *  to open that real site in this same window and read its codes. */
-    private void showSiteList() {
-        showingList = true;
-        webView.loadDataWithBaseURL(null, buildTempMailListHtml(),
-                "text/html", "UTF-8", null);
-    }
-
-    private static String buildTempMailListHtml() {
-        StringBuilder h = new StringBuilder();
-        h.append("<html><head><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">");
-        h.append("<style>body{margin:0;font-family:sans-serif;background:#fff;color:#111827;}");
-        h.append("h1{font-size:13px;margin:0;padding:10px 12px 4px;color:#6B7280;}");
-        h.append("a{display:block;padding:9px 12px;border-bottom:1px solid #E5E7EB;color:#2563EB;text-decoration:none;font-size:14px;}");
-        h.append("a span.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#2563EB;margin-right:8px;}");
-        h.append("p{font-size:11px;color:#6B7280;padding:8px 12px;}</style></head><body>");
-        h.append("<h1>").append(Lang.t("Temp Mail — pick a site")).append("</h1>");
-        for (int i = 0; i < TempMailActivity.SITES.length; i++) {
-            String name = TempMailActivity.SITES[i][0];
-            String url = TempMailActivity.SITES[i][1];
-            h.append("<a href=\"").append(url).append("\"><span class=\"dot\"></span>")
-                    .append(escapeHtml(name)).append("</a>");
-        }
-        h.append("<p>").append(Lang.t("Tap a site to open it in this window and read its codes. "))
-                .append(Lang.t("Use the Sites button above to come back to this list."))
-                .append("</p>");
-        h.append("</body></html>");
-        return h.toString();
-    }
-
-    private static String escapeHtml(String s) {
-        if (s == null) return "";
-        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+        webView.loadUrl(startUrl);
     }
 
     /** Park the bubble at the nearest screen edge (left or right).
