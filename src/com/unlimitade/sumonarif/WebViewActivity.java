@@ -48,7 +48,7 @@ public class WebViewActivity extends Activity {
         bar.setPadding(dp(8), dp(8), dp(8), dp(8));
 
         Button backBtn = new Button(this);
-        backBtn.setText("Back");
+        backBtn.setText(Lang.t("Back"));
         backBtn.setTextColor(0xFFFFFFFF);
         backBtn.setBackgroundColor(0x00000000);
         backBtn.setOnClickListener(new View.OnClickListener() {
@@ -88,7 +88,7 @@ public class WebViewActivity extends Activity {
         root.addView(bar);
 
         statusView = new TextView(this);
-        statusView.setText("Loading...");
+        statusView.setText(Lang.t("Loading..."));
         statusView.setTextSize(13);
         statusView.setTextColor(0xFF4B5563);
         statusView.setPadding(dp(12), dp(6), dp(12), dp(6));
@@ -105,7 +105,7 @@ public class WebViewActivity extends Activity {
         webView.setWebViewClient(new WebViewClient() {
             @Override
             public void onPageStarted(WebView v, String u, Bitmap fav) {
-                statusView.setText("Loading...");
+                statusView.setText(Lang.t("Loading..."));
             }
             @Override
             public void onPageFinished(WebView v, String u) {
@@ -115,7 +115,7 @@ public class WebViewActivity extends Activity {
             public void onReceivedError(WebView v, WebResourceRequest req,
                                         WebResourceError err) {
                 if (req.isForMainFrame()) {
-                    statusView.setText("Could not load the page — check your connection and try again");
+                    statusView.setText(Lang.t("Could not load the page — check your connection and try again"));
                 }
             }
         });
