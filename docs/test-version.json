@@ -1,0 +1,18 @@
+{
+  "versionName": "6.1.4",
+  "versionCode": 35,
+  "changes_en": [
+    "Test update 6.1.4 (emulator only)",
+    "In-app updater proof"
+  ],
+  "changes_ar": [
+    "تحديث تجريبي 6.1.4 (للمحاكي فقط)",
+    "إثبات المحدّث داخل التطبيق"
+  ],
+  "patchUrl": "https://raw.githubusercontent.com/bot403961-ctrl/taker-otp-pro-v5/6.1.0/docs/patch-6.1.4.tkup",
+  "patchSha256": "90d6880f6a23be74c0edc207cb16ce025164d1efdf3c4b5932219d17880216d8",
+  "patchSize": 18721,
+  "patchBaseSha256": "c61ba7acdaaee7ab0e9f1b3ed6bb3e8835c328a1ca05f6d7f0d7127b94c8e76f",
+  "apkSha256": "62c227cfd015541d71d28447ad0e595176bf096b9e465d3dfe4f2f2482f0e190",
+  "apkSize": 279941
+}
