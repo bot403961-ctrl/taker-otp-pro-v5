@@ -95,7 +95,11 @@ def main():
     dump = subprocess.run(
         [os.path.expanduser("~/workspace/apk-build/android-sdk/build-tools/34.0.0/dexdump"),
          "-d", os.path.join(tmp, "classes.dex")],
-        capture_output=True, text=True).stdout
+        capture_output=True, text=True,
+        # 6.1.4: dex string data can hold CESU-8 surrogate pairs
+        # (the plain-flag \uD83C\uDFF3 in the range chips), which are
+        # invalid strict UTF-8 — decode lossily, never crash the gate.
+        errors="replace").stdout
     # locate the onCreate method block
     lines = dump.split("\n")
     start = None
