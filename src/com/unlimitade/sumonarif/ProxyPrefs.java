@@ -1,6 +1,10 @@
 package com.unlimitade.sumonarif;
 
 import android.content.Context;
+import java.net.Authenticator;
+import java.net.InetSocketAddress;
+import java.net.PasswordAuthentication;
+import java.net.Proxy;
 import android.content.SharedPreferences;
 
 /**
@@ -19,6 +23,9 @@ public final class ProxyPrefs {
     public static final String KEY_PORT = "proxy_port";
     public static final String KEY_USER = "proxy_user";
     public static final String KEY_PASS = "proxy_pass";
+    public static final String KEY_TYPE = "proxy_type";
+    public static final String TYPE_HTTP = "http";
+    public static final String TYPE_SOCKS5 = "socks5";
 
     private ProxyPrefs() {}
 
@@ -45,6 +52,14 @@ public final class ProxyPrefs {
                 .getString(KEY_USER, "");
     }
 
+    /** "http" (default) or "socks5" — the user supplies his own
+     *  proxy; the app never fetches or bundles free proxies. */
+    public static String type(Context ctx) {
+        String t = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getString(KEY_TYPE, TYPE_HTTP);
+        return TYPE_SOCKS5.equals(t) ? TYPE_SOCKS5 : TYPE_HTTP;
+    }
+
     public static String pass(Context ctx) {
         return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .getString(KEY_PASS, "");
@@ -54,20 +69,52 @@ public final class ProxyPrefs {
     public static void applyTo(ApiClient api, Context ctx) {
         if (api == null) return;
         if (enabled(ctx)) {
-            api.setProxy(host(ctx), port(ctx), user(ctx), pass(ctx));
+            api.setProxy(host(ctx), port(ctx), user(ctx), pass(ctx),
+                    type(ctx));
         } else {
             api.setProxy("", 0, "", "");
         }
     }
 
+    /** The configured Proxy (HTTP or SOCKS5) for raw connections
+     *  (AccountCheck, the IP check) — Proxy.NO_PROXY when disabled.
+     *  Sets the Authenticator when a username/password is saved, which
+     *  the JVM also uses for SOCKS5 auth. */
+    public static Proxy proxy(Context ctx) {
+        if (!enabled(ctx)) return Proxy.NO_PROXY;
+        String u = user(ctx);
+        if (u.length() > 0) {
+            final String fu = u;
+            final String fp = pass(ctx);
+            Authenticator.setDefault(new Authenticator() {
+                @Override
+                protected PasswordAuthentication
+                        getPasswordAuthentication() {
+                    return new PasswordAuthentication(
+                            fu, fp.toCharArray());
+                }
+            });
+        }
+        Proxy.Type t = TYPE_SOCKS5.equals(type(ctx))
+                ? Proxy.Type.SOCKS : Proxy.Type.HTTP;
+        return new Proxy(t, new InetSocketAddress(host(ctx), port(ctx)));
+    }
+
     public static void save(Context ctx, boolean en, String h, int p,
                             String u, String pw) {
+        save(ctx, en, h, p, u, pw, TYPE_HTTP);
+    }
+
+    public static void save(Context ctx, boolean en, String h, int p,
+                            String u, String pw, String type) {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                 .putBoolean(KEY_ENABLED, en)
                 .putString(KEY_HOST, h == null ? "" : h.trim())
                 .putInt(KEY_PORT, p)
                 .putString(KEY_USER, u == null ? "" : u)
                 .putString(KEY_PASS, pw == null ? "" : pw)
+                .putString(KEY_TYPE,
+                        TYPE_SOCKS5.equals(type) ? TYPE_SOCKS5 : TYPE_HTTP)
                 .apply();
     }
 }
