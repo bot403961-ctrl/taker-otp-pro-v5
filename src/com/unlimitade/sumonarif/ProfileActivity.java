@@ -91,14 +91,14 @@ public class ProfileActivity extends Activity {
 
         TextView lbTitle = new TextView(this);
         lbTitle.setText(Lang.get(this, "leaderboard"));
-        lbTitle.setTextSize(12);
+        lbTitle.setTextSize(11);
         lbTitle.setTextColor(Theme.ink(this));
         lbTitle.setTypeface(null, android.graphics.Typeface.BOLD);
         lbTitle.setPadding(0, UiKit.dp(this, 16), 0, UiKit.dp(this, 4));
         root.addView(lbTitle);
 
         statsView = new TextView(this);
-        statsView.setTextSize(12);
+        statsView.setTextSize(10);
         statsView.setTextColor(Theme.ink(this));
         root.addView(statsView);
 
@@ -131,7 +131,7 @@ public class ProfileActivity extends Activity {
     private TextView titleView(String text) {
         TextView t = new TextView(this);
         t.setText(text);
-        t.setTextSize(15);
+        t.setTextSize(14);
         t.setTextColor(Theme.ink(this));
         t.setTypeface(null, android.graphics.Typeface.BOLD);
         return t;
