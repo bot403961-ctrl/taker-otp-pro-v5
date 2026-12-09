@@ -240,7 +240,19 @@ public final class Updater {
                         }
                         Log.i(TAG, "UPDATE_PATCH_SHA_OK");
                     }
-                    UiKit.toast(activity, Lang.get(activity, "update_applying"));
+                    // 6.1.3 fix: Toast needs the main thread — calling
+                    // it here (background thread) threw
+                    // "Can't toast on a thread that has not called
+                    // Looper.prepare()" and killed the whole update
+                    // (emulator run 48268595731, UPDATE_FAILED).
+                    final Activity uiActivity = activity;
+                    activity.runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            UiKit.toast(uiActivity, Lang.get(uiActivity,
+                                    "update_applying"));
+                        }
+                    });
                     ApplicationInfo appInfo = activity.getApplicationInfo();
                     File oldApk = new File(appInfo.sourceDir);
                     if (m.patchBaseSha256 != null && m.patchBaseSha256.length() > 0) {
