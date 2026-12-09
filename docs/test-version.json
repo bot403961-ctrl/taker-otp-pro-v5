@@ -10,9 +10,9 @@
     "إثبات المحدّث داخل التطبيق"
   ],
   "patchUrl": "https://raw.githubusercontent.com/bot403961-ctrl/taker-otp-pro-v5/6.1.0/docs/patch-6.1.4.tkup",
-  "patchSha256": "269907c4ffcf716f8c87040dca9670f8ebbec58f8172ce676bb503bdc44cecee",
+  "patchSha256": "49cf169e1c1076ba0114e0647575c2cf842b2a5476478c554949c7d782a70069",
   "patchSize": 18734,
-  "patchBaseSha256": "9665cb72c0d5c1c9ccbb88ff1ad2ea3d6eca2e08e7c6941a43d9a3d4ddbb8bed",
-  "apkSha256": "fcab6241d3103b5e35a8b97eda12fb385340a3f92996e202ce3d45bd4172c36e",
+  "patchBaseSha256": "0de4635071955586a9200e4de9f80071ca35f343d7e98d7cec597e6e3d993a07",
+  "apkSha256": "0d8607ed6275126e3239387f4cde619a4d680e57a213291db4f93fb9f8b9389a",
   "apkSize": 284037
 }
