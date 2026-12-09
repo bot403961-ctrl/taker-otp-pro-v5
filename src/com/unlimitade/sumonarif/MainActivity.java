@@ -149,7 +149,11 @@ public class MainActivity extends Activity {
     private TextView cardNumberView;
     private TextView cardMetaView;
     private TextView cardOtpView;
+    private View liveCardView;
+    private Button getNumberBtn;
+    private TextView instagramHintView;
     private LinearLayout tabsRow;
+    private LinearLayout tabsSection;
     private Button clearAllBtn;
     private Button tabDetailsBtn;
     private Button changeNumBtn;
@@ -176,6 +180,10 @@ public class MainActivity extends Activity {
         // Group 5: daily summary, once per day on launch (toggle-gated
         // inside - does nothing unless the user turned it on).
         AutomationActivity.maybeDailySummary(this);
+        // 6.1.3: in-app updater — checks once per process on launch.
+        Updater.checkOnLaunch(this,
+                getIntent().getStringExtra("update_manifest_url"));
+        attachPullToRefresh();
     }
 
     @Override
@@ -427,6 +435,51 @@ public class MainActivity extends Activity {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
 
+        // 6.1.3: the service selector lives in a labelled card —
+        // two pills alone in a row looked orphaned ("ديل مالهم لوحدهم").
+        // They stay a compact centered pair (6.1.0 decision: no
+        // half-page bars); the card + "اختر الخدمة" label give the row
+        // its purpose. Only Facebook + WhatsApp exist here because only
+        // those two have live number ranges in takersms.
+        // The same header row carries the quick dark/light toggle
+        // (6.1.3): label on one side, mode button on the other.
+        LinearLayout svcCard = new LinearLayout(this);
+        svcCard.setOrientation(LinearLayout.VERTICAL);
+        svcCard.setBackground(cardBg());
+        svcCard.setPadding(dp(8), dp(6), dp(8), dp(6));
+        LinearLayout.LayoutParams scp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        scp.setMargins(0, 0, 0, dp(4));
+        svcCard.setLayoutParams(scp);
+        LinearLayout svcHeader = new LinearLayout(this);
+        svcHeader.setOrientation(LinearLayout.HORIZONTAL);
+        svcHeader.setGravity(Gravity.CENTER_VERTICAL);
+        TextView svcLabel = new TextView(this);
+        svcLabel.setText(Lang.get(this, "service"));
+        svcLabel.setTextSize(13);
+        svcLabel.setTextColor(INK);
+        svcLabel.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        LinearLayout.LayoutParams svcLp = new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        svcLabel.setLayoutParams(svcLp);
+        svcHeader.addView(svcLabel);
+        Button themeQuickBtn = makePillButton(
+                Lang.get(this, Theme.darkEnabled(this)
+                        ? "theme_on" : "theme_off"),
+                CHIP_OFF, INK);
+        UiKit.setIcon(themeQuickBtn, this, "theme", INK, 12);
+        themeQuickBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                Theme.setDark(MainActivity.this,
+                        !Theme.darkEnabled(MainActivity.this));
+                recreate();
+            }
+        });
+        svcHeader.addView(themeQuickBtn);
+        svcCard.addView(svcHeader);
+
         // Service segmented control - compact centered pair, not
         // two half-page bars.
         LinearLayout svcRow = new LinearLayout(this);
@@ -458,14 +511,38 @@ public class MainActivity extends Activity {
             b.setLayoutParams(slp);
             svcRow.addView(b);
         }
-        col.addView(svcRow);
+        svcCard.addView(svcRow);
+        // 6.1.3: Instagram codes sometimes arrive on Facebook
+        // numbers (both are Meta) — a small hint, shown only while
+        // Facebook is the chosen service. No separate Instagram
+        // service exists: the live API has no Instagram ranges.
+        instagramHintView = new TextView(this);
+        instagramHintView.setText(Lang.get(this, "instagram_hint"));
+        instagramHintView.setTextSize(11);
+        instagramHintView.setTextColor(GRAY);
+        instagramHintView.setPadding(0, dp(2), 0, 0);
+        svcCard.addView(instagramHintView);
+        col.addView(svcCard);
         paintServices();
 
-        // Range chips — a wrapping grid (buildChips fills it, 3 per
-        // row), not a horizontal scroll strip.
+        // Range chips — a labelled card with a wrapping grid
+        // (buildChips fills it, 3 per row), not a horizontal scroll
+        // strip. Each chip carries the range's country flag (6.1.3).
+        TextView rangesLabel = new TextView(this);
+        rangesLabel.setText(Lang.get(this, "live_ranges"));
+        rangesLabel.setTextSize(13);
+        rangesLabel.setTextColor(INK);
+        rangesLabel.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        col.addView(rangesLabel);
         chipsGrid = new LinearLayout(this);
         chipsGrid.setOrientation(LinearLayout.VERTICAL);
-        chipsGrid.setPadding(0, 0, 0, dp(6));
+        chipsGrid.setBackground(cardBg());
+        chipsGrid.setPadding(dp(8), dp(6), dp(8), dp(6));
+        LinearLayout.LayoutParams rgp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        rgp.setMargins(0, dp(4), 0, dp(4));
+        chipsGrid.setLayoutParams(rgp);
         col.addView(chipsGrid);
 
         // Manual range input: type a range prefix (digits) and use it
@@ -505,6 +582,7 @@ public class MainActivity extends Activity {
         // Manual get-number - compact, centered, wrap-content:
         // NOT a giant full-width bar.
         Button getBtn = makePillButton(Lang.get(this, "get_number"), BLUE, 0xFFFFFFFF);
+        getNumberBtn = getBtn;
         getBtn.setTextSize(11);
         getBtn.setPadding(dp(10), dp(5), dp(10), dp(5));
         UiKit.setIcon(getBtn, this, "phone", 0xFFFFFFFF, 14);
@@ -524,6 +602,7 @@ public class MainActivity extends Activity {
         // ONE live-number card - COMPACT: one line for number + OTP,
         // one short detail line, small buttons. Minimal height.
         LinearLayout card = new LinearLayout(this);
+        liveCardView = card;
         card.setOrientation(LinearLayout.VERTICAL);
         card.setBackground(cardBg());
         card.setPadding(dp(8), dp(6), dp(8), dp(6));
@@ -590,12 +669,24 @@ public class MainActivity extends Activity {
         col.addView(card);
 
         // Slot tabs — only slots that hold a number. No empty tabs.
+        // 6.1.3: labeled section + wrapping grid (3 per row). The old
+        // single horizontal row mixed the Agent button in with the
+        // number tabs and could run off the edge on narrow screens.
+        tabsSection = new LinearLayout(this);
+        tabsSection.setOrientation(LinearLayout.VERTICAL);
+        tabsSection.setVisibility(View.GONE);
+        TextView tabsLabel = new TextView(this);
+        tabsLabel.setText(Lang.get(this, "live_tabs"));
+        tabsLabel.setTextSize(13);
+        tabsLabel.setTextColor(INK);
+        tabsLabel.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        tabsLabel.setPadding(0, dp(8), 0, dp(4));
+        tabsSection.addView(tabsLabel);
         tabsRow = new LinearLayout(this);
-        tabsRow.setOrientation(LinearLayout.HORIZONTAL);
-        tabsRow.setGravity(Gravity.CENTER_HORIZONTAL);
+        tabsRow.setOrientation(LinearLayout.VERTICAL);
         tabsRow.setPadding(0, 0, 0, dp(4));
-        tabsRow.setVisibility(View.GONE);
-        col.addView(tabsRow);
+        tabsSection.addView(tabsRow);
+        col.addView(tabsSection);
         // Clear all tabs: delete every slot number, same delete API
         // flow as deleteNumber(). Only visible when a tab exists.
         clearAllBtn = makePillButton(Lang.t("Clear All Tabs"), 0xFFFEE2E2, 0xFFB91C1C);
@@ -617,9 +708,12 @@ public class MainActivity extends Activity {
         col.addView(clearAllBtn);
 
         // Floating Windows — labeled section, wrapping grid (2 per
-        // row): the real sites, actually floating. The fifth button is
+        // row): the real sites, actually floating. WhatsApp (6.1.3) is
+        // real WhatsApp Web (web.whatsapp.com) in a floating window —
+        // the user links his device himself inside it; the app never
+        // auto-fills or auto-clicks anything in it. The sixth button is
         // the Temp Mail window (taker://tempmail opens the
-        // mail-services list window); the sixth starts the floating
+        // mail-services list window); the seventh starts the floating
         // quick menu (the old "•••" button, same behavior).
         TextView floatLabel = new TextView(this);
         floatLabel.setText(Lang.t("Floating Windows"));
@@ -630,17 +724,18 @@ public class MainActivity extends Activity {
         col.addView(floatLabel);
         LinearLayout floatGrid = new LinearLayout(this);
         floatGrid.setOrientation(LinearLayout.VERTICAL);
-        String[] floatNames = {"Facebook", "Instagram", "Gmail", "TikTok",
-                "Temp Mail"};
+        String[] floatNames = {"Facebook", "WhatsApp", "Instagram", "Gmail",
+                "TikTok", "Temp Mail"};
         String[] floatUrls = {"https://m.facebook.com",
+                "https://web.whatsapp.com",
                 "https://www.instagram.com",
                 "https://mail.google.com/mail/mu/mp/11/",
                 "https://m.tiktok.com",
                 "taker://tempmail"};
-        String[] floatDescs = {"float_facebook", "float_instagram",
-                "float_gmail", "float_tiktok", "float_mail"};
+        String[] floatDescs = {"float_facebook", "float_whatsapp",
+                "float_instagram", "float_gmail", "float_tiktok", "float_mail"};
         LinearLayout floatRow = null;
-        for (int i = 0; i < 5; i++) {
+        for (int i = 0; i < 6; i++) {
             if (i % 2 == 0) {
                 floatRow = gridRow();
                 floatGrid.addView(floatRow);
@@ -649,7 +744,7 @@ public class MainActivity extends Activity {
             final String url = floatUrls[i];
             Button b = makePillButton(Lang.t(floatTitle), Theme.card(this), INK);
             b.setContentDescription(floatDescs[i]);
-            if (i < 4) {
+            if (i < 5) {
                 UiKit.setBrandIcon(b, this, "ic_" + floatDescs[i], 16);
             } else {
                 UiKit.setIcon(b, this, "mail", INK, 14);
@@ -990,6 +1085,12 @@ public class MainActivity extends Activity {
             facebookView.setVisibility(tab == 1 ? View.VISIBLE : View.GONE);
         }
         paintTabBar();
+        // 6.1.3: the switch itself fades in (real — the view changed).
+        View shown = tab == 0 ? numbersView : facebookView;
+        if (shown != null) {
+            shown.setAlpha(0f);
+            shown.animate().alpha(1f).setDuration(180).start();
+        }
     }
 
     /** One row of a wrapping grid: cells share the width equally, so
@@ -1226,6 +1327,11 @@ public class MainActivity extends Activity {
                     serviceBtns[i].setTextColor(
                             sel ? 0xFFFFFFFF : INK);
                 }
+                // 6.1.3: the Instagram hint belongs to Facebook only.
+                if (instagramHintView != null) {
+                    instagramHintView.setVisibility(
+                            chosenService == 0 ? View.VISIBLE : View.GONE);
+                }
             }
         });
     }
@@ -1285,22 +1391,29 @@ public class MainActivity extends Activity {
         return range.replace("X", "").replace("x", "");
     }
 
+    /** Extract the verification code from INSIDE a message text
+     *  (6.1.3): the code is the first run of 4-8 consecutive digits —
+     *  other numbers in the text (minutes, dates) are separate runs
+     *  and must never be glued onto it. A code split as "123 456" is
+     *  joined. Returns "" when the text holds no code — the caller
+     *  must say so plainly, never guess a code. */
     private static String extractDigits(String s) {
         if (s == null) return "";
-        StringBuilder out = new StringBuilder();
-        for (int i = 0; i < s.length(); i++) {
-            char c = s.charAt(i);
-            if (c >= '0' && c <= '9') out.append(c);
-        }
-        String d = out.toString();
-        // A code is 4-8 digits; a phone number is longer. Keep the first
-        // 4-8 digit run when the text mixes both.
-        if (d.length() > 8) {
-            java.util.regex.Matcher m =
-                    java.util.regex.Pattern.compile("\\d{4,8}").matcher(s);
-            if (m.find()) return m.group();
-        }
-        return d;
+        java.util.regex.Matcher m =
+                java.util.regex.Pattern.compile("\\d{4,8}").matcher(s);
+        if (m.find()) return m.group();
+        java.util.regex.Matcher m2 =
+                java.util.regex.Pattern.compile("\\d{3}[ -]\\d{3}").matcher(s);
+        if (m2.find()) return m2.group().replaceAll("[ -]", "");
+        return "";
+    }
+
+    /** The server's "code" field, accepted only when it is actually
+     *  4-8 digits and nothing else — never a phone number or a guess. */
+    private static String digitsOnly(String s) {
+        if (s == null) return "";
+        String t = s.trim();
+        return t.matches("\\d{4,8}") ? t : "";
     }
 
     /** Clear the Facebook WebView's cookies + cache (local action). */
@@ -1376,6 +1489,8 @@ public class MainActivity extends Activity {
                 // Tabs ARE the slots that hold a number — no empty tabs.
                 tabsRow.removeAllViews();
                 int filled = 0;
+                LinearLayout row = null;
+                int inRow = 0;
                 for (int i = 0; i < 3; i++) {
                     if (!slots[i].hasNumber()) continue;
                     filled++;
@@ -1404,28 +1519,21 @@ public class MainActivity extends Activity {
                             renderSlots();
                         }
                     });
-                    addCompact(tabsRow, b);
-                }
-                // Group 5: the Agent tab is ALWAYS visible, even with no
-                // numbers - it is how the user opens the agent. Slot tab
-                // buttons still only appear for slots holding a number.
-                Button agentBtn = makePillButton(Lang.t("Agent"), CHIP_OFF, INK);
-                agentBtn.setTextSize(11);
-                agentBtn.setPadding(dp(6), dp(3), dp(6), dp(3));
-                UiKit.setIcon(agentBtn, MainActivity.this, "robot", INK, 12);
-                agentBtn.setOnClickListener(new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        startActivity(new Intent(MainActivity.this,
-                                AutomationActivity.class));
+                    // 6.1.3: wrapping grid, 3 tabs per row — never a
+                    // single row that can run off the screen edge.
+                    if (row == null || inRow == 3) {
+                        row = gridRow();
+                        tabsRow.addView(row);
+                        inRow = 0;
                     }
-                });
-                addCompact(tabsRow, agentBtn);
+                    addGridCell(row, b);
+                    inRow++;
+                }
                 // Group 5: snapshot for the Automation Agent screen.
                 agentLiveNumbers = filled;
                 agentPollActive = autoPoll && hasPendingSlot();
                 agentSnapshotMs = System.currentTimeMillis();
-                tabsRow.setVisibility(View.VISIBLE);
+                tabsSection.setVisibility(filled > 0 ? View.VISIBLE : View.GONE);
                 if (clearAllBtn != null) {
                     clearAllBtn.setVisibility(filled > 0 ? View.VISIBLE : View.GONE);
                 }
@@ -1515,10 +1623,19 @@ public class MainActivity extends Activity {
                     final String range = liveRanges[ri];
                     final String prefix = stripX(range);
                     chipPrefixes[k] = prefix;
-                    Button b = makePillButton(range, CHIP_OFF, INK);
+                    // 6.1.3: the chip carries the range's country
+                    // flag instead of the signal-bars icon; an unknown
+                    // prefix keeps the signal icon.
+                    String flag = Flags.flagForPrefix(prefix);
+                    Button b = makePillButton(
+                            flag.length() > 0 ? flag + " " + range : range,
+                            CHIP_OFF, INK);
                     b.setTextSize(11);
                     b.setPadding(dp(6), dp(3), dp(6), dp(3));
-                    UiKit.setIcon(b, MainActivity.this, "signal", INK, 12);
+                    b.setTag(prefix);
+                    if (flag.length() == 0) {
+                        UiKit.setIcon(b, MainActivity.this, "signal", INK, 12);
+                    }
                     LinearLayout.LayoutParams clp =
                             new LinearLayout.LayoutParams(
                                     0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
@@ -1550,17 +1667,24 @@ public class MainActivity extends Activity {
             @Override
             public void run() {
                 for (int k = 0; k < chipBtns.length; k++) {
-                    String label = chipBtns[k].getText().toString();
-                    String range = label.split(" ")[0];
-                    boolean sel = stripX(range).equals(selectedChipPrefix);
+                    // The range comes from the tag: the button text
+                    // now starts with the country flag emoji (6.1.3).
+                    String prefix = (String) chipBtns[k].getTag();
+                    if (prefix == null) prefix = "";
+                    boolean sel = stripX(prefix).equals(selectedChipPrefix);
                     chipBtns[k].setBackground(sel
                             ? pillBg(BLUE) : pillBg(CHIP_OFF));
                     chipBtns[k].setTextColor(
                             sel ? 0xFFFFFFFF : INK);
-                    // 6.1.0: icon follows the selected state so it
-                    // stays visible on blue and on grey alike.
-                    UiKit.setIcon(chipBtns[k], MainActivity.this, "signal",
-                            sel ? 0xFFFFFFFF : INK, 12);
+                    // The flag lives in the text; only flag-less chips
+                    // keep the signal icon (re-applied per state so it
+                    // stays visible on blue and on grey alike).
+                    if (Flags.flagForPrefix(prefix).length() == 0) {
+                        UiKit.setIcon(chipBtns[k], MainActivity.this, "signal",
+                                sel ? 0xFFFFFFFF : INK, 12);
+                    } else {
+                        chipBtns[k].setCompoundDrawables(null, null, null, null);
+                    }
                 }
             }
         });
@@ -1722,6 +1846,55 @@ public class MainActivity extends Activity {
      *  range chip, else the strongest range. Fills the FIRST empty slot,
      *  so tabs only ever show numbers that exist. No plain "Get Number"
      *  button exists in the originals — and none exists here either. */
+    /** Real loading state for Get Number (6.1.3): the button shows
+     *  "Getting number…" and is disabled ONLY while the request is
+     *  actually in flight — never a fake spinner. */
+    private void setGetLoading(final boolean loading) {
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                if (getNumberBtn == null) return;
+                getNumberBtn.setEnabled(!loading);
+                getNumberBtn.setText(loading
+                        ? Lang.get(MainActivity.this, "getting_number")
+                        : Lang.get(MainActivity.this, "get_number"));
+            }
+        });
+    }
+
+    /** Pull-to-refresh (6.1.3, real): a pull-down at the very top of
+     *  the Numbers tab re-fetches the live numbers from the server
+     *  (restoreLiveNumbers) and re-picks the strongest range. The
+     *  gesture never consumes the touch — scrolling still works —
+     *  and it only fires past a real pull distance at scroll top. */
+    private void attachPullToRefresh() {
+        if (numbersView == null) return;
+        numbersView.setOnTouchListener(new View.OnTouchListener() {
+            float downY = -1;
+            boolean triggered = false;
+            @Override
+            public boolean onTouch(View v, android.view.MotionEvent e) {
+                if (e.getAction() == android.view.MotionEvent.ACTION_DOWN) {
+                    downY = e.getY();
+                    triggered = false;
+                } else if (e.getAction() == android.view.MotionEvent.ACTION_MOVE) {
+                    if (downY >= 0 && !triggered
+                            && numbersView.getScrollY() == 0
+                            && e.getY() - downY > dp(120)) {
+                        triggered = true;
+                        restoreLiveNumbers();
+                        pickStrongestRange();
+                    }
+                } else if (e.getAction() == android.view.MotionEvent.ACTION_UP
+                        || e.getAction() == android.view.MotionEvent.ACTION_CANCEL) {
+                    downY = -1;
+                    triggered = false;
+                }
+                return false;
+            }
+        });
+    }
+
     private void getNumberManual() {
         if (!KeyVault.hasKey()) {
             toast(Lang.t("No API key built in — cannot get a number"));
@@ -1755,10 +1928,12 @@ public class MainActivity extends Activity {
         final Slot slot = slots[empty];
         final int slotIdx = empty;
         setStatus(Lang.tf("Getting a number for %s", SERVICE_NAMES[chosenService]));
+        setGetLoading(true);
         bg.execute(new Runnable() {
             @Override
             public void run() {
                 try {
+                    try {
                     String body = "{\"prefix\":\"" + prefix
                             + "\",\"quantity\":1}";
                     ApiClient.Result r = api.takerPost(
@@ -1795,6 +1970,9 @@ public class MainActivity extends Activity {
                     schedulePoll();
                 } catch (Exception e) {
                     setStatus(Lang.tf("Could not reach the server — %s", diag(e)));
+                }
+                } finally {
+                    setGetLoading(false);
                 }
             }
         });
@@ -1860,16 +2038,26 @@ public class MainActivity extends Activity {
                 if (o == null) continue;
                 String num = o.optString("number", "");
                 if (num.length() == 0) continue;
-                String code = o.optString("code", "");
-                if (code.length() == 0) {
-                    code = extractDigits(o.optString("message", ""));
+                // 6.1.3: inspect the FULL message text to find the
+                // code — never trust arrival metadata alone. The
+                // server's "code" field is used only when the entry
+                // carries no message text at all.
+                String message = o.optString("message", "");
+                String code = extractDigits(message);
+                boolean fromMessageText = code.length() > 0;
+                if (code.length() == 0 && message.length() == 0) {
+                    code = digitsOnly(o.optString("code", ""));
                 }
                 if (code.length() == 0) continue;
                 for (int s = 0; s < 3; s++) {
                     Slot slot = slots[s];
                     if (slot.hasNumber() && slot.otp.length() == 0
                             && slot.number.equals(num)) {
-                        onOtpArrived(slot, s, code);
+                        android.util.Log.d("TAKER_OTP",
+                                (fromMessageText ? "CODE_FROM_MESSAGE_TEXT "
+                                        : "CODE_FROM_CODE_FIELD ")
+                                        + code + " for +" + num);
+                        onOtpArrived(slot, s, code, fromMessageText);
                     }
                 }
                 // Watch list: numbers the user pasted to watch — not our
@@ -1931,19 +2119,32 @@ public class MainActivity extends Activity {
                         return;
                     }
                     JSONObject j = new JSONObject(r.body);
-                    String code = j.optString("code", "");
-                    if (code.length() == 0) {
-                        // Some responses carry the code inside "message".
-                        code = extractDigits(j.optString("message", ""));
+                    // 6.1.3: inspect the FULL message text to find the
+                    // code — a message arriving is not a code arriving.
+                    // The "code" field is used only when the response
+                    // carries no message text at all.
+                    String message = j.optString("message", "");
+                    String code = extractDigits(message);
+                    boolean fromMessageText = code.length() > 0;
+                    if (code.length() == 0 && message.length() == 0) {
+                        code = digitsOnly(j.optString("code", ""));
                     }
                     if (code.length() > 0) {
                         int idx = 0;
                         for (int s = 0; s < 3; s++) {
                             if (slots[s] == slot) idx = s;
                         }
-                        onOtpArrived(slot, idx, code);
+                        android.util.Log.d("TAKER_OTP",
+                                (fromMessageText ? "CODE_FROM_MESSAGE_TEXT "
+                                        : "CODE_FROM_CODE_FIELD ")
+                                        + code + " for +" + slot.number);
+                        onOtpArrived(slot, idx, code, fromMessageText);
                     } else if (!silent) {
-                        setStatus(Lang.t("No code yet — number still waiting"));
+                        if (message.length() > 0) {
+                            setStatus(Lang.t("Message arrived but it has no code"));
+                        } else {
+                            setStatus(Lang.t("No code yet — number still waiting"));
+                        }
                     }
                 } catch (Exception e) {
                     if (!silent) {
@@ -1957,7 +2158,7 @@ public class MainActivity extends Activity {
     /** A code landed in a slot: show it in the card (switch to that
      *  slot), copy it, notify, count it, and stop polling that slot. */
     private void onOtpArrived(final Slot slot, final int slotIdx,
-            final String code) {
+            final String code, final boolean fromMessageText) {
         runOnUiThread(new Runnable() {
             @Override
             public void run() {
@@ -1971,10 +2172,25 @@ public class MainActivity extends Activity {
                             code, SERVICE_NAMES[chosenService]);
                 }
                 AgentLog.append(MainActivity.this,
-                        Lang.tf("Code %s arrived for +%s", code, slot.number));
+                        Lang.tf("Code %s arrived for +%s", code, slot.number)
+                                + (fromMessageText
+                                        ? " — " + Lang.t("from message text") : ""));
                 slot.status = Lang.t("Code arrived ✓");
                 activeSlot = slotIdx;
                 renderSlots();
+                // 6.1.3: the live card pulses once — real, a code
+                // actually arrived (never decorative motion).
+                if (liveCardView != null) {
+                    liveCardView.animate().scaleX(1.03f).scaleY(1.03f)
+                            .setDuration(140)
+                            .withEndAction(new Runnable() {
+                                @Override
+                                public void run() {
+                                    liveCardView.animate().scaleX(1f).scaleY(1f)
+                                            .setDuration(160).start();
+                                }
+                            }).start();
+                }
                 copyText(code, Lang.tf("Code arrived and copied: %s", code));
                 Log.d("TakerOtpAutoCopy", "AUTO-COPY-CODE " + code);
                 setStatus(Lang.tf("Code arrived for number +%s", slot.number));
@@ -2139,7 +2355,7 @@ public class MainActivity extends Activity {
                 | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
         form.addView(nameIn);
         form.addView(passIn);
-        new android.app.AlertDialog.Builder(this)
+        UiKit.dialogBuilder(this)
                 .setTitle(Lang.tf("Tab Details — Tab %d", activeSlot + 1))
                 .setView(form)
                 .setPositiveButton(Lang.t("Save"), new android.content.DialogInterface.OnClickListener() {
