@@ -228,9 +228,9 @@ public class FloatMenuService extends Service {
         root.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable bg = new GradientDrawable();
         bg.setShape(GradientDrawable.RECTANGLE);
-        bg.setColor(0xFFFFFFFF);
+        bg.setColor(Theme.card(this));
         bg.setCornerRadius(dp(16));
-        bg.setStroke(dp(1), UiKit.LINE);
+        bg.setStroke(dp(1), Theme.line(this));
         root.setBackground(bg);
         root.setPadding(dp(12), dp(10), dp(12), dp(10));
 
@@ -277,7 +277,7 @@ public class FloatMenuService extends Service {
         addMenuButton(root, Lang.t("Get Old Code"), "history", OtpHistoryActivity.class);
 
         Button closeMenuBtn = UiKit.iconButton(this, Lang.t("Close Menu"),
-                UiKit.CHIP_OFF, UiKit.INK, "close", UiKit.INK);
+                Theme.chipOff(this), Theme.ink(this), "close", Theme.ink(this));
         closeMenuBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -321,8 +321,8 @@ public class FloatMenuService extends Service {
 
     private void addMenuButton(LinearLayout root, String label, String kind,
                                final Class<?> target) {
-        Button b = UiKit.iconButton(this, label, 0xFFFFFFFF, UiKit.INK,
-                kind, UiKit.INK);
+        Button b = UiKit.iconButton(this, label, Theme.card(this), Theme.ink(this),
+                kind, Theme.ink(this));
         b.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
