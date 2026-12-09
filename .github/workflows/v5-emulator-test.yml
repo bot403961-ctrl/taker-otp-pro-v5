@@ -1,6 +1,6 @@
-# TAKER OTP Pro 6.1.0 — emulator test (manual run only)
+# TAKER OTP Pro 6.1.2 — emulator test (manual run only)
 #
-# Builds 6.1.0 from source, boots a HARDWARE-ACCELERATED Android emulator
+# Builds 6.1.2 from source, boots a HARDWARE-ACCELERATED Android emulator
 # (API 33, x86_64), installs the APK, launches it, and opens EVERY screen:
 # Main, Tools hub, Console ("Ranges"), OTP History, FB Tools, TOTP
 # (2FA Codes, test secret JBSWY3DPEHPK3PXP), Signup Presets, Old Account,
@@ -17,8 +17,8 @@
 # main screen must be clean: no title line, no Ready instruction,
 # no Service/Strongest line — toolbar, services, chips, Get Number
 # Manually, live-number card, tabs, floating-windows row. The ranges
-# must be ONE swipeable strip (single row, HorizontalScrollView),
-# not a grid; Get Number must be compact and centered. The card
+# ranges wrap in a grid (no horizontal scroll rows);
+# Get Number must be compact and centered. The card
 # must be compact (number + OTP inline, one detail line, small
 # pills); tabs show last-4 digits; no floating-windows label.
 # Icons are on every button (real FB/WhatsApp brand icons on
@@ -131,7 +131,7 @@ jobs:
           ln -sfn "$JAVA_HOME" "$HOME/workspace/apk-build/jdk17"
           ls "$HOME/workspace/apk-build/android-sdk/build-tools/34.0.0" | head -5
 
-      - name: Build v6.1.0 (key from secret)
+      - name: Build v6.1.2 (key from secret)
         env:
           TAKER_API_KEY_OBF: ${{ secrets.TAKER_API_KEY_OBF }}
         run: bash build.sh
@@ -141,7 +141,7 @@ jobs:
           export PATH="$HOME/workspace/apk-build/jdk17/bin:$PATH"
           BT="$HOME/workspace/apk-build/android-sdk/build-tools/34.0.0"
           keytool -genkeypair -keystore /tmp/debug.keystore -storepass debug123 -alias debug -keypass debug123 -keyalg RSA -keysize 2048 -validity 1 -dname "CN=CI Debug, OU=CI, O=CI, L=CI, ST=CI, C=SD"
-          "$BT/apksigner" sign --ks /tmp/debug.keystore --ks-pass pass:debug123 --key-pass pass:debug123 --ks-key-alias debug --out app-debug.apk "$HOME/workspace/apk-build/pg-otp/pg-otp-6.1.1-aligned.apk"
+          "$BT/apksigner" sign --ks /tmp/debug.keystore --ks-pass pass:debug123 --key-pass pass:debug123 --ks-key-alias debug --out app-debug.apk "$HOME/workspace/apk-build/pg-otp/pg-otp-6.1.2-aligned.apk"
           "$BT/apksigner" verify --verbose app-debug.apk
 
       - name: Boot emulator and test the app
@@ -217,7 +217,7 @@ jobs:
             # until a live number appears, then dump the clipboard at
             # once (before the tour taps any copy button). 18 x 10s max.
             for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18; do adb shell uiautomator dump /sdcard/ui-restore.xml || true; adb pull /sdcard/ui-restore.xml ./ui-restore.xml || true; grep -q 'GET NUMBER MANUALLY' ui-restore.xml && grep -qE '\+[0-9]{6,}' ui-restore.xml && break; grep -q 'package="com.unlimitade.sumonarif"' ui-restore.xml || { echo "app not in front (launcher?) — relaunching MainActivity"; adb shell am start -n com.unlimitade.sumonarif/.MainActivity; sleep 3; }; sleep 10; done; adb shell dumpsys clipboard > clipboard-restore.txt || true; adb shell screencap -p /sdcard/screen-restore.png; adb pull /sdcard/screen-restore.png ./screen-restore.png || true
-            # ---------- Tools hub via the toolbar "TOOLS" button ----------
+            # ---------- Tools hub via the "Tools" tab (bottom tab bar) ----------
             # NOTE: the runner executes every script line in its own `sh -c`,
             # so shell variables do NOT survive between lines — each tap
             # computation must be ONE line, and uiautomator dumps are
@@ -789,11 +789,18 @@ jobs:
             # this Main dump + screenshot must show the card with the
             # live number and only TAB DETAILS + CHANGE NUMBER on it.
             adb shell screencap -p /sdcard/screen-live.png; adb pull /sdcard/screen-live.png ./screen-live.png || true; cp ui-main.xml ui-live.xml || true
-            # 6.1.1: the FB toolbar is swipeable — its right-hand buttons
-            # sit off-screen; swipe the row left and dump again so the
-            # toolbar check can see all of them.
-            LINE=$(sed 's/></>\n</g' ui-live.xml | grep 'text="SAVE COOKIES"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; Y=$(( ($2 + $4) / 2 )); adb shell input swipe 900 $Y 150 $Y 400; sleep 1; adb shell input swipe 900 $Y 150 $Y 400; sleep 1; fi; adb shell uiautomator dump /sdcard/ui-live-swiped.xml || true; adb pull /sdcard/ui-live-swiped.xml ./ui-live-swiped.xml || true
-            LINE=$(sed 's/></>\n</g' ui-main.xml | grep 'text="•••"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping menu at $X,$Y"; adb shell input tap $X $Y; sleep 3; else echo "menu button not found"; echo "FAIL FloatMenu button" >> screen-results.txt; fi
+            # 6.1.2: the in-app Facebook window moved out of the main
+            # scroll into its own "Facebook" tab — capture it here so
+            # the post-checks can verify its header + tools toolbar.
+            # (The toolbar is a wrapping grid now, no swipe needed.)
+            adb shell uiautomator dump /sdcard/ui-live-swiped.xml || true; adb pull /sdcard/ui-live-swiped.xml ./ui-live-swiped.xml || true
+            LINE=$(sed 's/></>\n</g' ui-main.xml | grep 'text="FACEBOOK"' | tail -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping Facebook tab at $X,$Y"; adb shell input tap $X $Y; sleep 4; else echo "FAIL FbTab"; echo "FAIL FbTab" >> screen-results.txt; fi
+            adb shell uiautomator dump /sdcard/ui-fbtab.xml || true; adb pull /sdcard/ui-fbtab.xml ./ui-fbtab.xml || true
+            adb shell screencap -p /sdcard/screen-fbtab.png; adb pull /sdcard/screen-fbtab.png ./screen-fbtab.png || true
+            grep -q 'Facebook' ui-fbtab.xml && grep -q 'FB Tools' ui-fbtab.xml && echo "OK FbTab" >> screen-results.txt || echo "FAIL FbTab" >> screen-results.txt
+            LINE=$(sed 's/></>\n</g' ui-fbtab.xml | grep 'text="NUMBERS"' | tail -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping Numbers tab at $X,$Y"; adb shell input tap $X $Y; sleep 4; else echo "tab not found"; fi
+            adb shell uiautomator dump /sdcard/ui-main.xml || true; adb pull /sdcard/ui-main.xml ./ui-main.xml || true
+            LINE=$(sed 's/></>\n</g' ui-main.xml | grep 'text="FLOATING MENU"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping menu at $X,$Y"; adb shell input tap $X $Y; sleep 3; else echo "menu button not found"; echo "FAIL FloatMenu button" >> screen-results.txt; fi
             adb shell screencap -p /sdcard/screen-floatmenu.png
             adb pull /sdcard/screen-floatmenu.png ./screen-floatmenu.png || true
             adb shell uiautomator dump /sdcard/ui-floatmenu.xml || true
@@ -818,6 +825,32 @@ jobs:
             adb logcat -d > logcat.txt || true
             if grep -q "FATAL EXCEPTION" logcat.txt; then echo "FATAL EXCEPTION found in logcat"; echo "FAIL LogcatFatal" >> screen-results.txt; else echo "no FATAL EXCEPTION in logcat"; fi
             echo "ALL EMULATOR CHECKS DONE"; cat screen-results.txt
+            # ---------- 6.1.2 device-language check: switch the emulator
+            # to Arabic and prove the UI follows it (formal Arabic, no
+            # dialect). Runs LAST so no English check runs after it.
+            echo "ARABIC LOCALE CHECK — switching emulator to ar-EG"
+            adb shell settings put system system_locales ar-EG || true
+            sleep 3
+            adb shell am force-stop com.unlimitade.sumonarif || true
+            sleep 2
+            adb shell am start -n com.unlimitade.sumonarif/.MainActivity || true
+            sleep 20
+            adb shell uiautomator dump /sdcard/ui-main-ar.xml || true
+            adb pull /sdcard/ui-main-ar.xml ./ui-main-ar.xml || true
+            adb shell screencap -p /sdcard/screen-main-ar.png
+            adb pull /sdcard/screen-main-ar.png ./screen-main-ar.png || true
+            : > screen-results-ar.txt
+            grep -q 'احصل على رقم يدويًا' ui-main-ar.xml && grep -q 'الأرقام' ui-main-ar.xml && grep -q 'الأدوات' ui-main-ar.xml && grep -q 'النوافذ العائمة' ui-main-ar.xml && echo "OK ArMain" >> screen-results-ar.txt || echo "FAIL ArMain" >> screen-results-ar.txt
+            grep -q 'GET NUMBER MANUALLY' ui-main-ar.xml && echo "FAIL ArMainEnglishLeft" >> screen-results-ar.txt || echo "OK ArMainNoEnglish" >> screen-results-ar.txt
+            LINE=$(sed 's/></>\n</g' ui-main-ar.xml | grep 'text="فيسبوك"' | tail -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); echo "tapping Facebook tab (AR) at $X,$Y"; adb shell input tap $X $Y; sleep 4; else echo "Facebook tab (AR) not found"; echo "FAIL ArFbTab" >> screen-results-ar.txt; fi
+            adb shell uiautomator dump /sdcard/ui-fbtab-ar.xml || true
+            adb pull /sdcard/ui-fbtab-ar.xml ./ui-fbtab-ar.xml || true
+            adb shell screencap -p /sdcard/screen-fbtab-ar.png
+            adb pull /sdcard/screen-fbtab-ar.png ./screen-fbtab-ar.png || true
+            grep -q 'حفظ ملفات تعريف الارتباط' ui-fbtab-ar.xml && grep -q 'أدوات فيسبوك' ui-fbtab-ar.xml && echo "OK ArFbTab" >> screen-results-ar.txt || echo "FAIL ArFbTab" >> screen-results-ar.txt
+            cat screen-results-ar.txt
+            grep -q '^FAIL' screen-results-ar.txt && cat screen-results-ar.txt >> screen-results.txt || true
+            echo "ARABIC LOCALE CHECK DONE"
 
       - name: Verify TOTP + TempMail evidence (post-checks on the dumps)
         if: always()
@@ -908,20 +941,20 @@ jobs:
               note("Ready" not in d, "Main screen has no Ready instruction line")
               note("Strongest range now" not in d, "Main screen has no Service/Strongest line")
               note("GET NUMBER MANUALLY" in d, "Main screen shows Get Number Manually")
-              note("Facebook" in d, "Main screen shows Facebook service button")
+              note("FACEBOOK" in d, "Main screen shows Facebook service button")
               open("mainscreen-check.txt", "w").write(
                   "title_absent=" + str("TAKER OTP Pro" not in d)
                   + " ready_absent=" + str("Ready" not in d)
                   + " strongest_absent=" + str("Strongest range now" not in d)
                   + " get_number_present=" + str("GET NUMBER MANUALLY" in d)
-                  + " facebook_present=" + str("Facebook" in d) + "\n")
+                  + " facebook_present=" + str("FACEBOOK" in d) + "\n")
           else:
               note(False, "Main screen dump missing")
               open("mainscreen-check.txt", "w").write("main dump missing\n")
-          # --- Swipeable ranges strip (6.1.0): the range chips must be
-          # ONE single compact row inside a HorizontalScrollView (swipe
-          # left/right to see them all) — NOT a grid, NOT two rows. Chips
-          # are small (11sp, wrap-content): each <= 320px wide. The Get
+          # --- Ranges grid (6.1.2): the range chips wrap in a grid
+          # (no horizontal scroll rows anywhere) — chips are small
+          # (11sp, wrap-content): each <= 320px wide, and every chip
+          # must fit fully on screen (right edge <= 1080). The Get
           # Number button must be compact + centered (width < 700 of 1080,
           # center within 150px of screen center). Checked on ui-main.xml;
           # the screenshots are the visual proof.
@@ -940,12 +973,12 @@ jobs:
               if chips:
                   tops = [b[1] for _, b in chips]
                   widths = [b[2] - b[0] for _, b in chips]
-                  note(max(tops) - min(tops) <= 10,
-                       f"Chips in ONE row (tops spread {max(tops)-min(tops)}px)")
+                  note(all(b[2] <= 1080 for _, b in chips),
+                       f"Chips fit on screen, none cut off at the edge (max right {max(b[2] for _, b in chips)}px)")
                   note(max(widths) <= 320,
                        f"Chips compact (max width {max(widths)}px)")
-                  note(any('HorizontalScrollView' in n for n in nodes),
-                       "Ranges live in a HorizontalScrollView (swipeable strip)")
+                  note(not any('HorizontalScrollView' in n for n in nodes),
+                       "No HorizontalScrollView on the main screen (6.1.2: no horizontal scroll rows)")
               gb = [bnds(n) for n in nodes if txt(n) == "GET NUMBER MANUALLY" and bnds(n)]
               if gb:
                   x1, y1, x2, y2 = gb[0]
@@ -1093,27 +1126,27 @@ jobs:
               open("fbtools-check.txt", "w").write("sections=" + str([h for h in ["Cookies", "Account", "Browser", "Authenticator"] if h in d]) + "\n")
           else:
               note(False, "FB Tools dump missing (sections check)")
-          # --- 6.1.1 in-app Facebook window (MAIN_XML): header +
-          # full tools toolbar inside the window. "Facebook" is the
-          # mixed-case header label (buttons read FACEBOOK in dumps);
-          # "FB TOOLS" is the header button to the organized screen.
-          if os.path.exists(MAIN_XML):
-              d = open(MAIN_XML, encoding="utf-8", errors="replace").read()
+          # --- 6.1.2 Facebook tab (ui-fbtab.xml): header + full
+          # tools toolbar inside the tab. "Facebook" is the mixed-case
+          # header label (a TextView); "FB Tools" is the header button.
+          # Toolbar buttons are Buttons, so dumps show them ALL-CAPS
+          # (same as 6.1.1).
+          FBTAB_XML = "ui-fbtab.xml"
+          if os.path.exists(FBTAB_XML):
+              d = open(FBTAB_XML, encoding="utf-8", errors="replace").read()
               note("Facebook" in d,
-                   "In-app FB window: header label present")
-              note("FB TOOLS" in d,
-                   "In-app FB window: FB Tools header button present")
-              _sw = open("ui-live-swiped.xml", encoding="utf-8", errors="replace").read() if os.path.exists("ui-live-swiped.xml") else ""
-              _all = d + _sw
+                   "Facebook tab: header label present")
+              note("FB Tools" in d,
+                   "Facebook tab: FB Tools header button present")
               for lbl in ["SAVE COOKIES", "READ COOKIES", "COPY UID",
                           "COPY DEVICE INFO", "SITE", "ACC CENTER",
                           "DESKTOP MODE", "TOTP", "PRESETS"]:
-                  note(lbl in _all,
-                       f"In-app FB window toolbar: {lbl} present")
+                  note(lbl in d,
+                       f"Facebook tab toolbar: {lbl} present")
               open("fbwindow-check.txt", "w").write(
-                  "header=" + str("Facebook" in d and "FB TOOLS" in d) + "\n")
+                  "header=" + str("Facebook" in d and "FB Tools" in d) + "\n")
           else:
-              note(False, "Main dump missing (FB window check)")
+              note(False, "Facebook tab dump missing (FB tab check)")
           # --- 6.1.1 floating Facebook window toolbar (ui-float.xml):
           # the same FB tools, small buttons inside the floating
           # window itself.
@@ -1197,6 +1230,23 @@ jobs:
           else:
               print("INFO main dump missing — Clear All Tabs width unproven")
               open("clearalltabs-check.txt", "w").write("main dump missing\n")
+          # --- 6.1.2 Arabic UI (device locale ar): the Arabic dumps
+          # must show formal Arabic labels and no English UI text.
+          if os.path.exists("ui-main-ar.xml"):
+              d = open("ui-main-ar.xml", encoding="utf-8", errors="replace").read()
+              for lbl in ["احصل على رقم يدويًا", "الأرقام", "الأدوات",
+                          "الوكيل", "النوافذ العائمة"]:
+                  note(lbl in d, f"Arabic main: {lbl} present")
+              note("GET NUMBER MANUALLY" not in d,
+                   "Arabic main: no English Get Number button left")
+          else:
+              note(False, "Arabic main dump missing (ui-main-ar.xml)")
+          if os.path.exists("ui-fbtab-ar.xml"):
+              d = open("ui-fbtab-ar.xml", encoding="utf-8", errors="replace").read()
+              for lbl in ["حفظ ملفات تعريف الارتباط", "أدوات فيسبوك"]:
+                  note(lbl in d, f"Arabic FB tab: {lbl} present")
+          else:
+              note(False, "Arabic FB tab dump missing (ui-fbtab-ar.xml)")
           # --- Screen results: any FAIL line fails the job.
           if os.path.exists("screen-results.txt"):
               res = open("screen-results.txt").read()
@@ -1267,6 +1317,13 @@ jobs:
             launch-dumpsys.txt
             launch-screen.png
             screen-results.txt
+            screen-results-ar.txt
+            screen-main-ar.png
+            ui-main-ar.xml
+            screen-fbtab.png
+            ui-fbtab.xml
+            screen-fbtab-ar.png
+            ui-fbtab-ar.xml
             totp-check.txt
             totp-time.txt
             tempmail-check.txt
