@@ -33,7 +33,7 @@ public class OtpHistoryActivity extends Activity {
         LinearLayout root = UiKit.screen(this);
         root.addView(UiKit.title(this, Lang.t("OTP History")));
 
-        Button clearBtn = UiKit.iconButton(this, Lang.t("Clear All"),
+        Button clearBtn = UiKit.iconButton(this, Lang.t("Clear"),
                 UiKit.RED_BG, UiKit.RED, "trash", UiKit.RED);
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -84,7 +84,6 @@ public class OtpHistoryActivity extends Activity {
         for (final OtpHistoryStore.Entry e : entries) {
             LinearLayout card = new LinearLayout(this);
             card.setOrientation(LinearLayout.VERTICAL);
-            card.setBackground(UiKit.cardBg(this));
             card.setPadding(UiKit.dp(this, 12), UiKit.dp(this, 10),
                     UiKit.dp(this, 12), UiKit.dp(this, 10));
             LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(
@@ -110,8 +109,8 @@ public class OtpHistoryActivity extends Activity {
 
             LinearLayout actions = UiKit.row(this);
             actions.setPadding(0, UiKit.dp(this, 6), 0, 0);
-            Button copyCodeBtn = UiKit.iconButton(this, Lang.t("Copy Code"),
-                    UiKit.CHIP_OFF, UiKit.INK, "copy", UiKit.INK);
+            Button copyCodeBtn = UiKit.iconButton(this, Lang.t("Code"),
+                    0, UiKit.INK, "copy", UiKit.INK);
             copyCodeBtn.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -119,8 +118,8 @@ public class OtpHistoryActivity extends Activity {
                             Lang.tf("Code copied: %s", e.code));
                 }
             });
-            Button copyNumBtn = UiKit.iconButton(this, Lang.t("Copy Number"),
-                    UiKit.CHIP_OFF, UiKit.INK, "copy", UiKit.INK);
+            Button copyNumBtn = UiKit.iconButton(this, Lang.t("Number"),
+                    0, UiKit.INK, "copy", UiKit.INK);
             copyNumBtn.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
