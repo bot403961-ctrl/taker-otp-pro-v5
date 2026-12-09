@@ -531,6 +531,15 @@ public final class AgentChat {
             return;
         }
 
+        if (has(n, "open whatsapp tools", "whatsapp tools",
+                "افتح أدوات واتساب", "أدوات واتساب")) {
+            launch(ctx, "WhatsAppActivity");
+            reply(listener, ar
+                    ? "حاضر، فتحت أدوات واتساب."
+                    : "Opening WhatsApp Tools.", true);
+            return;
+        }
+
         if (has(n, "open tools", "افتح الأدوات", "tools")) {
             launch(ctx, "ToolsActivity");
             reply(listener, ar ? "سأفتح الأدوات."
@@ -959,7 +968,7 @@ public final class AgentChat {
                 + "get number, copy number, delete number, change number, "
                 + "clear tabs, copy code, check code, forward to Telegram, "
                 + "open Facebook / WhatsApp / Instagram / Gmail / TikTok / Temp Mail "
-                + "windows, open Facebook Tools, Authenticator, Temp Mail, Check, "
+                + "windows, open Facebook Tools, Authenticator, Temp Mail, Check, WhatsApp Tools, "
                 + "profile, presets, old accounts, use range, "
                 + "history, console, ranges, settings, tools, strongest "
                 + "range, temp-mail code, 2FA code, summary, status. "
@@ -971,7 +980,7 @@ public final class AgentChat {
                 + "إحضار رقم، نسخ الرقم، حذف الرقم، تغيير الرقم، مسح "
                 + "التبويبات، نسخ الكود، التحقق من الكود، تحويل الكود إلى "
                 + "تيليجرام، فتح نوافذ فيسبوك وواتساب وانستغرام وجيميل وتيك توك "
-                + "والبريد المؤقت والفحص، فتح أدوات فيسبوك والمصادق والبريد "
+                + "والبريد المؤقت والفحص وأدوات واتساب، فتح أدوات فيسبوك والمصادق والبريد "
                 + "المؤقت، الملف الشخصي، الإعدادات المسبقة، الحسابات "
                 + "القديمة، استخدام النطاق، عرض السجل ووحدة التحكم "
                 + "والنطاقات والإعدادات "
