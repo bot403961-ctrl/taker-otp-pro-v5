@@ -5,7 +5,8 @@
     "version": "6.1.22",
     "changes": [
       "The Numbers tab is gone — the numbers live only in the Facebook tab now, final: small chips, small Get Number button and the labeled number box above the page, compact and professional like DGD",
-      "The floating-windows grid moved into Tools as its own section",
+      "Organized and tidy, no randomness: three separate windows — Facebook alone as the main tab, floating apps alone (Facebook, WhatsApp, Instagram, Telegram, TikTok, Menu), email services alone (Gmail, Temp Mail, RingBeta, GuerrillaMail, Yopmail, MailDrop, Mailinator)",
+      "The updater is fixed: the download now shows a real progress dialog with KB downloaded and total, patient timeouts and the browser User-Agent, and any failure opens a dialog naming the reason with a Retry button — it never vanishes silently again, so updates arrive inside the app itself",
       "Real colored professional icons for everything in the app: every button now has its own color — amber key, sky-blue eye, indigo computer, green phone — with the real brand icons kept, and no cards anywhere, icons sit directly on the flat buttons"
     ]
   },
@@ -13,126 +14,127 @@
     "version": "6.1.22",
     "changes": [
       "تاب الأرقام اتشال نهائي — الأرقام بقت في تاب فيسبوك بس: شرائح صغيرة وزر احصل على رقم صغير وصندوق الرقم المسمى فوق الصفحة، مضبوط واحترافي زي DGD",
-      "شبكة النوافذ العائمة اتنقلت للأدوات في قسم خاص بيها",
+      "شغل منظم ومرتب وما في أي عشوائية: تلاتة نوافذ منفصلة — فيسبوك لوحدها كتاب رئيسي، التطبيقات العائمة لوحدها (فيسبوك، واتساب، انستغرام، تلجرام، تيك توك، القائمة)، خدمات الإيميل لوحدها (جيميل، البريد المؤقت، RingBeta وGuerrillaMail وYopmail وMailDrop وMailinator)",
+      "نظام التحديث اتصلح: التنزيل بقى يظهر في نافذة تقدم حقيقية فيها الكيلوبايتات المنزلة والإجمالي، ومهل أطول ونفس متصفح المتصفح، وأي فشل بيفتح نافذة بتقول السبب وفيها زر إعادة المحاولة — ما بيختفي ساي تاني، فالتحديثات بتصل جوه التطبيق نفسه",
       "أيقونات حقيقية ملونة احترافية لكل حاجة في التطبيق: كل زر بقى ليه لونه — مفتاح كهرماني، عين سماوية، كمبيوتر نيلي، تلفون أخضر — مع أيقونات البراند الحقيقية زي ما هي، وبدون بطاقات نهائي، الأيقونات على الأزرار المسطحة طوالي"
     ]
   },
-  "apkSha256": "5fcc2825bbd786e03832608268e2f4828c8b70a5b3de79a21d218af3410b023c",
+  "apkSha256": "9818be35ed552ca014024bf9b496d8f6f702a3a80c5ab6d1c9e68bf43731fadc",
   "apkSize": 333644,
   "apkUrl": "https://bot403961-ctrl.github.io/taker-otp-pro-v5/TAKER_OTP_Pro_6.1.22.apk",
   "patches": [
     {
       "baseSha256": "1b31d381be858f4df13c551cf26c31c683e3a1432ef4cee9328884879b5d4d90",
       "patchUrl": "https://bot403961-ctrl.github.io/taker-otp-pro-v5/patch-6.1.22-from-6.1.3.tkup",
-      "patchSha256": "3d6bb5ea61783eb1d7c899d8321cd7e97f948bb6d83de8b866aaf605e546828e",
+      "patchSha256": "4bcebc66aafecd566869b0f5502da5ae8a616ee91fd59e658368ae83f96e669f",
       "patchSize": 260262
     },
     {
       "baseSha256": "e4ab189cc3705cab79bfb883879dbbd45133814d5610adc5b62a50c440c10914",
       "patchUrl": "https://bot403961-ctrl.github.io/taker-otp-pro-v5/patch-6.1.22-from-6.1.4.tkup",
-      "patchSha256": "a8d867780225d941cbe644972e594e15b49fcccc3446a489051355ddea24f6eb",
+      "patchSha256": "67b915c4abb5f29cfdb9065b953ccfed0ddb7d4e38bfbc26ce45d7b2577febe2",
       "patchSize": 239837
     },
     {
       "baseSha256": "32b595ef7228213e568f3fe4b3ae730d9fda7059eb5f6c3bda1a7098e4bc6795",
       "patchUrl": "https://bot403961-ctrl.github.io/taker-otp-pro-v5/patch-6.1.22-from-6.1.5.tkup",
-      "patchSha256": "ec076a4465d682ca824b6e0e6f8980f2c329143edb6ab2e8d4df3db814a349b3",
+      "patchSha256": "1aa3ed8fb766d163e2fb332cf4ee5ab464b61cab567283757ce22a87fd0222d2",
       "patchSize": 239837
     },
     {
       "baseSha256": "1c8eb349d3b29411813c3f566d5a34cefe1639dadde0518261d7dbc051fad730",
       "patchUrl": "https://bot403961-ctrl.github.io/taker-otp-pro-v5/patch-6.1.22-from-6.1.6.tkup",
-      "patchSha256": "813141fa165bb7f328947c0af268b5e335e378e3ee7ea90f0708b1ab16df752d",
+      "patchSha256": "e4bf9a2e4452cfbfc81ebb757dab9fd6e70858d4cc22e05f78917b20d429c222",
       "patchSize": 239837
     },
     {
       "baseSha256": "b9840fb4ba360730f3cc2f121354990f60128a82059adbf07c2706f6d1e271fc",
       "patchUrl": "https://bot403961-ctrl.github.io/taker-otp-pro-v5/patch-6.1.22-from-6.1.7.tkup",
-      "patchSha256": "59d584e586c33ef85937f67ca33c557047fc42356af6c076e471190d14ab34d7",
+      "patchSha256": "0eb95010a827734816c1bd963b453af0c6ee711fef4bbff3b8ff61be07905f00",
       "patchSize": 239837
     },
     {
       "baseSha256": "8d5c20b6e4212a8b27f21d41f99c37e0c0f76dc9be6f57d73d17933de5c56eff",
       "patchUrl": "https://bot403961-ctrl.github.io/taker-otp-pro-v5/patch-6.1.22-from-6.1.8.tkup",
-      "patchSha256": "0261a9ade8064a9eaf6ad995ac156e01d3288148c995ccf7accc90bfefd56e2b",
+      "patchSha256": "bcada24f7e573d267659ec97ec3fe150c22fbaa75161c4283bfd4b799c2a1117",
       "patchSize": 239837
     },
     {
       "baseSha256": "7249200335246b2fd557c747b95bfbdaf6a191bfb768dd2ac465c07a2b13acc6",
       "patchUrl": "https://bot403961-ctrl.github.io/taker-otp-pro-v5/patch-6.1.22-from-6.1.9.tkup",
-      "patchSha256": "05a375cc23fc299304739bd8a6ca24944c36c0f4021171c644e8f49c7d2e6db6",
+      "patchSha256": "2cb75451bd25717772deacb0cdee84de71adf3deaff9a30f5f965c8e63206320",
       "patchSize": 239837
     },
     {
       "baseSha256": "060760168638ed6fe4893353ed4f15878429d2df0381fc52d892ba2e6fae3002",
       "patchUrl": "https://bot403961-ctrl.github.io/taker-otp-pro-v5/patch-6.1.22-from-6.1.10.tkup",
-      "patchSha256": "37e60d507a36576e6a6a3d3a87737730a91abdfdee91800e7a06b1ec6a19486f",
+      "patchSha256": "1288a8b9ee1ab36584503bea5ad52afd8d0f901036f2e274c02da2c1a7936109",
       "patchSize": 239837
     },
     {
       "baseSha256": "9ffec5b69eb7f9aa8373f92165bbc2627682018685814e0bf87f909e0ccb2d39",
       "patchUrl": "https://bot403961-ctrl.github.io/taker-otp-pro-v5/patch-6.1.22-from-6.1.11.tkup",
-      "patchSha256": "1af690938f7ec477c594968f93a15134edde57d57a6885e7d2fc3322b37d536f",
+      "patchSha256": "f453ceebaff588157e9a6b51bb3d6939b194f02955508d937c09ed4b12bbcebc",
       "patchSize": 207163
     },
     {
       "baseSha256": "5eaf944cb6e433612ec6d2042f7711a1cc6512a04fbea40c19f1e492bf2f1fba",
       "patchUrl": "https://bot403961-ctrl.github.io/taker-otp-pro-v5/patch-6.1.22-from-6.1.12.tkup",
-      "patchSha256": "63f8f4fb4190ab1592dea253fb6d3ed0660c9a2bc5f39be7d95b311d97dc9bb7",
+      "patchSha256": "574873357699b3d631dae7e6d6e4cbe5eacbe8aacddd051d880048a0d7729498",
       "patchSize": 239837
     },
     {
       "baseSha256": "734bdcf703950ba131df811613c4c5d62b4348ccd3c3b6244a4ba59dfe037065",
       "patchUrl": "https://bot403961-ctrl.github.io/taker-otp-pro-v5/patch-6.1.22-from-6.1.13.tkup",
-      "patchSha256": "73c4ce3c509e78a4ae8a3e1b23650ac44615519be7bfd1115c93562422bcf891",
+      "patchSha256": "a25e206efa4e61bb77cfa3654928e12a5a8acf31803c0812601e3457aff77dba",
       "patchSize": 207163
     },
     {
       "baseSha256": "0349ebdc0473170d415cc7a81eac7b4873572fa46496f7396922b724af767f02",
       "patchUrl": "https://bot403961-ctrl.github.io/taker-otp-pro-v5/patch-6.1.22-from-6.1.14.tkup",
-      "patchSha256": "3ee8e92bdf372569261ddf2dc464ba8d1ea3b8ce4965dc4818d2916eafaf5a86",
+      "patchSha256": "07247e2224944c822eff18703d8aa8793b7f912e8d2196828f7d49d6042742f0",
       "patchSize": 207163
     },
     {
       "baseSha256": "651ea98ff586a0de98d40600b6a72167e850783df6ad83456df5cc5f42a66c7d",
       "patchUrl": "https://bot403961-ctrl.github.io/taker-otp-pro-v5/patch-6.1.22-from-6.1.15.tkup",
-      "patchSha256": "d8d3667e1a96f29e9bf53c857ddc73de3b36477c91410bc44e03336ecd055623",
+      "patchSha256": "388d8145d3ea643b1f50efc0ae656579a2be41a36975054f7a0290b91153c600",
       "patchSize": 207163
     },
     {
       "baseSha256": "2d386ecc59f8ba205666357d1d4a28703e82923f1337c15ed0e9dcf91ff2aa4a",
       "patchUrl": "https://bot403961-ctrl.github.io/taker-otp-pro-v5/patch-6.1.22-from-6.1.16.tkup",
-      "patchSha256": "5ccc9ab231f5770b4a75f925f048b11c39b2c4463e4365b9f0327c066fbc67ea",
+      "patchSha256": "ef9355ea3182beb57a2ada04d7a672eb837854f9a122ef59871441ca274c7d53",
       "patchSize": 198992
     },
     {
       "baseSha256": "319bcd05f7714caed5c0bb9e461337c4de4c6f09a6de0484e240e7d7782ed758",
       "patchUrl": "https://bot403961-ctrl.github.io/taker-otp-pro-v5/patch-6.1.22-from-6.1.17.tkup",
-      "patchSha256": "d4c5ebf64dfcaaa7c14081e597fd59f7a2fa0cb2cce4cd4a7a3498ef98d07b72",
+      "patchSha256": "4cbeaec40f766f702a35ec24956ada326c2278705bd9e23dba1479599084c358",
       "patchSize": 252101
     },
     {
       "baseSha256": "a6f863cca7bf888e1a10c7047c22a69a1f96d34d557d319fdd3ca46a0d7e0155",
       "patchUrl": "https://bot403961-ctrl.github.io/taker-otp-pro-v5/patch-6.1.22-from-6.1.18.tkup",
-      "patchSha256": "495957637f76e0b230a8213ac9b451bdba7dbee357389812e6b2502343d7cd0c",
+      "patchSha256": "6b0135f06f09908c206e78c078191778fc7ebee5299e0afe2921e53acc7a3945",
       "patchSize": 198992
     },
     {
       "baseSha256": "b10c0229cb194a7bfd69ef45890aab8cffba42d2060b03729df320ae849a982b",
       "patchUrl": "https://bot403961-ctrl.github.io/taker-otp-pro-v5/patch-6.1.22-from-6.1.19.tkup",
-      "patchSha256": "9f1cd775d3e24d4acdadce837eb4ca7171c8ba7180ee059b6b6e92336ad3c822",
+      "patchSha256": "04f2e0c3e6c6ec1b01daf0cdbf74ac1729782d79d9fb3935facaade294216508",
       "patchSize": 198992
     },
     {
       "baseSha256": "192b8e34d4fa9d296ee7b90c94ea0398f23da0dfce1bff2756a85c72f2f22d52",
       "patchUrl": "https://bot403961-ctrl.github.io/taker-otp-pro-v5/patch-6.1.22-from-6.1.20.tkup",
-      "patchSha256": "f31a1d0ea1da9e4c734d20746124f1269031b592219d224857ec8ad499d5dd19",
+      "patchSha256": "e7a5a2b495a82dd4be8be80251f6dd85f4bc01814e58632bed44d5b173fc7f4e",
       "patchSize": 198992
     },
     {
       "baseSha256": "7949bcca8e9bb626229e1fe4d438a5f6dc21ed941b1375e5a7a214956bbffbfb",
       "patchUrl": "https://bot403961-ctrl.github.io/taker-otp-pro-v5/patch-6.1.22-from-6.1.21.tkup",
-      "patchSha256": "aa00ef81c1a71a3023359a385d48381dcc26bc805b04482d33095bb3e20f2a34",
+      "patchSha256": "b66eca8cac5340b15a43a2b2027e7c7aa5fefe5c45c7875c4df0d77766781c46",
       "patchSize": 198992
     }
   ]
