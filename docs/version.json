@@ -1,30 +1,24 @@
 {
-  "versionName": "6.1.3",
-  "versionCode": 34,
+  "versionName": "6.1.4",
+  "versionCode": 35,
   "changes_en": [
-    "In-app updater: small-patch updates, no full re-download",
-    "Dark mode / Light mode toggle",
-    "Professional interaction: press feedback, smooth transitions, real loading states",
-    "Organized Numbers screen: labelled sections",
-    "Country flags on range chips",
-    "WhatsApp floating window (WhatsApp Web)",
-    "Instagram codes can arrive on Facebook numbers",
-    "OTP codes are read from the full message text"
+    "Backup Fill button in every window (fills only your own saved signup data, only when you press it)",
+    "Facebook access token from your own logged-in session (shown masked, copyable)",
+    "Gmail Codes: verification codes from all your signed-in Google accounts at once",
+    "Automatic fresh/used check when a number is gotten (honest 'cannot verify' when there is no signal)",
+    "Facebook number check fallback using your own logged-in session search"
   ],
   "changes_ar": [
-    "محدّث داخل التطبيق: تحديثات بملف صغير دون إعادة تنزيل كاملة",
-    "زر الوضع الليلي / الوضع النهاري",
-    "تفاعل احترافي: استجابة للضغط وانتقالات سلسة وحالات تحميل حقيقية",
-    "شاشة أرقام منظمة: أقسام بعناوين",
-    "أعلام الدول على شرائح النطاقات",
-    "نافذة واتساب العائمة (واتساب ويب)",
-    "رموز إنستغرام قد تصل على أرقام فيسبوك",
-    "قراءة رموز التحقق من نص الرسالة الكامل"
+    "زر تعبئة احتياطي في كل نافذة (يعبئ بيانات التسجيل المحفوظة الخاصة بك فقط، وعند الضغط عليه فقط)",
+    "توليد رمز وصول فيسبوك من جلستك المسجلة (يظهر مخفياً وقابل للنسخ)",
+    "رموز جيميل: رموز التحقق من جميع حسابات جوجل المسجلة لديك دفعة واحدة",
+    "فحص تلقائي لحداثة الرقم عند الحصول عليه (ويقول بصراحة 'لا يمكن التحقق' عند غياب الإشارة)",
+    "بديل لفحص أرقام فيسبوك باستخدام بحث جلستك المسجلة"
   ],
-  "patchUrl": "",
-  "patchSha256": "",
-  "patchSize": 0,
-  "patchBaseSha256": "",
-  "apkSha256": "",
-  "apkSize": 0
+  "patchUrl": "https://bot403961-ctrl.github.io/taker-otp-pro-v5/patch-6.1.4.tkup",
+  "patchSha256": "4c52485bc429c0f922c188481684be343c8e48d83f7b3e676c94cc8167af3312",
+  "patchSize": 214670,
+  "patchBaseSha256": "1b31d381be858f4df13c551cf26c31c683e3a1432ef4cee9328884879b5d4d90",
+  "apkSha256": "e4ab189cc3705cab79bfb883879dbbd45133814d5610adc5b62a50c440c10914",
+  "apkSize": 288052
 }
