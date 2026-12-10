@@ -11,32 +11,32 @@
     "التطبيق صار يعرف التحديث تلقائياً ويكتب رسالة تحت زر التحديث عن التحديث اللازم",
     "صفحات فيسبوك بقت مرنة: بتسحب لآخر الصفحة، والتكبير والتصغير بإصبعين شغال، في نافذة فيسبوك داخل التطبيق وفي النوافذ العائمة"
   ],
-  "apkSha256": "ccc9d935ce4c45750d642719808af37da1adef6fdfd38d1c1447d03903f0ef16",
+  "apkSha256": "b9840fb4ba360730f3cc2f121354990f60128a82059adbf07c2706f6d1e271fc",
   "apkSize": 288052,
   "apkUrl": "https://bot403961-ctrl.github.io/taker-otp-pro-v5/TAKER_OTP_Pro_6.1.7.apk",
   "patches": [
     {
       "baseSha256": "1b31d381be858f4df13c551cf26c31c683e3a1432ef4cee9328884879b5d4d90",
       "patchUrl": "https://bot403961-ctrl.github.io/taker-otp-pro-v5/patch-6.1.7-from-6.1.3.tkup",
-      "patchSha256": "0a488f1648a062ea61868329a3c9d9f61ee8f4e353bee73b215344421bc73ecb",
+      "patchSha256": "089249b2ba35d6529d92dcf24c757785e7b9ebdaad85e1815d46033442ce2fc5",
       "patchSize": 214670
     },
     {
       "baseSha256": "e4ab189cc3705cab79bfb883879dbbd45133814d5610adc5b62a50c440c10914",
       "patchUrl": "https://bot403961-ctrl.github.io/taker-otp-pro-v5/patch-6.1.7-from-6.1.4.tkup",
-      "patchSha256": "746d71e89958004246fcec9a474dbdc64347e0206e919cca54568861ea4b18d2",
+      "patchSha256": "4b5938483146a11f3c631ab06f3604168b8a111e242486e75a15bdf1c330a0ad",
       "patchSize": 181981
     },
     {
       "baseSha256": "32b595ef7228213e568f3fe4b3ae730d9fda7059eb5f6c3bda1a7098e4bc6795",
       "patchUrl": "https://bot403961-ctrl.github.io/taker-otp-pro-v5/patch-6.1.7-from-6.1.5.tkup",
-      "patchSha256": "1134517cd0347c8ed1ca1559192a31faffc5a28119fc55145db5905f7c1a4ac9",
+      "patchSha256": "0002511a77def4d898134da575fca427c8ac3868c73eb0cc7fdfa2824e250786",
       "patchSize": 181981
     },
     {
       "baseSha256": "1c8eb349d3b29411813c3f566d5a34cefe1639dadde0518261d7dbc051fad730",
       "patchUrl": "https://bot403961-ctrl.github.io/taker-otp-pro-v5/patch-6.1.7-from-6.1.6.tkup",
-      "patchSha256": "222103d3429823788140710875d4612b2b44b16b8f2ac79d4f1ad3f0bf3e9fd3",
+      "patchSha256": "3c50a3d654de3a3811abe1ae88d5ad59175a234dfc5878e4a280a63e4daf4995",
       "patchSize": 181981
     }
   ]
