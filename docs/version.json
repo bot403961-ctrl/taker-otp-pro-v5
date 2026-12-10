@@ -1,20 +1,43 @@
 {
-  "versionName": "6.1.6",
-  "versionCode": 37,
+  "versionName": "6.1.7",
+  "versionCode": 38,
   "changes_en": [
+    "The updater can never fail with a wrong patch again: it picks the patch built for your exact installed version, and downloads the full app when no patch matches",
     "The app now detects updates automatically and shows a message below the update button about the needed update",
-    "Tapping the update check button always shows the update window again, even if you tapped Later before",
-    "Facebook pages are now flexible: they scroll to the bottom and pinch-to-zoom works to shrink or enlarge the page, in the in-app Facebook tab and in the floating windows"
+    "Facebook pages are flexible: they scroll to the bottom and pinch-to-zoom works to shrink or enlarge the page, in the in-app Facebook tab and in the floating windows"
   ],
   "changes_ar": [
+    "المحدّث ما حيفشل تاني أبداً بسبب رقعة غلط: بيختار الرقعة المبنية لنسختك المثبتة بالضبط، ولو ما لقى رقعة مناسبة بينزّل التطبيق كاملاً",
     "التطبيق صار يعرف التحديث تلقائياً ويكتب رسالة تحت زر التحديث عن التحديث اللازم",
-    "الضغط على زر فحص التحديث يطلع نافذة التحديث تاني دائماً، حتى لو دوست لاحقاً قبل كده",
     "صفحات فيسبوك بقت مرنة: بتسحب لآخر الصفحة، والتكبير والتصغير بإصبعين شغال، في نافذة فيسبوك داخل التطبيق وفي النوافذ العائمة"
   ],
-  "patchUrl": "https://bot403961-ctrl.github.io/taker-otp-pro-v5/patch-6.1.6.tkup",
-  "patchSha256": "c1d8568db76887e0ea0baa2d01ea79764b2bcca4b50c8d538d69cc4a61155883",
-  "patchSize": 214670,
-  "patchBaseSha256": "1b31d381be858f4df13c551cf26c31c683e3a1432ef4cee9328884879b5d4d90",
-  "apkSha256": "1c8eb349d3b29411813c3f566d5a34cefe1639dadde0518261d7dbc051fad730",
-  "apkSize": 288052
+  "apkSha256": "8c886bc07d581d4a0fc873bc78af358eaa02efb8b08023575a87b709216c5b30",
+  "apkSize": 288052,
+  "apkUrl": "https://bot403961-ctrl.github.io/taker-otp-pro-v5/TAKER_OTP_Pro_6.1.7.apk",
+  "patches": [
+    {
+      "baseSha256": "1b31d381be858f4df13c551cf26c31c683e3a1432ef4cee9328884879b5d4d90",
+      "patchUrl": "https://bot403961-ctrl.github.io/taker-otp-pro-v5/patch-6.1.7-from-6.1.3.tkup",
+      "patchSha256": "d38b3e4acd7c6eb0b0bba910fad88c9dfddbadfd9306bf5a1a3b4bc4c94bbbff",
+      "patchSize": 214670
+    },
+    {
+      "baseSha256": "e4ab189cc3705cab79bfb883879dbbd45133814d5610adc5b62a50c440c10914",
+      "patchUrl": "https://bot403961-ctrl.github.io/taker-otp-pro-v5/patch-6.1.7-from-6.1.4.tkup",
+      "patchSha256": "80daa2021de86a002a9b7bed7e1bfc3d18b6377556e2afb30a0371db4be5b9fa",
+      "patchSize": 181981
+    },
+    {
+      "baseSha256": "32b595ef7228213e568f3fe4b3ae730d9fda7059eb5f6c3bda1a7098e4bc6795",
+      "patchUrl": "https://bot403961-ctrl.github.io/taker-otp-pro-v5/patch-6.1.7-from-6.1.5.tkup",
+      "patchSha256": "c95a351febee74f964e9011190aae9e913eabb6141b42d35a70ace01e756c4eb",
+      "patchSize": 181981
+    },
+    {
+      "baseSha256": "1c8eb349d3b29411813c3f566d5a34cefe1639dadde0518261d7dbc051fad730",
+      "patchUrl": "https://bot403961-ctrl.github.io/taker-otp-pro-v5/patch-6.1.7-from-6.1.6.tkup",
+      "patchSha256": "564bca1ccf4e14797a4f07698625f05a576a336dcfcba02da6025b62d277a582",
+      "patchSize": 181981
+    }
+  ]
 }
