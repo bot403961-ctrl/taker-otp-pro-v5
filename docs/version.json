@@ -1,24 +1,20 @@
 {
-  "versionName": "6.1.4",
-  "versionCode": 35,
+  "versionName": "6.1.6",
+  "versionCode": 37,
   "changes_en": [
-    "Backup Fill button in every window (fills only your own saved signup data, only when you press it)",
-    "Facebook access token from your own logged-in session (shown masked, copyable)",
-    "Gmail Codes: verification codes from all your signed-in Google accounts at once",
-    "Automatic fresh/used check when a number is gotten (honest 'cannot verify' when there is no signal)",
-    "Facebook number check fallback using your own logged-in session search"
+    "The app now detects updates automatically and shows a message below the update button about the needed update",
+    "Tapping the update check button always shows the update window again, even if you tapped Later before",
+    "Facebook pages are now flexible: they scroll to the bottom and pinch-to-zoom works to shrink or enlarge the page, in the in-app Facebook tab and in the floating windows"
   ],
   "changes_ar": [
-    "زر تعبئة احتياطي في كل نافذة (يعبئ بيانات التسجيل المحفوظة الخاصة بك فقط، وعند الضغط عليه فقط)",
-    "توليد رمز وصول فيسبوك من جلستك المسجلة (يظهر مخفياً وقابل للنسخ)",
-    "رموز جيميل: رموز التحقق من جميع حسابات جوجل المسجلة لديك دفعة واحدة",
-    "فحص تلقائي لحداثة الرقم عند الحصول عليه (ويقول بصراحة 'لا يمكن التحقق' عند غياب الإشارة)",
-    "بديل لفحص أرقام فيسبوك باستخدام بحث جلستك المسجلة"
+    "التطبيق صار يعرف التحديث تلقائياً ويكتب رسالة تحت زر التحديث عن التحديث اللازم",
+    "الضغط على زر فحص التحديث يطلع نافذة التحديث تاني دائماً، حتى لو دوست لاحقاً قبل كده",
+    "صفحات فيسبوك بقت مرنة: بتسحب لآخر الصفحة، والتكبير والتصغير بإصبعين شغال، في نافذة فيسبوك داخل التطبيق وفي النوافذ العائمة"
   ],
-  "patchUrl": "https://bot403961-ctrl.github.io/taker-otp-pro-v5/patch-6.1.4.tkup",
-  "patchSha256": "4c52485bc429c0f922c188481684be343c8e48d83f7b3e676c94cc8167af3312",
+  "patchUrl": "https://bot403961-ctrl.github.io/taker-otp-pro-v5/patch-6.1.6.tkup",
+  "patchSha256": "c1d8568db76887e0ea0baa2d01ea79764b2bcca4b50c8d538d69cc4a61155883",
   "patchSize": 214670,
   "patchBaseSha256": "1b31d381be858f4df13c551cf26c31c683e3a1432ef4cee9328884879b5d4d90",
-  "apkSha256": "e4ab189cc3705cab79bfb883879dbbd45133814d5610adc5b62a50c440c10914",
+  "apkSha256": "1c8eb349d3b29411813c3f566d5a34cefe1639dadde0518261d7dbc051fad730",
   "apkSize": 288052
 }
