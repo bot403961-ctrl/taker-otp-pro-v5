@@ -1,65 +1,71 @@
 {
-  "versionName": "6.1.10",
-  "versionCode": 41,
+  "versionName": "6.1.11",
+  "versionCode": 42,
   "changes_en": {
-    "version": "6.1.10",
+    "version": "6.1.11",
     "changes": [
-      "Temp Mail screen rebuilt like the temp-mail websites: one provider at a time with its address and its live inbox below, RingBeta first",
-      "Agent button removed in 6.1.9, RingBeta temp mail in 6.1.8 included"
+      "The 4 best temp-mail sites are now floating app windows like Facebook, WhatsApp and Instagram: RingBeta, GuerrillaMail, Yopmail, MailDrop, each with its real brand icon",
+      "Temp Mail screen rebuilt like the temp-mail websites in 6.1.10 included"
     ]
   },
   "changes_ar": {
-    "version": "6.1.10",
+    "version": "6.1.11",
     "changes": [
-      "شاشة البريد المؤقت اتعادت زي مواقع البريد المؤقت: مزود واحد في المرة مع عنوانو وصندوق رسايلو الحي تحتو، RingBeta أول واحد",
-      "إزالة زر الوكيل في 6.1.9 والبريد المؤقت RingBeta في 6.1.8 موجودة"
+      "أفضل 4 مواقع بريد مؤقت بقت نوافذ عائمة زي فيسبوك وواتساب وانستغرام: RingBeta وGuerrillaMail وYopmail وMailDrop، كل واحد بأيقونتو الحقيقية",
+      "شاشة البريد المؤقت المعاد بناؤها في 6.1.10 موجودة"
     ]
   },
-  "apkSha256": "060760168638ed6fe4893353ed4f15878429d2df0381fc52d892ba2e6fae3002",
-  "apkSize": 292148,
-  "apkUrl": "https://bot403961-ctrl.github.io/taker-otp-pro-v5/TAKER_OTP_Pro_6.1.10.apk",
+  "apkSha256": "9ffec5b69eb7f9aa8373f92165bbc2627682018685814e0bf87f909e0ccb2d39",
+  "apkSize": 317084,
+  "apkUrl": "https://bot403961-ctrl.github.io/taker-otp-pro-v5/TAKER_OTP_Pro_6.1.11.apk",
   "patches": [
     {
       "baseSha256": "1b31d381be858f4df13c551cf26c31c683e3a1432ef4cee9328884879b5d4d90",
-      "patchUrl": "https://bot403961-ctrl.github.io/taker-otp-pro-v5/patch-6.1.10-from-6.1.3.tkup",
-      "patchSha256": "4340d9e8a57580436868754b838abc03acf5d0d0eea299e5def1f53c44491611",
-      "patchSize": 218766
+      "patchUrl": "https://bot403961-ctrl.github.io/taker-otp-pro-v5/patch-6.1.11-from-6.1.3.tkup",
+      "patchSha256": "0ae43808977d1fce94d440611e5ebe6ebf622b016d426ef9880a8951bc47967b",
+      "patchSize": 243702
     },
     {
       "baseSha256": "e4ab189cc3705cab79bfb883879dbbd45133814d5610adc5b62a50c440c10914",
-      "patchUrl": "https://bot403961-ctrl.github.io/taker-otp-pro-v5/patch-6.1.10-from-6.1.4.tkup",
-      "patchSha256": "7368c0f638dc2a5758d66fa1d76c302bd024872bad36f712852e1efe6384d550",
-      "patchSize": 186077
+      "patchUrl": "https://bot403961-ctrl.github.io/taker-otp-pro-v5/patch-6.1.11-from-6.1.4.tkup",
+      "patchSha256": "2635ba178aef4fc3b1f1df7f5c03c2d2348c7fe9ce4c43d634fefe2834dd9114",
+      "patchSize": 223277
     },
     {
       "baseSha256": "32b595ef7228213e568f3fe4b3ae730d9fda7059eb5f6c3bda1a7098e4bc6795",
-      "patchUrl": "https://bot403961-ctrl.github.io/taker-otp-pro-v5/patch-6.1.10-from-6.1.5.tkup",
-      "patchSha256": "73adf00ac72cf69cdd7ca8c48ff1fb5491e4ecd55c2b6533e0dee8250a77df1e",
-      "patchSize": 186077
+      "patchUrl": "https://bot403961-ctrl.github.io/taker-otp-pro-v5/patch-6.1.11-from-6.1.5.tkup",
+      "patchSha256": "bcbaaaa04e6175cd5c4e0c8ae060b621c8c9668cf28e2c6b793808a964066070",
+      "patchSize": 223277
     },
     {
       "baseSha256": "1c8eb349d3b29411813c3f566d5a34cefe1639dadde0518261d7dbc051fad730",
-      "patchUrl": "https://bot403961-ctrl.github.io/taker-otp-pro-v5/patch-6.1.10-from-6.1.6.tkup",
-      "patchSha256": "2510cdcc93f65d88cdcba0945de767c6a51ff737fa6797a4590c41b3d4b71444",
-      "patchSize": 186077
+      "patchUrl": "https://bot403961-ctrl.github.io/taker-otp-pro-v5/patch-6.1.11-from-6.1.6.tkup",
+      "patchSha256": "1a45a9d46c7936dc732b2493a0ce033ba38ba1d6354cb57d7080beec759c8b12",
+      "patchSize": 223277
     },
     {
       "baseSha256": "b9840fb4ba360730f3cc2f121354990f60128a82059adbf07c2706f6d1e271fc",
-      "patchUrl": "https://bot403961-ctrl.github.io/taker-otp-pro-v5/patch-6.1.10-from-6.1.7.tkup",
-      "patchSha256": "0d338e84a22505f9f42688e5fb2cb24b6282f438f9656db08532a6559a0e3210",
-      "patchSize": 186077
+      "patchUrl": "https://bot403961-ctrl.github.io/taker-otp-pro-v5/patch-6.1.11-from-6.1.7.tkup",
+      "patchSha256": "4800f0d15b8fde1a43712c5aa42de8da5eca7b8732468be276704d53bf6e991e",
+      "patchSize": 223277
     },
     {
       "baseSha256": "8d5c20b6e4212a8b27f21d41f99c37e0c0f76dc9be6f57d73d17933de5c56eff",
-      "patchUrl": "https://bot403961-ctrl.github.io/taker-otp-pro-v5/patch-6.1.10-from-6.1.8.tkup",
-      "patchSha256": "227124a54179f42b820ba46935b968beee23c960831dde4b1460b4ac0e5d324e",
-      "patchSize": 186077
+      "patchUrl": "https://bot403961-ctrl.github.io/taker-otp-pro-v5/patch-6.1.11-from-6.1.8.tkup",
+      "patchSha256": "686b5d9065f5005c6ffd8e9d0f25ffe068740c399a674f4bcd40c48394f40a14",
+      "patchSize": 223277
     },
     {
       "baseSha256": "7249200335246b2fd557c747b95bfbdaf6a191bfb768dd2ac465c07a2b13acc6",
-      "patchUrl": "https://bot403961-ctrl.github.io/taker-otp-pro-v5/patch-6.1.10-from-6.1.9.tkup",
-      "patchSha256": "e44dc21f9c6f8a50ad94f86a645b02b0afac7af7e826835cc5228318bc931930",
-      "patchSize": 186077
+      "patchUrl": "https://bot403961-ctrl.github.io/taker-otp-pro-v5/patch-6.1.11-from-6.1.9.tkup",
+      "patchSha256": "ae3f65c905de5dd4ddab58e62baf819f82063d1b4e65e0e1e72dbbc83f9de69c",
+      "patchSize": 223277
+    },
+    {
+      "baseSha256": "060760168638ed6fe4893353ed4f15878429d2df0381fc52d892ba2e6fae3002",
+      "patchUrl": "https://bot403961-ctrl.github.io/taker-otp-pro-v5/patch-6.1.11-from-6.1.10.tkup",
+      "patchSha256": "0aa01885f2a203be23c707ea446ac9e5c81b2effdac106be92360806ce6454c0",
+      "patchSize": 223277
     }
   ]
 }
