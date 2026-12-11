@@ -256,7 +256,7 @@ jobs:
             grep -qi 'text="PROXY: OFF"' ui-settings.xml && echo "OK SettingsProxyOff" >> screen-results.txt || echo "FAIL SettingsProxyOff" >> screen-results.txt
             grep -qi 'Browser identity' ui-settings.xml && echo "OK SettingsUserAgent" >> screen-results.txt || echo "FAIL SettingsUserAgent" >> screen-results.txt
             grep -qi 'text="TELEGRAM"' ui-settings.xml && echo "OK SettingsTelegram" >> screen-results.txt || echo "FAIL SettingsTelegram" >> screen-results.txt
-            grep -qi 'Saved accounts ledger' ui-settings.xml && echo "OK SettingsLedger" >> screen-results.txt || echo "FAIL SettingsLedger" >> screen-results.txt
+            adb shell input swipe 540 1800 540 700; sleep 2; adb shell uiautomator dump /sdcard/ui-settings2.xml || true; adb pull /sdcard/ui-settings2.xml ./ui-settings2.xml || true; grep -qi 'Saved accounts ledger' ui-settings2.xml && echo "OK SettingsLedger" >> screen-results.txt || echo "FAIL SettingsLedger" >> screen-results.txt
             grep -qi 'text="EVENTS"' ui-settings.xml && echo "FAIL SettingsNoEvents (duplicate still present)" >> screen-results.txt || echo "OK SettingsNoEvents" >> screen-results.txt
             adb shell am force-stop com.unlimitade.sumonarif || true; adb shell am start -n com.unlimitade.sumonarif/.MainActivity; sleep 12
             adb shell uiautomator dump /sdcard/ui-main7.xml || true; adb pull /sdcard/ui-main7.xml ./ui-main7.xml || true
