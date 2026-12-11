@@ -286,9 +286,9 @@ public class AutomationActivity extends Activity {
         // ---- Not connected (plainly) ----
         root.addView(section(Lang.t("Not connected")));
         TextView nc = UiKit.label(this,
-                Lang.t("Fresh / used check — no real API exists\n"
-                + "Generate Token — no real API exists\n"
-                + "Get Code All Gmail — no real API exists\n"
+                Lang.t("Fresh / used check — in the Check tool (usually cannot verify)\n"
+                + "Generate Token — in Facebook Tools\n"
+                + "Get Code All Gmail — in Email Services, Gmail Codes\n"
                 + "dongvanfb — no usable API (tested, the site has none)\n"
                 + "Auto account creation, auto-fill, auto-click, "
                 + "auto-login — excluded by your rule"));
