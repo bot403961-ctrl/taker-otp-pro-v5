@@ -114,7 +114,7 @@ public final class Lang {
 
     // key, English, Arabic (Modern Standard Arabic)
     private static final String[][] STRINGS = {
-        {"app_title", "TAKER OTP Pro 6.1.23", "TAKER OTP Pro 6.1.23"},
+        {"app_title", "TAKER OTP Pro 6.1.24", "TAKER OTP Pro 6.1.24"},
         {"status_loading", "Loading", "جارٍ التحميل"},
         {"status_ready", "Ready — pick a range then “Get Number”",
                 "جاهز — اختر نطاقًا ثم اضغط «احصل على رقم»"},
