@@ -4,7 +4,6 @@ import android.app.Activity;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.os.Bundle;
-import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
@@ -12,14 +11,22 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 /**
- * Tools hub. Sections (Numbers / Facebook & Web / Mail / Settings)
- * with small buttons launching each feature activity by its FIXED
- * class name. Targets live in other build groups, so they are launched
- * by class-name string (no compile-time dependency): a missing target
+ * Tools hub. Sections (Numbers / Web / Settings) with small
+ * buttons launching each feature activity by its FIXED class name.
+ * 6.1.19: every Facebook tool moved INTO the Facebook tab itself —
+ * nothing Facebook lives here any more (the old Facebook buttons
+ * were duplicates of the Facebook tab's toolbar). 6.1.22: the Mail
+ * section is gone too — email lives only in its own window
+ * (EmailServicesActivity); nothing is duplicated here.
+ * Targets live in other build groups, so they are launched by
+ * class-name string (no compile-time dependency): a missing target
  * shows a plain "Not available in this build" toast instead of
  * crashing — and per the user's test-first order, a button whose
  * target never lands stays out of the build.
  * This is the screen MainActivity's new "Tools" button opens.
+ * 6.1.23: uniform 2-column grid, medium real icons, equal-size
+ * buttons, aligned rows — singletons fill their row full-width,
+ * never a ragged half row. No cards anywhere.
  */
 public class ToolsActivity extends Activity {
 
@@ -37,54 +44,64 @@ public class ToolsActivity extends Activity {
         setContentView(sv);
 
         root.addView(titleView(Lang.get(this, "tools")));
-        root.addView(sectionLabel(Lang.get(this, "numbers_section")));
-        addRow(root,
-                btn(Lang.get(this, "console"), "ConsoleActivity", "console"),
-                btn(Lang.get(this, "otp_history"), "OtpHistoryActivity", "clock"));
-        addRow(root, btn(Lang.t("Automation Agent"), "AutomationActivity", "robot"), null);
-        addRow(root, btn(Lang.get(this, "check_numbers"), "CheckActivity", "search"), null);
 
-        root.addView(sectionLabel(Lang.get(this, "facebook_web_section")));
-        addRow(root,
-                btn(Lang.get(this, "fb_tools"), "FbToolsActivity", "brand:ic_float_facebook"),
-                btn(Lang.get(this, "totp"), "TotpActivity", "key"));
-        addRow(root,
-                btn(Lang.get(this, "signup_presets"), "SignupPresetsActivity", "list"),
-                btn(Lang.get(this, "old_accounts"), "AkunlamaActivity", "user"));
-        addRow(root,
-                btn(Lang.get(this, "wa_tools"), "WhatsAppActivity", "brand:ic_float_whatsapp"),
-                null);
+        root.addView(UiKit.sectionTitle(this, Lang.get(this, "numbers_section")));
+        LinearLayout r1 = UiKit.gridRow(this);
+        UiKit.addWeighted(r1, btn(Lang.get(this, "console"), "ConsoleActivity", "console"), this);
+        UiKit.addWeighted(r1, btn(Lang.get(this, "otp_history"), "OtpHistoryActivity", "clock"), this);
+        root.addView(r1);
+        // 6.1.9: the Automation Agent row is gone too — the Agent works
+        // automatically in the background with no button and no
+        // settings inside the app UI.
+        LinearLayout r2 = UiKit.gridRow(this);
+        UiKit.addWeighted(r2, btn(Lang.get(this, "check_numbers"), "CheckActivity", "search"), this);
+        root.addView(r2);
 
-        root.addView(sectionLabel(Lang.get(this, "mail_section")));
-        addRow(root,
-                btn(Lang.get(this, "temp_mail"), "TempMailActivity", "mail"),
-                btn(Lang.get(this, "gmail_codes"), "GmailCodesActivity", "mail"));
+        root.addView(UiKit.sectionTitle(this, Lang.get(this, "web_section")));
+        LinearLayout r3 = UiKit.gridRow(this);
+        UiKit.addWeighted(r3, btn(Lang.get(this, "wa_tools"), "WhatsAppActivity", "brand:ic_float_whatsapp"), this);
+        root.addView(r3);
 
-        root.addView(sectionLabel(Lang.get(this, "settings_section")));
-        addRow(root,
-                btn(Lang.get(this, "settings"), "SettingsActivity", "gear"),
-                btn(Lang.get(this, "profile"), "ProfileActivity", "user"));
+        root.addView(UiKit.sectionTitle(this, Lang.get(this, "settings_section")));
+        LinearLayout r4 = UiKit.gridRow(this);
+        UiKit.addWeighted(r4, btn(Lang.get(this, "settings"), "SettingsActivity", "gear"), this);
+        UiKit.addWeighted(r4, btn(Lang.get(this, "profile"), "ProfileActivity", "user"), this);
+        root.addView(r4);
 
-        root.addView(sectionLabel(Lang.get(this, "float_menu")));
-        Button startBtn = UiKit.iconButton(this,
-                Lang.get(this, "float_start"), UiKit.BLUE, 0xFFFFFFFF,
-                "play", 0xFFFFFFFF);
+        // 6.1.22: organized and tidy, no randomness — three separate
+        // windows: Facebook alone (the main tab), floating apps alone
+        // (FloatAppsActivity), email services alone
+        // (EmailServicesActivity). Tools only links to the two new
+        // windows; nothing is mixed here.
+        root.addView(UiKit.sectionTitle(this, Lang.t("Floating Windows")));
+        LinearLayout r5 = UiKit.gridRow(this);
+        UiKit.addWeighted(r5, btn(Lang.t("Floating Apps"), "FloatAppsActivity", "grid"), this);
+        UiKit.addWeighted(r5, btn(Lang.t("Email Services"), "EmailServicesActivity", "mail"), this);
+        root.addView(r5);
+
+        root.addView(UiKit.sectionTitle(this, Lang.get(this, "float_menu")));
+        Button startBtn = UiKit.gridIconButton(this,
+                Lang.get(this, "float_start"), "play", 0xFFFFFFFF);
+        startBtn.setBackground(UiKit.pressableBg(this, UiKit.BLUE));
+        startBtn.setTextColor(0xFFFFFFFF);
         startBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 startFloatMenu();
             }
         });
-        Button stopBtn = UiKit.iconButton(this,
-                Lang.get(this, "float_stop"), Theme.chipOff(this),
-                Theme.ink(this), "stop", Theme.ink(this));
+        Button stopBtn = UiKit.gridIconButton(this,
+                Lang.get(this, "float_stop"), "stop", Theme.ink(this));
         stopBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 stopFloatMenu();
             }
         });
-        addRow(root, startBtn, stopBtn);
+        LinearLayout r6 = UiKit.gridRow(this);
+        UiKit.addWeighted(r6, startBtn, this);
+        UiKit.addWeighted(r6, stopBtn, this);
+        root.addView(r6);
 
         Button backBtn = UiKit.iconButton(this,
                 Lang.get(this, "back"), Theme.chipOff(this),
@@ -106,49 +123,21 @@ public class ToolsActivity extends Activity {
         t.setTextSize(14);
         t.setTextColor(Theme.ink(this));
         t.setTypeface(null, android.graphics.Typeface.BOLD);
+        // 6.1.23: top padding so the floating Facebook bubble can
+        // never cover the title.
+        t.setPadding(0, UiKit.dp(this, 20), 0, 0);
         return t;
-    }
-
-    private TextView sectionLabel(String text) {
-        TextView t = new TextView(this);
-        t.setText(text);
-        t.setTextSize(10);
-        t.setTextColor(Theme.ink(this));
-        t.setTypeface(null, android.graphics.Typeface.BOLD);
-        t.setPadding(0, UiKit.dp(this, 12), 0, UiKit.dp(this, 4));
-        return t;
-    }
-
-    /** 6.1.0: small compact centered row — wrap-content buttons,
-     *  never two half-page pills. */
-    private void addRow(LinearLayout root, View a, View b) {
-        LinearLayout row = UiKit.row(this);
-        row.setGravity(Gravity.CENTER_HORIZONTAL);
-        row.setPadding(0, 0, 0, UiKit.dp(this, 6));
-        if (a != null) addCompact(row, a);
-        if (b != null) addCompact(row, b);
-        root.addView(row);
-    }
-
-    private void addCompact(LinearLayout row, View v) {
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT);
-        lp.setMargins(0, 0, UiKit.dp(this, 4), 0);
-        v.setLayoutParams(lp);
-        row.addView(v);
     }
 
     /** iconKind is a drawn kind ("console", "mail", ...) or
-     *  "brand:<drawable>" for a real brand icon. */
+     *  "brand:<drawable>" for a real brand icon. Grid style:
+     *  medium icon, equal height, flat (no card). */
     private Button btn(String label, final String className, String iconKind) {
         Button b;
         if (iconKind != null && iconKind.startsWith("brand:")) {
-            b = UiKit.brandButton(this, label, 0,
-                    Theme.ink(this), iconKind.substring(6));
+            b = UiKit.gridBrandButton(this, label, iconKind.substring(6));
         } else {
-            b = UiKit.iconButton(this, label, 0,
-                    Theme.ink(this), iconKind, Theme.ink(this));
+            b = UiKit.gridIconButton(this, label, iconKind, Theme.ink(this));
         }
         b.setOnClickListener(new View.OnClickListener() {
             @Override
