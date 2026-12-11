@@ -22,7 +22,7 @@ import java.util.Random;
  * (36) Temp mail — PROFESSIONAL UNIFIED API INBOX (6.1.4 rewrite,
  * ordered 2026-12-09 ~23:11–23:14 CAT).
  *
- * API ONLY — no links, no WebView, no site buttons. Three providers
+ * API ONLY — no links, no WebView, no site buttons. Four providers
  * are wired, all keyless with a real public API:
  *  1. GuerrillaMail — api.guerrillamail.com/ajax.php
  *     get_email_address / check_email / fetch_email, sid_token
@@ -36,28 +36,63 @@ import java.util.Random;
  *     name can read it; max 10 messages; 24h expiry — said plainly
  *     in the UI. Server delete NOT wired (mutation shape unverified);
  *     delete here removes the saved copy only.
- *  3. Mailinator public domain — GET
- *     https://api.mailinator.com/api/v2/domains/public/inboxes/<name>
- *     (list) and .../messages/<id> (fetch). Verified live 2026-12-10
- *     keyless: HTTP 200, {"msgs":[],"domain":"public"}. Fetch is
- *     parsed defensively (best-effort) — the shape was not verified
- *     live. Public domain, no token.
+ *  3. RingBeta — POST https://ringbeta.com/action/mailbox/create
+ *     (no auth at all) -> {email, token, expire}; list + detail
+ *     with Bearer <mailbox token>. Verified live from this VM
+ *     2026-12-10: create returned a real nancyviaene24@hotmail.com
+ *     + token + 24h expiry, list returned {"messages":[],"count":0}.
+ *     NOT the developer API (that one is purchased mailboxes only).
+ *     Address + token + expiry saved in prefs rb_addr / rb_token /
+ *     rb_expire; regenerated automatically when expired.
  *
- * The other 4 providers the user approved ("خلي ديل") are shown as
- * HONEST STATUS ROWS — NOT wired, no fake buttons:
- *  Emailnator — keyless but unofficial (needs an XSRF cookie from the
- *    site; Cloudflare may 403; endpoint paths unverified).
- *  EmailOnDeck — needs a PRO account + token.
- *  Temp-Mail.io — needs a Premium API key.
- *  RingBeta — needs a token; its /action/mailbox/* endpoints are
- *    UNVERIFIED / likely do not exist; official docs only list
- *    POST /api/v1/mail/list for purchased mailboxes.
+ * The other 3 providers the user approved ("خلي ديل") need a
+ * token/cookie/paid key and are NOT on this screen: Emailnator
+ * (unofficial, needs an XSRF cookie; Cloudflare may 403),
+ * EmailOnDeck (PRO account + token), Temp-Mail.io (Premium key).
+ * They stay in his 14-site list, but this screen is an inbox
+ * screen, not a list of statuses.
  *
- * INBOX: one unified SAVED list (local SharedPreferences, capped at
- * 100, newest first), merged across the 3 working providers. Each row
- * shows a provider badge + from + subject + time; tap to open the
- * body + extracted code + Copy Code. Delete removes the saved copy
- * (by him). Nothing is fetched through a link or a WebView.
+ * INBOX (6.1.10, fixed 6.1.12, hardened 6.1.13): ONE provider at a
+ * time, exactly like the temp-mail websites he showed: small
+ * provider chips with each provider's REAL brand icon (6.1.13),
+ * ONE auto-generated address + Copy + New, a live auto-refresh
+ * countdown, and the LIVE inbox for THAT address below it — newest
+ * first, tap to open the body + extracted code + Copy Code,
+ * "No messages yet" when empty. Messages are still saved locally
+ * (SharedPreferences, capped at 100) so the inbox survives
+ * rotation; delete removes the saved copy (by him). A provider
+ * that fails to answer shows ONE small line under ITS inbox only —
+ * never a wall of errors. 6.1.13 error fixes: MailDrop retries once
+ * (its server is slow, 18–60s/query, and sometimes answers 400
+ * under load) and keyless calls get a 45s timeout; MailDrop is
+ * fetched through a hidden real-Chromium WebView because its
+ * Cloudflare 400s HttpURLConnection while a real browser gets 200
+ * (verified from the VM 2026-12-10) — plain HTTP stays the
+ * fallback. 6.1.14: address generation has its OWN flag
+ * (genBusy) — before, it shared `busy` with the inbox refresh,
+ * and since 6.1.13 a refresh can hold `busy` for 10s+ (hidden
+ * WebView) while the 30s countdown keeps firing, so pressing NEW
+ * on RingBeta / GuerrillaMail silently did nothing while MailDrop
+ * (local rename, no flag) still renewed. NEW now always
+ * works; if a refresh is running, the new address's inbox is
+ * fetched right after it (refreshPending). 6.1.15: modern smart
+ * window — header row (NOT a card) with the provider's real icon
+ * + name, a small glowing LIVE lamp (green + pulsing while the
+ * provider answers, red + still on error) and the message count;
+ * rows are clean with dividers, press ripple, NEW badge + bold
+ * subject for just-arrived messages, a chevron, and a slide-in
+ * animation. 6.1.15 also had a dialog-activity "float" mode —
+ * REMOVED in 6.1.16: he said it was NOT a real floating window
+ * like Facebook/WhatsApp/Instagram (it never floated over other
+ * apps). The REAL floats are back in MainActivity's row (6.1.16):
+ * the temp-mail sites + Telegram Web + TikTok as true FloatWindow
+ * overlays, like Facebook's.
+ * The 3 not-connected providers (Emailnator / EmailOnDeck /
+ * Temp-Mail.io) are NOT on this screen: it is an inbox screen,
+ * not a list. Nothing is fetched through a link — the hidden
+ * WebView is used only for the MailDrop fetch. 6.1.23:
+ * Mailinator is REMOVED entirely (his order — Cloudflare-blocked
+ * in the float and 403 in-app since 6.1.13).
  *
  * Flat layout, no cards (ordered 2026-12-09 ~00:00 CAT). Uniform
  * sizes (00:18 CAT): title 14sp, labels 11sp, body/buttons 10sp,
@@ -69,20 +104,39 @@ public class TempMailActivity extends Activity {
     private static final String KEY_SID = "gm_sid";
     private static final String KEY_ADDR = "gm_addr";
     private static final String KEY_MD_NAME = "md_name";
-    private static final String KEY_MI_NAME = "mi_name";
+    private static final String KEY_RB_ADDR = "rb_addr";
+    private static final String KEY_RB_TOKEN = "rb_token";
+    private static final String KEY_RB_EXPIRE = "rb_expire";
+    private static final String KEY_PROVIDER = "provider";
     private static final String KEY_SAVED = "saved_mail";
     private static final int MAX_SAVED = 100;
 
     private static final String GM_BASE =
             "https://api.guerrillamail.com/ajax.php";
     private static final String MD_GRAPHQL = "https://api.maildrop.cc/graphql";
-    private static final String MI_BASE =
-            "https://api.mailinator.com/api/v2/domains/public/inboxes";
+    private static final String RB_BASE = "https://ringbeta.com/action/mailbox";
 
     private TextView statusView;
-    private TextView gmAddrView;
-    private TextView mdAddrView;
-    private TextView miAddrView;
+    private TextView countdownView;
+    private TextView addrView;
+    private TextView mdNoteView;
+    private TextView inboxErrView;
+    private LinearLayout providerChipsRow;
+    private android.widget.HorizontalScrollView chipScrollView;
+    private java.util.List<Button> providerChipBtns =
+            new java.util.ArrayList<Button>();
+    private android.webkit.WebView hiddenWebView;
+    // 6.1.15: modern smart inbox header (NOT a card): the selected
+    // provider's real icon + name, a small glowing LIVE lamp, and
+    // the message count.
+    private android.widget.ImageView inboxIconView;
+    private TextView inboxNameView;
+    private View liveDotView;
+    private TextView liveLabelView;
+    private TextView inboxCountView;
+    private android.animation.ObjectAnimator livePulse;
+    private java.util.HashSet<String> lastShownIds =
+            new java.util.HashSet<String>();
     private LinearLayout savedList;
     private LinearLayout openView;
     private TextView openBadgeView;
@@ -96,13 +150,30 @@ public class TempMailActivity extends Activity {
     private String gmSid = "";
     private String gmAddr = "";
     private String mdName = "";
-    private String miName = "";
+    private String rbAddr = "";
+    private String rbToken = "";
+    private long rbExpire = 0;
+    private String selProvider = "RB";
+    private String gmErr = "";
+    private String mdErr = "";
+    private String rbErr = "";
+    private int countdownSec = 30;
     private boolean busy = false;
+    // 6.1.14: address generation has its OWN flag. Before, it shared
+    // `busy` with the inbox refresh — and since 6.1.13 a refresh can
+    // hold `busy` for 20s+ (hidden WebView) while the countdown
+    // keeps firing, so pressing NEW on RingBeta/GuerrillaMail silently
+    // did nothing. MailDrop renames locally (no flag), so
+    // only RB/GM looked broken. NEW must always work.
+    private boolean genBusy = false;
+    // A new address was generated while a refresh ran — run once more
+    // with the new address when the running refresh finishes.
+    private boolean refreshPending = false;
     private SavedMail openMail;
 
     /** One saved message, merged across providers. */
     private static class SavedMail {
-        String provider; // GM / MD / MI
+        String provider; // GM / MD / RB
         String id;
         String from;
         String subject;
@@ -118,17 +189,35 @@ public class TempMailActivity extends Activity {
         loadSaved();
         if (gmAddr.length() == 0) {
             generateGmAddress();
-        } else {
-            gmAddrView.setText(gmAddr);
         }
-        if (mdName.length() == 0) mdName = newName();
-        if (miName.length() == 0) miName = newName();
+        // 6.1.7: any stored "taker..." name is replaced once with a fresh
+        // random name — he never asked for his name in the address.
+        if (mdName.length() == 0 || mdName.startsWith("taker")) mdName = newName();
         saveNames();
-        mdAddrView.setText(mdName + "@maildrop.cc");
-        miAddrView.setText(miName + "@mailinator.com");
-        showSaved();
+        // 6.1.8: RingBeta mailbox is generated by the backend itself
+        // (a real address like nancyviaene24@hotmail.com) — regenerate
+        // when missing or expired (24h).
+        if (rbAddr.length() == 0
+                || rbExpire * 1000L < System.currentTimeMillis()) {
+            generateRbAddress();
+        }
+        showProvider();
         refreshAll();
     }
+
+    @Override
+    protected void onDestroy() {
+        if (hiddenWebView != null) {
+            try {
+                hiddenWebView.stopLoading();
+                hiddenWebView.destroy();
+            } catch (Exception ignored) {
+            }
+            hiddenWebView = null;
+        }
+        super.onDestroy();
+    }
+
 
     // ---------- UI (flat, no cards, uniform sizes) ----------
 
@@ -138,69 +227,75 @@ public class TempMailActivity extends Activity {
         scroll.addView(root);
 
         root.addView(UiKit.title(this, Lang.t("Temp Mail")));
+        // 6.1.23: explicit Back — the system back works too, but a
+        // visible button means never hunting for the way back.
+        Button backBtn = UiKit.iconButton(this, Lang.t("Back"), 0,
+                UiKit.INK, "back", UiKit.INK);
+        backBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                finish();
+            }
+        });
+        root.addView(backBtn);
         TextView sub = UiKit.label(this, Lang.t(
                 "One inbox for the providers with a real API. "
                 + "Messages are saved here; delete the ones you do not want."));
         sub.setPadding(0, UiKit.dp(this, 4), 0, UiKit.dp(this, 8));
         root.addView(sub);
 
-        // ---- Addresses (auto-generated, never empty fields) ----
-        root.addView(UiKit.label(this, Lang.t("Addresses")));
-        gmAddrView = addAddressRow(root, "GuerrillaMail",
-                new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        UiKit.copyText(TempMailActivity.this, gmAddr,
-                                Lang.t("Address copied"));
-                    }
-                },
-                new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        generateGmAddress();
-                    }
-                });
-        mdAddrView = addAddressRow(root, "MailDrop",
-                new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        UiKit.copyText(TempMailActivity.this,
-                                mdName + "@maildrop.cc",
-                                Lang.t("Address copied"));
-                    }
-                },
-                new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        mdName = newName();
-                        saveNames();
-                        mdAddrView.setText(mdName + "@maildrop.cc");
-                        refreshAll();
-                    }
-                });
-        miAddrView = addAddressRow(root, "Mailinator",
-                new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        UiKit.copyText(TempMailActivity.this,
-                                miName + "@mailinator.com",
-                                Lang.t("Address copied"));
-                    }
-                },
-                new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        miName = newName();
-                        saveNames();
-                        miAddrView.setText(miName + "@mailinator.com");
-                        refreshAll();
-                    }
-                });
-        TextView mdNote = UiKit.label(this, Lang.t(
+        // ---- 6.1.10: ONE provider at a time, exactly like the
+        // temp-mail websites: small provider chips, ONE address
+        // (auto-generated, never typed), Copy + New, countdown,
+        // and the LIVE inbox for that address below. No stacked
+        // addresses, no merged "saved" list, no error wall.
+        chipScrollView = new android.widget.HorizontalScrollView(this);
+        chipScrollView.setHorizontalScrollBarEnabled(false);
+        providerChipsRow = new LinearLayout(this);
+        providerChipsRow.setOrientation(LinearLayout.HORIZONTAL);
+        // Provider names are Latin — keep the row left-to-right so the
+        // first chip (RingBeta) is never cut off at the screen edge.
+        providerChipsRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        chipScrollView.addView(providerChipsRow);
+        root.addView(chipScrollView);
+
+        LinearLayout addrRow = UiKit.row(this);
+        addrRow.setPadding(0, UiKit.dp(this, 8), 0, 0);
+        addrView = UiKit.body(this, Lang.t("Getting an address..."));
+        addrView.setTypeface(null, android.graphics.Typeface.BOLD);
+        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        addrView.setLayoutParams(alp);
+        addrRow.addView(addrView);
+        Button copyBtn = UiKit.pillButton(this, Lang.t("Copy"),
+                UiKit.CHIP_OFF, UiKit.INK);
+        UiKit.setIcon(copyBtn, this, "copy", UiKit.INK);
+        copyBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                UiKit.copyText(TempMailActivity.this, currentAddress(),
+                        Lang.t("Address copied"));
+            }
+        });
+        addrRow.addView(copyBtn);
+        Button newBtn = UiKit.pillButton(this, Lang.t("New"),
+                UiKit.CHIP_OFF, UiKit.INK);
+        UiKit.setIcon(newBtn, this, "refresh", UiKit.INK);
+        newBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                newAddress();
+            }
+        });
+        addrRow.addView(newBtn);
+        root.addView(addrRow);
+
+        mdNoteView = UiKit.label(this, Lang.t(
                 "MailDrop inbox is PUBLIC — anyone with the name can read "
                 + "it. Max 10 messages, deleted after 24 hours."));
-        mdNote.setPadding(0, UiKit.dp(this, 2), 0, UiKit.dp(this, 6));
-        root.addView(mdNote);
+        mdNoteView.setPadding(0, UiKit.dp(this, 2), 0, UiKit.dp(this, 6));
+        mdNoteView.setVisibility(View.GONE);
+        root.addView(mdNoteView);
 
         Button refreshBtn = UiKit.pillButton(this, Lang.t("Refresh"),
                 UiKit.BLUE, 0xFFFFFFFF);
@@ -214,12 +309,55 @@ public class TempMailActivity extends Activity {
         UiKit.smallCenter(refreshBtn, this);
         root.addView(refreshBtn);
 
+        // 6.1.8: live countdown like the temp-mail websites.
+        countdownView = UiKit.label(this, "");
+        countdownView.setPadding(0, UiKit.dp(this, 4), 0, 0);
+        countdownView.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
+        root.addView(countdownView);
+
         statusView = UiKit.label(this, "");
         statusView.setPadding(0, UiKit.dp(this, 8), 0, UiKit.dp(this, 4));
         root.addView(statusView);
 
-        // ---- Unified saved inbox ----
-        root.addView(UiKit.label(this, Lang.t("Saved inbox")));
+        // ---- Live inbox for the selected address ----
+        // 6.1.15: modern smart header — real icon + name + a small
+        // glowing LIVE lamp + count. NOT a card: a clean row, like
+        // everything else in the app.
+        LinearLayout inboxHeader = new LinearLayout(this);
+        inboxHeader.setOrientation(LinearLayout.HORIZONTAL);
+        inboxHeader.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        inboxHeader.setPadding(0, UiKit.dp(this, 10), 0, UiKit.dp(this, 4));
+        inboxIconView = new android.widget.ImageView(this);
+        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(
+                UiKit.dp(this, 18), UiKit.dp(this, 18));
+        iconLp.setMargins(0, 0, UiKit.dp(this, 6), 0);
+        inboxIconView.setLayoutParams(iconLp);
+        inboxHeader.addView(inboxIconView);
+        inboxNameView = UiKit.body(this, "");
+        inboxNameView.setTypeface(null, android.graphics.Typeface.BOLD);
+        inboxHeader.addView(inboxNameView);
+        liveDotView = new View(this);
+        android.graphics.drawable.GradientDrawable dot =
+                new android.graphics.drawable.GradientDrawable();
+        dot.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        dot.setColor(0xFF22C55E);
+        liveDotView.setBackground(dot);
+        LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams(
+                UiKit.dp(this, 10), UiKit.dp(this, 10));
+        dotLp.setMargins(UiKit.dp(this, 10), 0, UiKit.dp(this, 4), 0);
+        liveDotView.setLayoutParams(dotLp);
+        inboxHeader.addView(liveDotView);
+        liveLabelView = UiKit.label(this, Lang.t("live"));
+        liveLabelView.setTextColor(0xFF22C55E);
+        inboxHeader.addView(liveLabelView);
+        inboxCountView = UiKit.label(this, "");
+        inboxCountView.setPadding(UiKit.dp(this, 8), 0, 0, 0);
+        inboxHeader.addView(inboxCountView);
+        root.addView(inboxHeader);
+        inboxErrView = UiKit.label(this, "");
+        inboxErrView.setPadding(0, UiKit.dp(this, 2), 0, UiKit.dp(this, 2));
+        inboxErrView.setVisibility(View.GONE);
+        root.addView(inboxErrView);
         savedList = new LinearLayout(this);
         savedList.setOrientation(LinearLayout.VERTICAL);
         root.addView(savedList);
@@ -281,61 +419,124 @@ public class TempMailActivity extends Activity {
         openView.addView(openDeleteBtn);
         root.addView(openView);
 
-        // ---- Honest status rows for the providers that need a token ----
-        TextView otherTitle = UiKit.label(this,
-                Lang.t("Not connected — needs a token or a paid account"));
-        otherTitle.setPadding(0, UiKit.dp(this, 14), 0, UiKit.dp(this, 4));
-        root.addView(otherTitle);
-        addStatusRow(root, "Emailnator",
-                Lang.t("Unofficial — needs a cookie from its site and is "
-                        + "often blocked. Not connected."));
-        addStatusRow(root, "EmailOnDeck",
-                Lang.t("Needs a PRO account and token. Not connected."));
-        addStatusRow(root, "Temp-Mail.io",
-                Lang.t("Needs a Premium API key. Not connected."));
-        addStatusRow(root, "RingBeta",
-                Lang.t("Needs a token; no verified free-mailbox API. "
-                        + "Not connected."));
+        // 6.1.17: hidden real-browser WebView — MailDrop's API sits
+        // behind Cloudflare and 400s HttpURLConnection while a real
+        // browser gets 200. 1x1, invisible, never shown; used only
+        // to fetch the MailDrop inbox JSON. Plain HTTP stays the
+        // fallback when it returns nothing.
+        try {
+            hiddenWebView = new android.webkit.WebView(this);
+            hiddenWebView.getSettings().setJavaScriptEnabled(true);
+            hiddenWebView.getSettings().setDomStorageEnabled(true);
+            hiddenWebView.setVisibility(View.INVISIBLE);
+            LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(
+                    UiKit.dp(this, 1), UiKit.dp(this, 1));
+            hiddenWebView.setLayoutParams(wlp);
+            root.addView(hiddenWebView);
+        } catch (Exception ignored) {
+            hiddenWebView = null;
+        }
 
         return scroll;
     }
 
-    /** One provider address row: name + address + small Copy / New. */
-    private TextView addAddressRow(LinearLayout root, String name,
-            View.OnClickListener onCopy, View.OnClickListener onNew) {
-        TextView nameView = UiKit.label(this, name);
-        nameView.setPadding(0, UiKit.dp(this, 6), 0, 0);
-        root.addView(nameView);
-        LinearLayout row = UiKit.row(this);
-        TextView addr = UiKit.body(this, Lang.t("Getting an address..."));
-        addr.setTypeface(null, android.graphics.Typeface.BOLD);
-        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(
-                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        addr.setLayoutParams(alp);
-        row.addView(addr);
-        Button copyBtn = UiKit.pillButton(this, Lang.t("Copy"),
-                UiKit.CHIP_OFF, UiKit.INK);
-        UiKit.setIcon(copyBtn, this, "copy", UiKit.INK);
-        copyBtn.setOnClickListener(onCopy);
-        row.addView(copyBtn);
-        Button newBtn = UiKit.pillButton(this, Lang.t("New"),
-                UiKit.CHIP_OFF, UiKit.INK);
-        UiKit.setIcon(newBtn, this, "refresh", UiKit.INK);
-        newBtn.setOnClickListener(onNew);
-        row.addView(newBtn);
-        root.addView(row);
-        return addr;
+    /** Provider chips: RingBeta first (the site he showed), then the
+     *  other working providers. Tapping one shows its address + its
+     *  live inbox. The choice is remembered. */
+    private void paintProviderChips() {
+        providerChipsRow.removeAllViews();
+        providerChipBtns.clear();
+        String[] codes = {"RB", "GM", "MD"};
+        String[] names = {"RingBeta", "GuerrillaMail", "MailDrop"};
+        String[] icons = {"ic_float_ringbeta", "ic_float_guerrillamail",
+                "ic_float_maildrop"};
+        for (int i = 0; i < codes.length; i++) {
+            final String code = codes[i];
+            boolean sel = code.equals(selProvider);
+            Button b = UiKit.pillButton(this, names[i],
+                    sel ? UiKit.BLUE : UiKit.CHIP_OFF,
+                    sel ? 0xFFFFFFFF : UiKit.INK);
+            // 6.1.13: each provider chip carries its REAL brand icon.
+            UiKit.setBrandIcon(b, this, icons[i], 14);
+            // The app theme forces buttons to ALL CAPS — provider names
+            // are proper nouns, keep their normal case.
+            b.setAllCaps(false);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT);
+            lp.setMargins(0, 0, UiKit.dp(this, 4), 0);
+            b.setLayoutParams(lp);
+            b.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    selProvider = code;
+                    saveProvider();
+                    showProvider();
+                }
+            });
+            providerChipBtns.add(b);
+            providerChipsRow.addView(b);
+        }
     }
 
-    /** One honest status row: name + what it needs. No button — it
-     *  does not work, so nothing pretends it does. */
-    private void addStatusRow(LinearLayout root, String name, String note) {
-        TextView n = UiKit.body(this, name);
-        n.setTypeface(null, android.graphics.Typeface.BOLD);
-        n.setPadding(0, UiKit.dp(this, 6), 0, 0);
-        root.addView(n);
-        TextView t = UiKit.label(this, note);
-        root.addView(t);
+    private int indexOfProvider(String provider) {
+        String[] codes = {"RB", "GM", "MD"};
+        for (int i = 0; i < codes.length; i++) {
+            if (codes[i].equals(provider)) return i;
+        }
+        return 0;
+    }
+
+    private void showProvider() {
+        paintProviderChips();
+        // Scroll the selected chip fully into view.
+        final int selIndex = indexOfProvider(selProvider);
+        if (chipScrollView != null && selIndex >= 0
+                && selIndex < providerChipBtns.size()) {
+            final Button selBtn = providerChipBtns.get(selIndex);
+            chipScrollView.post(new Runnable() {
+                @Override
+                public void run() {
+                    chipScrollView.scrollTo(
+                            Math.max(0, selBtn.getLeft() - UiKit.dp(
+                                    TempMailActivity.this, 4)), 0);
+                }
+            });
+        }
+        String addr = currentAddress();
+        addrView.setText(addr.length() > 0 ? addr
+                : Lang.t("Getting an address..."));
+        mdNoteView.setVisibility("MD".equals(selProvider)
+                ? View.VISIBLE : View.GONE);
+        showInbox();
+    }
+
+    private String currentAddress() {
+        if ("GM".equals(selProvider)) return gmAddr;
+        if ("MD".equals(selProvider)) return mdName + "@maildrop.cc";
+        return rbAddr;
+    }
+
+    private void newAddress() {
+        if ("GM".equals(selProvider)) {
+            generateGmAddress();
+            return;
+        }
+        if ("MD".equals(selProvider)) {
+            mdName = newName();
+            saveNames();
+            clearProviderSaved("MD");
+            showProvider();
+            refreshAll();
+            return;
+        }
+        clearProviderSaved("RB");
+        generateRbAddress();
+    }
+
+    private void saveProvider() {
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                .putString(KEY_PROVIDER, selProvider).apply();
     }
 
     // ---------- Saved store (local, capped, newest first) ----------
@@ -345,13 +546,19 @@ public class TempMailActivity extends Activity {
         gmSid = p.getString(KEY_SID, "");
         gmAddr = p.getString(KEY_ADDR, "");
         mdName = p.getString(KEY_MD_NAME, "");
-        miName = p.getString(KEY_MI_NAME, "");
+        rbAddr = p.getString(KEY_RB_ADDR, "");
+        rbToken = p.getString(KEY_RB_TOKEN, "");
+        rbExpire = p.getLong(KEY_RB_EXPIRE, 0);
+        selProvider = p.getString(KEY_PROVIDER, "RB");
+        if (!"GM".equals(selProvider) && !"MD".equals(selProvider)
+                && !"RB".equals(selProvider)) {
+            selProvider = "RB";
+        }
     }
 
     private void saveNames() {
         getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                 .putString(KEY_MD_NAME, mdName)
-                .putString(KEY_MI_NAME, miName)
                 .apply();
     }
 
@@ -361,6 +568,17 @@ public class TempMailActivity extends Activity {
         getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                 .putString(KEY_SID, gmSid)
                 .putString(KEY_ADDR, gmAddr)
+                .apply();
+    }
+
+    private void saveRbSession(String addr, String token, long expire) {
+        rbAddr = addr == null ? "" : addr;
+        rbToken = token == null ? "" : token;
+        rbExpire = expire;
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                .putString(KEY_RB_ADDR, rbAddr)
+                .putString(KEY_RB_TOKEN, rbToken)
+                .putLong(KEY_RB_EXPIRE, rbExpire)
                 .apply();
     }
 
@@ -438,6 +656,128 @@ public class TempMailActivity extends Activity {
         storeSavedList(all);
     }
 
+    /** A new address gets a fresh empty inbox, like the temp-mail
+     *  websites: drop this provider's saved messages (they belong to
+     *  the old address). */
+    private void clearProviderSaved(String provider) {
+        List<SavedMail> all = loadSavedList();
+        List<SavedMail> kept = new ArrayList<SavedMail>();
+        for (SavedMail e : all) {
+            if (e.provider.equals(provider)) continue;
+            kept.add(e);
+        }
+        storeSavedList(kept);
+        if (openMail != null && openMail.provider.equals(provider)) {
+            openMail = null;
+            openView.setVisibility(View.GONE);
+        }
+        showInbox();
+    }
+
+    // ---------- RingBeta (6.1.8: REAL, verified live 2026-12-10) ----------
+    // Free temp mailbox: POST /action/mailbox/create with NO auth at
+    // all returns a real address (e.g. nancyviaene24@hotmail.com) +
+    // a mailbox token + 24h expiry. This is the site's own internal
+    // API — NOT the developer API (purchased mailboxes only) and NOT
+    // a mock: create + list were both tested live from this VM
+    // before wiring. If create ever fails, the row says so honestly.
+
+    private void generateRbAddress() {
+        if (genBusy) return;
+        genBusy = true;
+        setStatus(Lang.t("Generating mailbox..."));
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    JSONObject q = new JSONObject();
+                    q.put("lang", "en");
+                    q.put("email", "");
+                    q.put("token", "");
+                    ApiClient.Result r = new ApiClient().publicPostBearer(
+                            RB_BASE + "/create", q.toString(), "");
+                    if (r.code != 200) throw new Exception("HTTP " + r.code);
+                    JSONObject j = new JSONObject(r.body);
+                    if (!j.optBoolean("status", false)) {
+                        throw new Exception(j.optString("msg", "failed"));
+                    }
+                    JSONObject d = j.optJSONObject("data");
+                    if (d == null) throw new Exception("empty reply");
+                    String addr = d.optString("email", "");
+                    String tok = d.optString("token", "");
+                    long exp = d.optLong("expire", 0);
+                    if (addr.length() == 0 || tok.length() == 0) {
+                        throw new Exception("empty reply");
+                    }
+                    final String fAddr = addr;
+                    final String fTok = tok;
+                    final long fExp = exp;
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            genBusy = false;
+                            saveRbSession(fAddr, fTok, fExp);
+                            if ("RB".equals(selProvider)) addrView.setText(fAddr);
+                            setStatus(Lang.t("Address ready"));
+                            // A refresh may be running — ask for one more
+                            // with the new address when it finishes.
+                            refreshPending = true;
+                            refreshAll();
+                        }
+                    });
+                } catch (final Exception e) {
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            genBusy = false;
+                            setStatus(Lang.t("Could not get an address: ")
+                                    + diag(e));
+                        }
+                    });
+                }
+            }
+        }).start();
+    }
+
+    // 6.1.8: live countdown like the temp-mail websites — ticks every
+    // second, refreshes at 0, resets to 30. Only while this screen
+    // is open.
+    private final android.os.Handler inboxHandler = new android.os.Handler();
+    private final Runnable inboxAutoRefresh = new Runnable() {
+        @Override
+        public void run() {
+            countdownSec--;
+            if (countdownSec <= 0) {
+                countdownSec = 30;
+                refreshAll();
+            }
+            if (countdownView != null) {
+                countdownView.setText(
+                        Lang.tf("Auto refreshing in %d s", countdownSec));
+            }
+            inboxHandler.postDelayed(this, 1000);
+        }
+    };
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        countdownSec = 30;
+        if (countdownView != null) {
+            countdownView.setText(
+                    Lang.tf("Auto refreshing in %d s", countdownSec));
+        }
+        inboxHandler.postDelayed(inboxAutoRefresh, 1000);
+        startLivePulse();
+    }
+
+    @Override
+    protected void onPause() {
+        stopLivePulse();
+        inboxHandler.removeCallbacks(inboxAutoRefresh);
+        super.onPause();
+    }
+
     private void deleteSaved(SavedMail m) {
         List<SavedMail> all = loadSavedList();
         List<SavedMail> kept = new ArrayList<SavedMail>();
@@ -448,14 +788,18 @@ public class TempMailActivity extends Activity {
         storeSavedList(kept);
         openMail = null;
         openView.setVisibility(View.GONE);
-        showSaved();
+        showInbox();
         setStatus(Lang.t("Deleted"));
     }
 
+    // 6.1.7: fully random names, like the temp-mail websites — 8 random
+    // letters + 2 digits, NO "taker" prefix. He never types a name and
+    // never wants his name in the address; the app generates it itself.
     private static String newName() {
         Random r = new Random();
-        StringBuilder sb = new StringBuilder("taker");
-        for (int i = 0; i < 6; i++) sb.append(r.nextInt(10));
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < 8; i++) sb.append((char) ('a' + r.nextInt(26)));
+        for (int i = 0; i < 2; i++) sb.append(r.nextInt(10));
         return sb.toString();
     }
 
@@ -470,8 +814,8 @@ public class TempMailActivity extends Activity {
     // ---------- GuerrillaMail (kept exactly: same API, same keys) ----------
 
     private void generateGmAddress() {
-        if (busy) return;
-        busy = true;
+        if (genBusy) return;
+        genBusy = true;
         setStatus(Lang.t("Getting an address..."));
         final String restoreSid = gmSid;
         new Thread(new Runnable() {
@@ -495,10 +839,13 @@ public class TempMailActivity extends Activity {
                     runOnUiThread(new Runnable() {
                         @Override
                         public void run() {
-                            busy = false;
+                            genBusy = false;
                             saveGmSession(fSid, fAddr);
-                            gmAddrView.setText(fAddr);
+                            if ("GM".equals(selProvider)) addrView.setText(fAddr);
                             setStatus(Lang.t("Address ready"));
+                            // A refresh may be running — ask for one more
+                            // with the new address when it finishes.
+                            refreshPending = true;
                             refreshAll();
                         }
                     });
@@ -506,7 +853,7 @@ public class TempMailActivity extends Activity {
                     runOnUiThread(new Runnable() {
                         @Override
                         public void run() {
-                            busy = false;
+                            genBusy = false;
                             setStatus(Lang.t("Could not get an address: ")
                                     + diag(e));
                         }
@@ -518,15 +865,207 @@ public class TempMailActivity extends Activity {
 
     // ---------- Refresh all three providers (one background thread) ----------
 
+    private interface MdCallback {
+        void onResult(List<SavedMail> messages);
+    }
+
+    /** Parse a MailDrop GraphQL inbox JSON body into SavedMail items
+     *  (shared by the HTTP fetch and the WebView fetch, 6.1.17). */
+    private void parseMdJson(String body, List<SavedMail> out) {
+        try {
+            JSONObject data = new JSONObject(body).optJSONObject("data");
+            JSONArray inbox = data == null ? null
+                    : data.optJSONArray("inbox");
+            if (inbox == null) return;
+            for (int i = 0; i < inbox.length(); i++) {
+                JSONObject m = inbox.optJSONObject(i);
+                if (m == null) continue;
+                SavedMail it = new SavedMail();
+                it.provider = "MD";
+                it.id = m.optString("id", "");
+                it.subject = m.optString("subject", "");
+                it.from = m.optString("headerfrom", "");
+                it.date = m.optString("date", "");
+                String dataText = m.optString("data", "");
+                it.body = dataText.length() > 0 ? dataText
+                        : stripHtml(m.optString("html", ""));
+                it.timeMs = System.currentTimeMillis();
+                out.add(it);
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** Fetch the MailDrop inbox through the real Chromium WebView.
+     *  6.1.17: MailDrop's API sits behind Cloudflare (verified
+     *  2026-12-10: CF-RAY header) and answers HttpURLConnection
+     *  with 400 while the identical request from a real browser
+     *  gets 200 — the block is the TLS fingerprint, not the
+     *  request. So the hidden WebView does a real-browser fetch()
+     *  POST from a data page (base URL api.maildrop.cc, same
+     *  origin) and hands the JSON back through document.title.
+     *  Calls back with the parsed messages, or null when the
+     *  WebView could not get them (the caller then falls back to
+     *  plain HTTP). */
+    private void fetchMdViaWebView(final MdCallback cb) {
+        if (hiddenWebView == null) {
+            cb.onResult(null);
+            return;
+        }
+        // Mailbox names are app-generated [a-z0-9]; anything else is
+        // refused rather than spliced into JavaScript.
+        if (mdName == null || !mdName.matches("[a-z0-9]+")) {
+            cb.onResult(null);
+            return;
+        }
+        final android.os.Handler handler = new android.os.Handler();
+        final boolean[] done = new boolean[]{false};
+        final Runnable timeout = new Runnable() {
+            @Override
+            public void run() {
+                if (done[0]) return;
+                done[0] = true;
+                cb.onResult(null);
+            }
+        };
+        handler.postDelayed(timeout, 20000);
+        final Runnable[] poll = new Runnable[1];
+        poll[0] = new Runnable() {
+            @Override
+            public void run() {
+                if (done[0]) return;
+                try {
+                    hiddenWebView.evaluateJavascript(
+                            "(function(){return document.title;})()",
+                            new android.webkit.ValueCallback<String>() {
+                                @Override
+                                public void onReceiveValue(String value) {
+                                    if (done[0]) return;
+                                    String title = unescapeJsString(value);
+                                    if (title != null
+                                            && title.startsWith("MDOK:")) {
+                                        done[0] = true;
+                                        handler.removeCallbacks(timeout);
+                                        int sep = title.indexOf(':', 5);
+                                        int status = 0;
+                                        try {
+                                            status = Integer.parseInt(
+                                                    title.substring(5, sep));
+                                        } catch (Exception ignored) {
+                                        }
+                                        String body = sep >= 0
+                                                ? title.substring(sep + 1)
+                                                : "";
+                                        if (status == 200
+                                                && body.length() > 0) {
+                                            List<SavedMail> out =
+                                                    new ArrayList<SavedMail>();
+                                            parseMdJson(body, out);
+                                            cb.onResult(out);
+                                        } else {
+                                            cb.onResult(null);
+                                        }
+                                    } else if (title != null
+                                            && title.startsWith("MDERR:")) {
+                                        done[0] = true;
+                                        handler.removeCallbacks(timeout);
+                                        cb.onResult(null);
+                                    } else {
+                                        handler.postDelayed(poll[0], 500);
+                                    }
+                                }
+                            });
+                } catch (Exception ignored) {
+                    if (!done[0]) {
+                        done[0] = true;
+                        handler.removeCallbacks(timeout);
+                        cb.onResult(null);
+                    }
+                }
+            }
+        };
+        try {
+            hiddenWebView.setWebViewClient(new android.webkit.WebViewClient() {
+            });
+            String page = "<html><body><script>"
+                    + "fetch('https://api.maildrop.cc/graphql',"
+                    + "{method:'POST',headers:{'Content-Type':'application/json',"
+                    + "'Accept':'application/json'},"
+                    + "body:JSON.stringify({query:'{ inbox(mailbox:\""
+                    + mdName + "\")"
+                    + " { id headerfrom subject date data html } }'})})"
+                    + ".then(function(r){return r.text().then(function(t)"
+                    + "{document.title='MDOK:'+r.status+':'+t;});})"
+                    + ".catch(function(e){document.title='MDERR:'+e;});"
+                    + "</script></body></html>";
+            hiddenWebView.loadDataWithBaseURL("https://api.maildrop.cc/",
+                    page, "text/html", "UTF-8", null);
+            handler.postDelayed(poll[0], 800);
+        } catch (Exception ignored) {
+            if (!done[0]) {
+                done[0] = true;
+                handler.removeCallbacks(timeout);
+                cb.onResult(null);
+            }
+        }
+    }
+
+    /** Unescape a JS string literal as returned by
+     *  evaluateJavascript (a JSON-encoded string, quotes included). */
+    private String unescapeJsString(String value) {
+        if (value == null || "null".equals(value)) return null;
+        if (value.length() >= 2 && value.startsWith("\"")
+                && value.endsWith("\"")) {
+            String s = value.substring(1, value.length() - 1);
+            StringBuilder out = new StringBuilder();
+            for (int i = 0; i < s.length(); i++) {
+                char c = s.charAt(i);
+                if (c == '\\' && i + 1 < s.length()) {
+                    char n = s.charAt(++i);
+                    if (n == 'n') out.append('\n');
+                    else if (n == 'r') out.append('\r');
+                    else if (n == 't') out.append('\t');
+                    else if (n == 'u' && i + 4 < s.length()) {
+                        try {
+                            out.append((char) Integer.parseInt(
+                                    s.substring(i + 1, i + 5), 16));
+                            i += 4;
+                        } catch (Exception ignored) {
+                            out.append('u');
+                        }
+                    } else out.append(n);
+                } else out.append(c);
+            }
+            return out.toString();
+        }
+        return value;
+    }
+
     private void refreshAll() {
         if (busy) return;
         busy = true;
         setStatus(Lang.t("Checking inboxes..."));
+        // 6.1.23: Mailinator is gone — MailDrop goes first through
+        // the real Chromium WebView (6.1.17: Cloudflare 400s plain
+        // HTTP but lets a real browser through), then the rest by HTTP.
+        fetchMdViaWebView(new MdCallback() {
+            @Override
+            public void onResult(final List<SavedMail> mdMessages) {
+                if (isFinishing()) {
+                    busy = false;
+                    return;
+                }
+                refreshAllRest(mdMessages);
+            }
+        });
+    }
+
+    private void refreshAllRest(final List<SavedMail> mdFromWebView) {
         new Thread(new Runnable() {
             @Override
             public void run() {
                 final List<SavedMail> fresh = new ArrayList<SavedMail>();
-                final StringBuilder errs = new StringBuilder();
+                gmErr = ""; mdErr = ""; rbErr = "";
                 // GuerrillaMail
                 try {
                     if (gmSid.length() > 0) {
@@ -554,96 +1093,113 @@ public class TempMailActivity extends Activity {
                                 }
                             }
                         } else {
-                            errs.append("GuerrillaMail HTTP ")
-                                    .append(r.code).append("; ");
+                            gmErr = "GuerrillaMail HTTP " + r.code;
                         }
                     }
                 } catch (Exception e) {
-                    errs.append("GuerrillaMail ").append(diag(e)).append("; ");
+                    gmErr = "GuerrillaMail " + diag(e);
                 }
-                // MailDrop (GraphQL, keyless)
-                try {
-                    JSONObject q = new JSONObject();
-                    q.put("query",
-                            "{ inbox(mailbox:\\\"" + mdName + "\\\") "
-                            + "{ id headerfrom subject date data html } }");
-                    ApiClient.Result r = new ApiClient()
-                            .publicPost(MD_GRAPHQL, q.toString());
-                    if (r.code == 200) {
-                        JSONObject data = new JSONObject(r.body)
-                                .optJSONObject("data");
-                        JSONArray inbox = data == null ? null
-                                : data.optJSONArray("inbox");
-                        if (inbox != null) {
-                            for (int i = 0; i < inbox.length(); i++) {
-                                JSONObject m = inbox.optJSONObject(i);
-                                if (m == null) continue;
-                                SavedMail it = new SavedMail();
-                                it.provider = "MD";
-                                it.id = m.optString("id", "");
-                                it.subject = m.optString("subject", "");
-                                it.from = m.optString("headerfrom", "");
-                                it.date = m.optString("date", "");
-                                String dataText = m.optString("data", "");
-                                it.body = dataText.length() > 0 ? dataText
-                                        : stripHtml(m.optString("html", ""));
-                                it.timeMs = System.currentTimeMillis();
-                                fresh.add(it);
+                // MailDrop (GraphQL, keyless) — the WebView already
+                // tried it (6.1.17); plain HTTP is only the fallback
+                // when the WebView returned nothing.
+                if (mdFromWebView != null) {
+                    fresh.addAll(mdFromWebView);
+                } else {
+                    try {
+                        JSONObject q = new JSONObject();
+                        q.put("query",
+                                "{ inbox(mailbox:\\\"" + mdName + "\\\") "
+                                + "{ id headerfrom subject date data html } }");
+                        // 6.1.13: retry once — the server is slow and
+                        // sometimes answers 400 under load.
+                        ApiClient.Result r = null;
+                        for (int attempt = 0; attempt < 2; attempt++) {
+                            r = new ApiClient()
+                                    .publicPost(MD_GRAPHQL, q.toString());
+                            if (r.code == 200) break;
+                            if (attempt == 0) {
+                                try {
+                                    Thread.sleep(2000);
+                                } catch (Exception ignored) {
+                                }
                             }
                         }
-                    } else {
-                        errs.append("MailDrop HTTP ").append(r.code)
-                                .append("; ");
-                    }
-                } catch (Exception e) {
-                    errs.append("MailDrop ").append(diag(e)).append("; ");
-                }
-                // Mailinator public domain (list; fetch on open)
-                try {
-                    ApiClient.Result r = new ApiClient().publicGet(
-                            MI_BASE + "/" + enc(miName));
-                    if (r.code == 200) {
-                        JSONArray msgs = new JSONObject(r.body)
-                                .optJSONArray("msgs");
-                        if (msgs != null) {
-                            for (int i = 0; i < msgs.length(); i++) {
-                                JSONObject m = msgs.optJSONObject(i);
-                                if (m == null) continue;
-                                SavedMail it = new SavedMail();
-                                it.provider = "MI";
-                                it.id = m.optString("id", "");
-                                it.subject = m.optString("subject", "");
-                                it.from = m.optString("from", "");
-                                long t = m.optLong("time", 0);
-                                it.date = t > 0
-                                        ? new java.util.Date(t).toString() : "";
-                                it.body = "";
-                                it.timeMs = System.currentTimeMillis();
-                                fresh.add(it);
-                            }
+                        if (r != null && r.code == 200) {
+                            parseMdJson(r.body, fresh);
+                        } else {
+                            mdErr = "MailDrop HTTP "
+                                    + (r == null ? "?"
+                                            : String.valueOf(r.code));
                         }
-                    } else {
-                        errs.append("Mailinator HTTP ").append(r.code)
-                                .append("; ");
+                    } catch (Exception e) {
+                        mdErr = "MailDrop " + diag(e);
+                    }
+                }
+                // RingBeta (6.1.8: free temp mailbox, token from create)
+                try {
+                    if (rbAddr.length() > 0 && rbToken.length() > 0) {
+                        JSONObject q = new JSONObject();
+                        q.put("lang", "en");
+                        q.put("email", rbAddr);
+                        q.put("token", rbToken);
+                        q.put("last_time", 0);
+                        ApiClient.Result r = new ApiClient()
+                                .publicPostBearer(RB_BASE + "/list",
+                                        q.toString(), rbToken);
+                        if (r.code == 200) {
+                            JSONObject j = new JSONObject(r.body);
+                            if (!j.optBoolean("status", false)) {
+                                rbErr = "RingBeta: "
+                                        + j.optString("msg", "expired");
+                            } else {
+                                JSONObject data = j.optJSONObject("data");
+                                JSONArray msgs = data == null ? null
+                                        : data.optJSONArray("messages");
+                                if (msgs != null) {
+                                    for (int i = 0; i < msgs.length(); i++) {
+                                        JSONObject m = msgs.optJSONObject(i);
+                                        if (m == null) continue;
+                                        SavedMail it = new SavedMail();
+                                        it.provider = "RB";
+                                        Object idObj = m.opt("id");
+                                        it.id = idObj == null ? ""
+                                                : String.valueOf(idObj);
+                                        it.subject = m.optString("subject", "");
+                                        it.from = m.optString("from", "");
+                                        long t = m.optLong("time", 0);
+                                        it.date = t > 0
+                                                ? new java.util.Date(t).toString()
+                                                : m.optString("date", "");
+                                        it.body = "";
+                                        it.timeMs = System.currentTimeMillis();
+                                        fresh.add(it);
+                                    }
+                                }
+                            }
+                        } else {
+                            rbErr = "RingBeta HTTP " + r.code;
+                        }
                     }
                 } catch (Exception e) {
-                    errs.append("Mailinator ").append(diag(e)).append("; ");
+                    rbErr = "RingBeta " + diag(e);
                 }
-                final String errText = errs.toString();
                 runOnUiThread(new Runnable() {
                     @Override
                     public void run() {
                         busy = false;
                         mergeSaved(fresh);
-                        showSaved();
-                        if (errText.length() > 0) {
-                            setStatus(Lang.t("Some inboxes failed: ")
-                                    + errText);
-                        } else if (fresh.isEmpty()) {
+                        showInbox();
+                        if (fresh.isEmpty()) {
                             setStatus(Lang.t("No new messages"));
                         } else {
                             setStatus(Lang.tf("%d new message(s)",
                                     fresh.size()));
+                        }
+                        // 6.1.14: a new address was generated while this
+                        // refresh ran — run once more with the new one.
+                        if (refreshPending) {
+                            refreshPending = false;
+                            refreshAll();
                         }
                     }
                 });
@@ -651,42 +1207,164 @@ public class TempMailActivity extends Activity {
         }).start();
     }
 
-    // ---------- Saved inbox UI ----------
+    /** 6.1.15: refresh the smart inbox header — real icon + name,
+     *  LIVE lamp (green + pulsing while the provider answers, red
+     *  and still when it errors), and the message count. */
+    private void updateInboxHeader() {
+        String[] names = {"RingBeta", "GuerrillaMail", "MailDrop"};
+        String[] icons = {"ic_float_ringbeta", "ic_float_guerrillamail",
+                "ic_float_maildrop"};
+        int idx = indexOfProvider(selProvider);
+        android.graphics.drawable.Drawable d =
+                UiKit.brandIcon(this, icons[idx], 18);
+        if (d != null) inboxIconView.setImageDrawable(d);
+        inboxNameView.setText(names[idx]);
+        int count = 0;
+        for (SavedMail m : loadSavedList()) {
+            if (selProvider.equals(m.provider)) count++;
+        }
+        inboxCountView.setText(count > 0 ? "• " + count : "");
+        boolean ok = errFor(selProvider).length() == 0;
+        android.graphics.drawable.Drawable bg = liveDotView.getBackground();
+        if (bg instanceof android.graphics.drawable.GradientDrawable) {
+            ((android.graphics.drawable.GradientDrawable) bg)
+                    .setColor(ok ? 0xFF22C55E : 0xFFEF4444);
+        }
+        liveLabelView.setTextColor(ok ? 0xFF22C55E : 0xFFEF4444);
+        if (ok) startLivePulse(); else stopLivePulse();
+    }
 
-    private void showSaved() {
+    /** The LIVE lamp glows: a slow pulse while the inbox is live. */
+    private void startLivePulse() {
+        if (liveDotView == null) return;
+        if (livePulse != null && livePulse.isRunning()) return;
+        livePulse = android.animation.ObjectAnimator.ofFloat(
+                liveDotView, "alpha", 1f, 0.25f, 1f);
+        livePulse.setDuration(1200);
+        livePulse.setRepeatCount(
+                android.animation.ValueAnimator.INFINITE);
+        livePulse.start();
+    }
+
+    private void stopLivePulse() {
+        if (livePulse != null) {
+            livePulse.cancel();
+            livePulse = null;
+        }
+        if (liveDotView != null) liveDotView.setAlpha(1f);
+    }
+
+    // ---------- Live inbox for the selected provider ----------
+
+    private void showInbox() {
         savedList.removeAllViews();
         openView.setVisibility(View.GONE);
         List<SavedMail> all = loadSavedList();
-        if (all.isEmpty()) {
-            TextView empty = UiKit.label(this,
-                    Lang.t("No saved messages yet — refresh to check"));
+        List<SavedMail> mine = new ArrayList<SavedMail>();
+        for (SavedMail m : all) {
+            if (selProvider.equals(m.provider)) mine.add(m);
+        }
+        String e = errFor(selProvider);
+        inboxErrView.setText(e);
+        inboxErrView.setVisibility(e.length() > 0 ? View.VISIBLE : View.GONE);
+        updateInboxHeader();
+        if (mine.isEmpty()) {
+            TextView empty = UiKit.label(this, Lang.t("No messages yet"));
+            empty.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
+            empty.setPadding(0, UiKit.dp(this, 16), 0, 0);
             savedList.addView(empty);
             return;
         }
-        for (int i = 0; i < all.size(); i++) {
-            final SavedMail m = all.get(i);
+        for (int i = 0; i < mine.size(); i++) {
+            final SavedMail m = mine.get(i);
+            final boolean isNew = !lastShownIds.contains(
+                    m.provider + ":" + m.id);
+            // Row: text column + chevron. NOT a card — a clean row
+            // with a divider, press ripple, and a slide-in for
+            // messages that just arrived (6.1.15).
             LinearLayout row = new LinearLayout(this);
-            row.setOrientation(LinearLayout.VERTICAL);
-            row.setPadding(UiKit.dp(this, 2), UiKit.dp(this, 6),
-                    UiKit.dp(this, 2), UiKit.dp(this, 6));
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            row.setPadding(UiKit.dp(this, 2), UiKit.dp(this, 8),
+                    UiKit.dp(this, 2), UiKit.dp(this, 8));
+            row.setBackground(UiKit.pressableBg(this, 0));
+            row.setClickable(true);
+            LinearLayout textCol = new LinearLayout(this);
+            textCol.setOrientation(LinearLayout.VERTICAL);
+            LinearLayout.LayoutParams colLp = new LinearLayout.LayoutParams(
+                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            textCol.setLayoutParams(colLp);
+            LinearLayout subjRow = new LinearLayout(this);
+            subjRow.setOrientation(LinearLayout.HORIZONTAL);
+            subjRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            if (isNew) {
+                TextView badge = UiKit.label(this, Lang.t("New"));
+                badge.setTextColor(0xFFFFFFFF);
+                android.graphics.drawable.GradientDrawable badgeBg =
+                        new android.graphics.drawable.GradientDrawable();
+                badgeBg.setShape(
+                        android.graphics.drawable.GradientDrawable.RECTANGLE);
+                badgeBg.setCornerRadius(UiKit.dp(this, 8));
+                badgeBg.setColor(0xFF22C55E);
+                badge.setBackground(badgeBg);
+                badge.setPadding(UiKit.dp(this, 6), UiKit.dp(this, 1),
+                        UiKit.dp(this, 6), UiKit.dp(this, 1));
+                LinearLayout.LayoutParams bLp =
+                        new LinearLayout.LayoutParams(
+                                LinearLayout.LayoutParams.WRAP_CONTENT,
+                                LinearLayout.LayoutParams.WRAP_CONTENT);
+                bLp.setMargins(0, 0, UiKit.dp(this, 6), 0);
+                badge.setLayoutParams(bLp);
+                subjRow.addView(badge);
+            }
             TextView subj = UiKit.body(this,
-                    "[" + m.provider + "] "
-                    + (m.subject.length() > 0 ? m.subject
+                    (m.subject.length() > 0 ? m.subject
                             : Lang.t("(no subject)")));
-            subj.setTypeface(null, android.graphics.Typeface.BOLD);
-            row.addView(subj);
+            if (isNew) {
+                subj.setTypeface(null, android.graphics.Typeface.BOLD);
+            }
+            subjRow.addView(subj);
+            textCol.addView(subjRow);
             TextView meta = UiKit.label(this,
                     (m.from.length() > 0 ? m.from : Lang.t("unknown"))
                     + (m.date.length() > 0 ? "  ·  " + m.date : ""));
-            row.addView(meta);
+            textCol.addView(meta);
+            row.addView(textCol);
+            TextView chevron = UiKit.label(this, "›");
+            chevron.setTextSize(16);
+            chevron.setPadding(UiKit.dp(this, 8), 0, UiKit.dp(this, 2), 0);
+            row.addView(chevron);
             row.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
                     openSaved(m);
                 }
             });
+            if (isNew) {
+                row.setAlpha(0f);
+                row.setTranslationY(UiKit.dp(this, 8));
+                row.animate().alpha(1f).translationY(0)
+                        .setDuration(220).setStartDelay(i * 40).start();
+            }
             savedList.addView(row);
+            if (i < mine.size() - 1) {
+                View div = new View(this);
+                div.setBackgroundColor(0x1A000000);
+                LinearLayout.LayoutParams dLp =
+                        new LinearLayout.LayoutParams(
+                                LinearLayout.LayoutParams.MATCH_PARENT,
+                                1);
+                div.setLayoutParams(dLp);
+                savedList.addView(div);
+            }
+            lastShownIds.add(m.provider + ":" + m.id);
         }
+    }
+
+    private String errFor(String provider) {
+        if ("GM".equals(provider)) return gmErr;
+        if ("MD".equals(provider)) return mdErr;
+        return rbErr;
     }
 
     private void openSaved(final SavedMail m) {
@@ -732,9 +1410,8 @@ public class TempMailActivity extends Activity {
     }
 
     /** Fetch a full body on demand. GuerrillaMail: fetch_email.
-     *  Mailinator: message fetch, parsed defensively (shape was not
-     *  verified live — best-effort). MailDrop bodies arrive with the
-     *  list, so this is not used for MD. */
+     *  MailDrop bodies arrive with the list, so this is not used
+     *  for MD. RingBeta: detail with the mailbox token. */
     private String fetchBody(SavedMail m) throws Exception {
         if ("GM".equals(m.provider)) {
             ApiClient.Result r = new ApiClient().publicGet(
@@ -744,25 +1421,25 @@ public class TempMailActivity extends Activity {
             JSONObject j = new JSONObject(r.body);
             return stripHtml(j.optString("mail_body", ""));
         }
-        if ("MI".equals(m.provider)) {
-            ApiClient.Result r = new ApiClient().publicGet(
-                    MI_BASE + "/" + enc(miName) + "/messages/"
-                    + enc(m.id));
+        if ("RB".equals(m.provider)) {
+            JSONObject q = new JSONObject();
+            q.put("lang", "en");
+            q.put("email", rbAddr);
+            q.put("token", rbToken);
+            q.put("message_id", m.id);
+            ApiClient.Result r = new ApiClient().publicPostBearer(
+                    RB_BASE + "/detail", q.toString(), rbToken);
             if (r.code != 200) throw new Exception("HTTP " + r.code);
             JSONObject j = new JSONObject(r.body);
             JSONObject data = j.optJSONObject("data");
             if (data != null) {
-                JSONArray parts = data.optJSONArray("parts");
-                if (parts != null && parts.length() > 0) {
-                    String b = parts.optJSONObject(0).optString("body", "");
-                    if (b.length() > 0) return stripHtml(b);
-                }
+                String h = data.optString("html", "");
+                if (h.length() > 0) return stripHtml(h);
                 String b = data.optString("body", "");
                 if (b.length() > 0) return stripHtml(b);
+                return data.optString("text", "");
             }
-            String b = j.optString("body", "");
-            if (b.length() > 0) return stripHtml(b);
-            return j.optString("text", "");
+            return "";
         }
         return "";
     }
