@@ -54,6 +54,27 @@
 # decides. The verdict fails the job if ANY expected evidence file
 # is missing or zero checks passed, so an empty run can never
 # print PASS again.
+# v2 tour (run 48741621756 post-mortem, 2026-12-11): the app launched
+# and displayed fine, but Google Play Services' persistent process
+# died mid-tour and the system killed the app with it (signal 9,
+# "depends on provider ... FontsProvider in dying proc
+# com.google.android.gms.persistent" — environment failure, NOT an
+# app crash: zero FATAL EXCEPTION). Every later dump then showed
+# the launcher, so 50+ checks failed spuriously. One accidental
+# tap relaunched the app and its dump PROVED the new Facebook strip
+# (3 number chips, GET NUMBER pill, compact info box, FILL/TOOLS/
+# COOKIES/ID/PC/TOTP toolbar, no service chooser / WhatsApp button
+# / Clear All / Mailinator). v2 is STATELESS per section: every
+# section force-stops + cold-starts Main and navigates from there,
+# so a kill or a backgrounded app can never poison the rest of the
+# tour. Button text is ALL CAPS (app theme forces it) — taps use
+# exact all-caps text="..." with head -1 = toolbar button,
+# tail -1 = bottom tab bar; all CHECK greps are case-insensitive
+# so case can never fake a result. The file picker is only driven
+# when the dump actually contains com.android.documentsui, so a
+# launcher dump can never again be mistaken for the picker.
+# `adb push` is a local command and takes plain double quotes only
+# (run 2's push failed on nested quotes).
 name: v6.1.23-emulator-test
 
 on:
@@ -139,111 +160,117 @@ jobs:
             adb install -r app-debug.apk
             adb shell appops set --uid com.unlimitade.sumonarif SYSTEM_ALERT_WINDOW allow
             adb shell mkdir -p "'/sdcard/Download/TAKER Vault'" || true
-            adb push test-session.txt "'/sdcard/Download/TAKER Vault/TAKER-Vault-Facebook-Test-123456789.txt'" || echo "INFO SessionFilePushFailed" >> screen-results.txt
+            adb push test-session.txt "/sdcard/Download/TAKER Vault/TAKER-Vault-Facebook-Test-123456789.txt" || echo "INFO SessionFilePushFailed" >> screen-results.txt
+            adb shell am force-stop com.unlimitade.sumonarif || true
             adb shell am start -n com.unlimitade.sumonarif/.MainActivity
             sleep 15
-            adb shell pidof com.unlimitade.sumonarif || { echo "LAUNCH GATE: process not running after first start — retrying"; adb shell am start -n com.unlimitade.sumonarif/.MainActivity; sleep 15; }
-            adb shell pidof com.unlimitade.sumonarif || { echo "LAUNCH GATE: process still not running — dumping diagnostics"; adb shell dumpsys activity activities | head -30; adb logcat -d | tail -60; echo "FAIL LaunchGate" >> screen-results.txt; exit 1; }
-            sleep 20
-            adb shell uiautomator dump /sdcard/ui-main.xml || true; adb pull /sdcard/ui-main.xml ./ui-main.xml || true; adb shell screencap -p /sdcard/screen-main.png; adb pull /sdcard/screen-main.png ./screen-main.png || true
-            grep -q 'text="Facebook"' ui-main.xml || { echo "MAIN: Facebook tab text missing — launcher may have stolen foreground; restarting app"; adb shell am start -n com.unlimitade.sumonarif/.MainActivity; sleep 10; adb shell uiautomator dump /sdcard/ui-main.xml || true; adb pull /sdcard/ui-main.xml ./ui-main.xml || true; adb shell screencap -p /sdcard/screen-main.png; adb pull /sdcard/screen-main.png ./screen-main.png || true; }
+            N=0; while [ $N -lt 3 ]; do adb shell uiautomator dump /sdcard/ui-main.xml || true; adb pull /sdcard/ui-main.xml ./ui-main.xml || true; grep -q 'com.unlimitade.sumonarif' ui-main.xml && break; echo "MAIN: app not in front (attempt $N) — relaunching"; adb shell am start -n com.unlimitade.sumonarif/.MainActivity; sleep 10; N=$((N+1)); done
             cp ui-main.xml ui-main-first.xml
-            grep -q 'text="Facebook"' ui-main-first.xml && echo "OK MainFacebookTab" >> screen-results.txt || echo "FAIL MainFacebookTab" >> screen-results.txt
-            grep -q 'text="Get Number"' ui-main-first.xml && echo "OK MainGetNumberPill" >> screen-results.txt || echo "FAIL MainGetNumberPill" >> screen-results.txt
+            adb shell screencap -p /sdcard/screen-main.png; adb pull /sdcard/screen-main.png ./screen-main.png || true
+            grep -qi 'text="FACEBOOK"' ui-main-first.xml && echo "OK MainFacebookTab" >> screen-results.txt || echo "FAIL MainFacebookTab" >> screen-results.txt
+            grep -qi 'text="GET NUMBER"' ui-main-first.xml && echo "OK MainGetNumberPill" >> screen-results.txt || echo "FAIL MainGetNumberPill" >> screen-results.txt
             grep -q 'android.webkit.WebView' ui-main-first.xml && echo "OK MainFacebookWebView" >> screen-results.txt || echo "FAIL MainFacebookWebView" >> screen-results.txt
-            grep -q 'Choose a service' ui-main-first.xml && echo "FAIL MainNoServiceChooser (still present)" >> screen-results.txt || echo "OK MainNoServiceChooser" >> screen-results.txt
-            grep -q 'Live ranges' ui-main-first.xml && echo "FAIL MainNoLiveRanges (still present)" >> screen-results.txt || echo "OK MainNoLiveRanges" >> screen-results.txt
-            grep -q 'Clear All' ui-main-first.xml && echo "FAIL MainNoClearAll (still present)" >> screen-results.txt || echo "OK MainNoClearAll" >> screen-results.txt
-            grep -q 'WhatsApp' ui-main-first.xml && echo "FAIL MainNoWhatsAppButton (still present)" >> screen-results.txt || echo "OK MainNoWhatsAppButton" >> screen-results.txt
-            LINE=$(sed 's/></>\n</g' ui-main-first.xml | grep 'text="Tools"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); adb shell input tap $X $Y; sleep 3; else echo "Tools tab not found in dump"; echo "FAIL ToolsTabTap" >> screen-results.txt; fi
+            grep -qi 'Choose a service' ui-main-first.xml && echo "FAIL MainNoServiceChooser (still present)" >> screen-results.txt || echo "OK MainNoServiceChooser" >> screen-results.txt
+            grep -qi 'Live ranges' ui-main-first.xml && echo "FAIL MainNoLiveRanges (still present)" >> screen-results.txt || echo "OK MainNoLiveRanges" >> screen-results.txt
+            grep -qi 'Clear All' ui-main-first.xml && echo "FAIL MainNoClearAll (still present)" >> screen-results.txt || echo "OK MainNoClearAll" >> screen-results.txt
+            grep -qi 'WhatsApp' ui-main-first.xml && echo "FAIL MainNoWhatsAppButton (still present)" >> screen-results.txt || echo "OK MainNoWhatsAppButton" >> screen-results.txt
+            LINE=$(sed 's/></>\n</g' ui-main-first.xml | grep -i 'text="TOOLS"' | tail -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); adb shell input tap $X $Y; sleep 3; else echo "Tools tab not found in dump"; echo "FAIL ToolsTabTap" >> screen-results.txt; fi
             adb shell uiautomator dump /sdcard/ui-tools.xml || true; adb pull /sdcard/ui-tools.xml ./ui-tools.xml || true; adb shell screencap -p /sdcard/screen-tools.png; adb pull /sdcard/screen-tools.png ./screen-tools.png || true
-            grep -q 'text="Console"' ui-tools.xml && echo "OK ToolsConsole" >> screen-results.txt || echo "FAIL ToolsConsole" >> screen-results.txt
-            grep -q 'text="OTP History"' ui-tools.xml && echo "OK ToolsOtpHistory" >> screen-results.txt || echo "FAIL ToolsOtpHistory" >> screen-results.txt
-            grep -q 'text="Check Numbers"' ui-tools.xml && echo "OK ToolsCheckNumbers" >> screen-results.txt || echo "FAIL ToolsCheckNumbers" >> screen-results.txt
-            grep -q 'text="WhatsApp Tools"' ui-tools.xml && echo "OK ToolsWhatsAppTools" >> screen-results.txt || echo "FAIL ToolsWhatsAppTools" >> screen-results.txt
-            grep -q 'text="Settings"' ui-tools.xml && echo "OK ToolsSettings" >> screen-results.txt || echo "FAIL ToolsSettings" >> screen-results.txt
-            grep -q 'text="Profile"' ui-tools.xml && echo "OK ToolsProfile" >> screen-results.txt || echo "FAIL ToolsProfile" >> screen-results.txt
-            grep -q 'text="Floating Apps"' ui-tools.xml && echo "OK ToolsFloatingApps" >> screen-results.txt || echo "FAIL ToolsFloatingApps" >> screen-results.txt
-            grep -q 'text="Email Services"' ui-tools.xml && echo "OK ToolsEmailServices" >> screen-results.txt || echo "FAIL ToolsEmailServices" >> screen-results.txt
-            grep -q 'text="Start"' ui-tools.xml && echo "OK ToolsFloatStart" >> screen-results.txt || echo "FAIL ToolsFloatStart" >> screen-results.txt
-            grep -q 'text="Stop"' ui-tools.xml && echo "OK ToolsFloatStop" >> screen-results.txt || echo "FAIL ToolsFloatStop" >> screen-results.txt
-            grep -q 'text="Floating menu"' ui-tools.xml && echo "OK ToolsFloatMenuSection" >> screen-results.txt || echo "FAIL ToolsFloatMenuSection" >> screen-results.txt
-            LINE=$(sed 's/></>\n</g' ui-tools.xml | grep 'text="Floating Apps"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); adb shell input tap $X $Y; sleep 3; else echo "Floating Apps row not found in dump"; echo "FAIL FloatAppsTap" >> screen-results.txt; fi
+            grep -qi 'text="CONSOLE"' ui-tools.xml && echo "OK ToolsConsole" >> screen-results.txt || echo "FAIL ToolsConsole" >> screen-results.txt
+            grep -qi 'text="OTP HISTORY"' ui-tools.xml && echo "OK ToolsOtpHistory" >> screen-results.txt || echo "FAIL ToolsOtpHistory" >> screen-results.txt
+            grep -qi 'text="CHECK NUMBERS"' ui-tools.xml && echo "OK ToolsCheckNumbers" >> screen-results.txt || echo "FAIL ToolsCheckNumbers" >> screen-results.txt
+            grep -qi 'text="WHATSAPP TOOLS"' ui-tools.xml && echo "OK ToolsWhatsAppTools" >> screen-results.txt || echo "FAIL ToolsWhatsAppTools" >> screen-results.txt
+            grep -qi 'text="SETTINGS"' ui-tools.xml && echo "OK ToolsSettings" >> screen-results.txt || echo "FAIL ToolsSettings" >> screen-results.txt
+            grep -qi 'text="PROFILE"' ui-tools.xml && echo "OK ToolsProfile" >> screen-results.txt || echo "FAIL ToolsProfile" >> screen-results.txt
+            grep -qi 'text="FLOATING APPS"' ui-tools.xml && echo "OK ToolsFloatingApps" >> screen-results.txt || echo "FAIL ToolsFloatingApps" >> screen-results.txt
+            grep -qi 'text="EMAIL SERVICES"' ui-tools.xml && echo "OK ToolsEmailServices" >> screen-results.txt || echo "FAIL ToolsEmailServices" >> screen-results.txt
+            grep -qi 'text="START"' ui-tools.xml && echo "OK ToolsFloatStart" >> screen-results.txt || echo "FAIL ToolsFloatStart" >> screen-results.txt
+            grep -qi 'text="STOP"' ui-tools.xml && echo "OK ToolsFloatStop" >> screen-results.txt || echo "FAIL ToolsFloatStop" >> screen-results.txt
+            grep -qi 'Floating menu' ui-tools.xml && echo "OK ToolsFloatMenuSection" >> screen-results.txt || echo "FAIL ToolsFloatMenuSection" >> screen-results.txt
+            adb shell am force-stop com.unlimitade.sumonarif || true; adb shell am start -n com.unlimitade.sumonarif/.MainActivity; sleep 12
+            adb shell uiautomator dump /sdcard/ui-main3.xml || true; adb pull /sdcard/ui-main3.xml ./ui-main3.xml || true
+            LINE=$(sed 's/></>\n</g' ui-main3.xml | grep -i 'text="TOOLS"' | tail -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); adb shell input tap $X $Y; sleep 3; else echo "Tools tab not found (FloatApps nav)"; echo "FAIL FloatAppsNavTools" >> screen-results.txt; fi
+            adb shell uiautomator dump /sdcard/ui-tools5.xml || true; adb pull /sdcard/ui-tools5.xml ./ui-tools5.xml || true
+            LINE=$(sed 's/></>\n</g' ui-tools5.xml | grep -i 'text="FLOATING APPS"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); adb shell input tap $X $Y; sleep 3; else echo "Floating Apps row not found in dump"; echo "FAIL FloatAppsTap" >> screen-results.txt; fi
             adb shell uiautomator dump /sdcard/ui-floatapps.xml || true; adb pull /sdcard/ui-floatapps.xml ./ui-floatapps.xml || true; adb shell screencap -p /sdcard/screen-floatapps.png; adb pull /sdcard/screen-floatapps.png ./screen-floatapps.png || true
-            grep -q 'text="Floating Apps"' ui-floatapps.xml && echo "OK FloatAppsTitle" >> screen-results.txt || echo "FAIL FloatAppsTitle" >> screen-results.txt
-            grep -q 'text="Facebook"' ui-floatapps.xml && echo "OK FloatAppsFacebook" >> screen-results.txt || echo "FAIL FloatAppsFacebook" >> screen-results.txt
-            grep -q 'text="WhatsApp"' ui-floatapps.xml && echo "OK FloatAppsWhatsApp" >> screen-results.txt || echo "FAIL FloatAppsWhatsApp" >> screen-results.txt
-            grep -q 'text="Instagram"' ui-floatapps.xml && echo "OK FloatAppsInstagram" >> screen-results.txt || echo "FAIL FloatAppsInstagram" >> screen-results.txt
-            grep -q 'text="Telegram"' ui-floatapps.xml && echo "OK FloatAppsTelegram" >> screen-results.txt || echo "FAIL FloatAppsTelegram" >> screen-results.txt
-            grep -q 'text="TikTok"' ui-floatapps.xml && echo "OK FloatAppsTikTok" >> screen-results.txt || echo "FAIL FloatAppsTikTok" >> screen-results.txt
-            grep -q 'text="Menu"' ui-floatapps.xml && echo "OK FloatAppsMenu" >> screen-results.txt || echo "FAIL FloatAppsMenu" >> screen-results.txt
-            grep -q 'text="Clear Cache"' ui-floatapps.xml && echo "OK FloatAppsClearCache" >> screen-results.txt || echo "FAIL FloatAppsClearCache" >> screen-results.txt
-            LINE=$(sed 's/></>\n</g' ui-floatapps.xml | grep 'text="Clear Cache"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); adb shell input tap $X $Y; sleep 2; else echo "Clear Cache button not found in dump"; echo "FAIL ClearCacheTap" >> screen-results.txt; fi
+            grep -qi 'text="FLOATING APPS"' ui-floatapps.xml && echo "OK FloatAppsTitle" >> screen-results.txt || echo "FAIL FloatAppsTitle" >> screen-results.txt
+            grep -qi 'text="FACEBOOK"' ui-floatapps.xml && echo "OK FloatAppsFacebook" >> screen-results.txt || echo "FAIL FloatAppsFacebook" >> screen-results.txt
+            grep -qi 'text="WHATSAPP"' ui-floatapps.xml && echo "OK FloatAppsWhatsApp" >> screen-results.txt || echo "FAIL FloatAppsWhatsApp" >> screen-results.txt
+            grep -qi 'text="INSTAGRAM"' ui-floatapps.xml && echo "OK FloatAppsInstagram" >> screen-results.txt || echo "FAIL FloatAppsInstagram" >> screen-results.txt
+            grep -qi 'text="TELEGRAM"' ui-floatapps.xml && echo "OK FloatAppsTelegram" >> screen-results.txt || echo "FAIL FloatAppsTelegram" >> screen-results.txt
+            grep -qi 'text="TIKTOK"' ui-floatapps.xml && echo "OK FloatAppsTikTok" >> screen-results.txt || echo "FAIL FloatAppsTikTok" >> screen-results.txt
+            grep -qi 'text="MENU"' ui-floatapps.xml && echo "OK FloatAppsMenu" >> screen-results.txt || echo "FAIL FloatAppsMenu" >> screen-results.txt
+            grep -qi 'text="CLEAR CACHE"' ui-floatapps.xml && echo "OK FloatAppsClearCache" >> screen-results.txt || echo "FAIL FloatAppsClearCache" >> screen-results.txt
+            LINE=$(sed 's/></>\n</g' ui-floatapps.xml | grep -i 'text="CLEAR CACHE"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); adb shell input tap $X $Y; sleep 2; else echo "Clear Cache button not found in dump"; echo "FAIL ClearCacheTap" >> screen-results.txt; fi
             adb shell pidof com.unlimitade.sumonarif && echo "OK ClearCacheAlive" >> screen-results.txt || echo "FAIL ClearCacheAlive" >> screen-results.txt
-            adb shell uiautomator dump /sdcard/ui-clearcache.xml || true; adb pull /sdcard/ui-clearcache.xml ./ui-clearcache.xml || true; grep -q 'Cache cleared' ui-clearcache.xml && echo "INFO ClearCacheToastSeen" >> screen-results.txt || echo "INFO ClearCacheToastNotInDump" >> screen-results.txt
-            adb shell input keyevent 4; sleep 2
-            adb shell uiautomator dump /sdcard/ui-tools2.xml || true; adb pull /sdcard/ui-tools2.xml ./ui-tools2.xml || true
-            LINE=$(sed 's/></>\n</g' ui-tools2.xml | grep 'text="Email Services"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); adb shell input tap $X $Y; sleep 3; else echo "Email Services row not found in dump"; echo "FAIL EmailServicesTap" >> screen-results.txt; fi
+            adb shell uiautomator dump /sdcard/ui-clearcache.xml || true; adb pull /sdcard/ui-clearcache.xml ./ui-clearcache.xml || true; grep -qi 'Cache cleared' ui-clearcache.xml && echo "INFO ClearCacheToastSeen" >> screen-results.txt || echo "INFO ClearCacheToastNotInDump" >> screen-results.txt
+            adb shell am force-stop com.unlimitade.sumonarif || true; adb shell am start -n com.unlimitade.sumonarif/.MainActivity; sleep 12
+            adb shell uiautomator dump /sdcard/ui-main4.xml || true; adb pull /sdcard/ui-main4.xml ./ui-main4.xml || true
+            LINE=$(sed 's/></>\n</g' ui-main4.xml | grep -i 'text="TOOLS"' | tail -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); adb shell input tap $X $Y; sleep 3; else echo "Tools tab not found (Email nav)"; echo "FAIL EmailNavTools" >> screen-results.txt; fi
+            adb shell uiautomator dump /sdcard/ui-tools6.xml || true; adb pull /sdcard/ui-tools6.xml ./ui-tools6.xml || true
+            LINE=$(sed 's/></>\n</g' ui-tools6.xml | grep -i 'text="EMAIL SERVICES"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); adb shell input tap $X $Y; sleep 3; else echo "Email Services row not found in dump"; echo "FAIL EmailServicesTap" >> screen-results.txt; fi
             adb shell uiautomator dump /sdcard/ui-email.xml || true; adb pull /sdcard/ui-email.xml ./ui-email.xml || true; adb shell screencap -p /sdcard/screen-email.png; adb pull /sdcard/screen-email.png ./screen-email.png || true
-            grep -q 'text="Email Services"' ui-email.xml && echo "OK EmailServicesTitle" >> screen-results.txt || echo "FAIL EmailServicesTitle" >> screen-results.txt
-            grep -q 'text="Gmail"' ui-email.xml && echo "OK EmailGmail" >> screen-results.txt || echo "FAIL EmailGmail" >> screen-results.txt
-            grep -q 'text="Temp Mail"' ui-email.xml && echo "OK EmailTempMail" >> screen-results.txt || echo "FAIL EmailTempMail" >> screen-results.txt
-            grep -q 'text="RingBeta"' ui-email.xml && echo "OK EmailRingBeta" >> screen-results.txt || echo "FAIL EmailRingBeta" >> screen-results.txt
-            grep -q 'text="GuerrillaMail"' ui-email.xml && echo "OK EmailGuerrillaMail" >> screen-results.txt || echo "FAIL EmailGuerrillaMail" >> screen-results.txt
-            grep -q 'text="Yopmail"' ui-email.xml && echo "OK EmailYopmail" >> screen-results.txt || echo "FAIL EmailYopmail" >> screen-results.txt
-            grep -q 'text="MailDrop"' ui-email.xml && echo "OK EmailMailDrop" >> screen-results.txt || echo "FAIL EmailMailDrop" >> screen-results.txt
-            grep -q 'text="Gmail Codes"' ui-email.xml && echo "OK EmailGmailCodes" >> screen-results.txt || echo "FAIL EmailGmailCodes" >> screen-results.txt
-            grep -q 'Mailinator' ui-email.xml && echo "FAIL EmailNoMailinator (still present)" >> screen-results.txt || echo "OK EmailNoMailinator" >> screen-results.txt
-            LINE=$(sed 's/></>\n</g' ui-email.xml | grep 'text="Temp Mail"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); adb shell input tap $X $Y; sleep 3; else echo "Temp Mail row not found in dump"; echo "FAIL TempMailTap" >> screen-results.txt; fi
+            grep -qi 'text="EMAIL SERVICES"' ui-email.xml && echo "OK EmailServicesTitle" >> screen-results.txt || echo "FAIL EmailServicesTitle" >> screen-results.txt
+            grep -qi 'text="GMAIL"' ui-email.xml && echo "OK EmailGmail" >> screen-results.txt || echo "FAIL EmailGmail" >> screen-results.txt
+            grep -qi 'text="TEMP MAIL"' ui-email.xml && echo "OK EmailTempMail" >> screen-results.txt || echo "FAIL EmailTempMail" >> screen-results.txt
+            grep -qi 'text="RINGBETA"' ui-email.xml && echo "OK EmailRingBeta" >> screen-results.txt || echo "FAIL EmailRingBeta" >> screen-results.txt
+            grep -qi 'text="GUERRILLAMAIL"' ui-email.xml && echo "OK EmailGuerrillaMail" >> screen-results.txt || echo "FAIL EmailGuerrillaMail" >> screen-results.txt
+            grep -qi 'text="YOPMAIL"' ui-email.xml && echo "OK EmailYopmail" >> screen-results.txt || echo "FAIL EmailYopmail" >> screen-results.txt
+            grep -qi 'text="MAILDROP"' ui-email.xml && echo "OK EmailMailDrop" >> screen-results.txt || echo "FAIL EmailMailDrop" >> screen-results.txt
+            grep -qi 'text="GMAIL CODES"' ui-email.xml && echo "OK EmailGmailCodes" >> screen-results.txt || echo "FAIL EmailGmailCodes" >> screen-results.txt
+            grep -qi 'Mailinator' ui-email.xml && echo "FAIL EmailNoMailinator (still present)" >> screen-results.txt || echo "OK EmailNoMailinator" >> screen-results.txt
+            LINE=$(sed 's/></>\n</g' ui-email.xml | grep -i 'text="TEMP MAIL"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); adb shell input tap $X $Y; sleep 3; else echo "Temp Mail row not found in dump"; echo "FAIL TempMailTap" >> screen-results.txt; fi
             adb shell uiautomator dump /sdcard/ui-tempmail.xml || true; adb pull /sdcard/ui-tempmail.xml ./ui-tempmail.xml || true; adb shell screencap -p /sdcard/screen-tempmail.png; adb pull /sdcard/screen-tempmail.png ./screen-tempmail.png || true
-            grep -q 'text="Temp Mail"' ui-tempmail.xml && echo "OK TempMailTitle" >> screen-results.txt || echo "FAIL TempMailTitle" >> screen-results.txt
-            grep -q 'text="RingBeta"' ui-tempmail.xml && echo "OK TempMailRingBeta" >> screen-results.txt || echo "FAIL TempMailRingBeta" >> screen-results.txt
-            grep -q 'text="GuerrillaMail"' ui-tempmail.xml && echo "OK TempMailGuerrillaMail" >> screen-results.txt || echo "FAIL TempMailGuerrillaMail" >> screen-results.txt
-            grep -q 'text="MailDrop"' ui-tempmail.xml && echo "OK TempMailMailDrop" >> screen-results.txt || echo "FAIL TempMailMailDrop" >> screen-results.txt
-            grep -q 'Mailinator' ui-tempmail.xml && echo "FAIL TempMailNoMailinator (still present)" >> screen-results.txt || echo "OK TempMailNoMailinator" >> screen-results.txt
-            adb shell input keyevent 4; sleep 2
-            adb shell input keyevent 4; sleep 2
-            adb shell uiautomator dump /sdcard/ui-tools3.xml || true; adb pull /sdcard/ui-tools3.xml ./ui-tools3.xml || true
-            LINE=$(sed 's/></>\n</g' ui-tools3.xml | grep 'text="Floating Apps"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); adb shell input tap $X $Y; sleep 3; else echo "Floating Apps row not found (2nd visit)"; echo "FAIL FloatAppsTap2" >> screen-results.txt; fi
+            grep -qi 'text="TEMP MAIL"' ui-tempmail.xml && echo "OK TempMailTitle" >> screen-results.txt || echo "FAIL TempMailTitle" >> screen-results.txt
+            grep -qi 'text="RINGBETA"' ui-tempmail.xml && echo "OK TempMailRingBeta" >> screen-results.txt || echo "FAIL TempMailRingBeta" >> screen-results.txt
+            grep -qi 'text="GUERRILLAMAIL"' ui-tempmail.xml && echo "OK TempMailGuerrillaMail" >> screen-results.txt || echo "FAIL TempMailGuerrillaMail" >> screen-results.txt
+            grep -qi 'text="MAILDROP"' ui-tempmail.xml && echo "OK TempMailMailDrop" >> screen-results.txt || echo "FAIL TempMailMailDrop" >> screen-results.txt
+            grep -qi 'Mailinator' ui-tempmail.xml && echo "FAIL TempMailNoMailinator (still present)" >> screen-results.txt || echo "OK TempMailNoMailinator" >> screen-results.txt
+            adb shell am force-stop com.unlimitade.sumonarif || true; adb shell am start -n com.unlimitade.sumonarif/.MainActivity; sleep 12
+            adb shell uiautomator dump /sdcard/ui-main5.xml || true; adb pull /sdcard/ui-main5.xml ./ui-main5.xml || true
+            LINE=$(sed 's/></>\n</g' ui-main5.xml | grep -i 'text="TOOLS"' | tail -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); adb shell input tap $X $Y; sleep 3; else echo "Tools tab not found (Float nav)"; echo "FAIL FloatNavTools" >> screen-results.txt; fi
+            adb shell uiautomator dump /sdcard/ui-tools7.xml || true; adb pull /sdcard/ui-tools7.xml ./ui-tools7.xml || true
+            LINE=$(sed 's/></>\n</g' ui-tools7.xml | grep -i 'text="FLOATING APPS"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); adb shell input tap $X $Y; sleep 3; else echo "Floating Apps row not found (Float nav)"; echo "FAIL FloatAppsTap2" >> screen-results.txt; fi
             adb shell uiautomator dump /sdcard/ui-floatapps2.xml || true; adb pull /sdcard/ui-floatapps2.xml ./ui-floatapps2.xml || true
-            LINE=$(sed 's/></>\n</g' ui-floatapps2.xml | grep 'text="Facebook"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); adb shell input tap $X $Y; sleep 15; else echo "Facebook float row not found in dump"; echo "FAIL FloatFacebookTap" >> screen-results.txt; fi
+            LINE=$(sed 's/></>\n</g' ui-floatapps2.xml | grep -i 'text="FACEBOOK"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); adb shell input tap $X $Y; sleep 15; else echo "Facebook float row not found in dump"; echo "FAIL FloatFacebookTap" >> screen-results.txt; fi
             adb shell uiautomator dump /sdcard/ui-float.xml || true; adb pull /sdcard/ui-float.xml ./ui-float.xml || true; adb shell screencap -p /sdcard/screen-float.png; adb pull /sdcard/screen-float.png ./screen-float.png || true
-            grep -q 'text="Fill"' ui-float.xml && echo "OK FloatFill" >> screen-results.txt || echo "FAIL FloatFill" >> screen-results.txt
-            grep -q 'text="Back"' ui-float.xml && echo "OK FloatBack" >> screen-results.txt || echo "FAIL FloatBack" >> screen-results.txt
-            grep -q 'text="cookies"' ui-float.xml && echo "OK FloatCookies" >> screen-results.txt || echo "FAIL FloatCookies" >> screen-results.txt
-            grep -q 'text="TOTP"' ui-float.xml && echo "OK FloatTotp" >> screen-results.txt || echo "FAIL FloatTotp" >> screen-results.txt
+            grep -qi 'text="FILL"' ui-float.xml && echo "OK FloatFill" >> screen-results.txt || echo "FAIL FloatFill" >> screen-results.txt
+            grep -qi 'text="BACK"' ui-float.xml && echo "OK FloatBack" >> screen-results.txt || echo "FAIL FloatBack" >> screen-results.txt
+            grep -qi 'text="COOKIES"' ui-float.xml && echo "OK FloatCookies" >> screen-results.txt || echo "FAIL FloatCookies" >> screen-results.txt
+            grep -qi 'text="TOTP"' ui-float.xml && echo "OK FloatTotp" >> screen-results.txt || echo "FAIL FloatTotp" >> screen-results.txt
             grep -q 'Forgot password?' ui-float.xml && echo "INFO FloatLoginPageSeen" >> screen-results.txt || echo "INFO FloatLoginPageNotInDump" >> screen-results.txt
             if grep -q 'Forgot password?' ui-float.xml; then LINE=$(sed 's/></>\n</g' ui-float.xml | grep 'Forgot password?' | head -1); B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); adb shell input tap $X $Y; sleep 5; adb shell uiautomator dump /sdcard/ui-float-nav.xml || true; adb pull /sdcard/ui-float-nav.xml ./ui-float-nav.xml || true; grep -q 'Find your account' ui-float-nav.xml && echo "INFO FloatNavRecoverSeen" >> screen-results.txt || echo "INFO FloatNavRecoverNotSeen" >> screen-results.txt; else echo "INFO FloatGoBackSkipped (no Forgot password link in dump)" >> screen-results.txt; fi
-            if grep -q 'Find your account' ui-float-nav.xml 2>/dev/null; then LINE=$(sed 's/></>\n</g' ui-float-nav.xml | grep 'text="Back"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); adb shell input tap $X $Y; sleep 3; adb shell uiautomator dump /sdcard/ui-float-back.xml || true; adb pull /sdcard/ui-float-back.xml ./ui-float-back.xml || true; grep -q 'Forgot password?' ui-float-back.xml && echo "OK FloatGoBack" >> screen-results.txt || echo "FAIL FloatGoBack" >> screen-results.txt; else echo "INFO FloatGoBackSkipped (Back button not in dump after nav)"; fi; fi
-            LINE=$(sed 's/></>\n</g' ui-float.xml | grep 'text="×"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); adb shell input tap $X $Y; sleep 2; else echo "float close button not found — leaving float open"; fi
-            adb shell input keyevent 4; sleep 2
-            adb shell uiautomator dump /sdcard/ui-tools4.xml || true; adb pull /sdcard/ui-tools4.xml ./ui-tools4.xml || true
-            LINE=$(sed 's/></>\n</g' ui-tools4.xml | grep 'text="Settings"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); adb shell input tap $X $Y; sleep 3; else echo "Settings row not found in dump"; echo "FAIL SettingsTap" >> screen-results.txt; fi
+            if grep -q 'Find your account' ui-float-nav.xml 2>/dev/null; then LINE=$(sed 's/></>\n</g' ui-float-nav.xml | grep -i 'text="BACK"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); adb shell input tap $X $Y; sleep 3; adb shell uiautomator dump /sdcard/ui-float-back.xml || true; adb pull /sdcard/ui-float-back.xml ./ui-float-back.xml || true; grep -q 'Forgot password?' ui-float-back.xml && echo "OK FloatGoBack" >> screen-results.txt || echo "FAIL FloatGoBack" >> screen-results.txt; else echo "INFO FloatGoBackSkipped (Back button not in dump after nav)"; fi; fi
+            LINE=$(sed 's/></>\n</g' ui-float.xml | grep 'text="×"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); adb shell input tap $X $Y; sleep 2; else echo "float close button not found — force-stopping to clear the overlay"; fi
+            adb shell am force-stop com.unlimitade.sumonarif || true; sleep 2
+            adb shell am start -n com.unlimitade.sumonarif/.MainActivity; sleep 12
+            adb shell uiautomator dump /sdcard/ui-main6.xml || true; adb pull /sdcard/ui-main6.xml ./ui-main6.xml || true
+            LINE=$(sed 's/></>\n</g' ui-main6.xml | grep -i 'text="TOOLS"' | tail -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); adb shell input tap $X $Y; sleep 3; else echo "Tools tab not found (Settings nav)"; echo "FAIL SettingsNavTools" >> screen-results.txt; fi
+            adb shell uiautomator dump /sdcard/ui-tools8.xml || true; adb pull /sdcard/ui-tools8.xml ./ui-tools8.xml || true
+            LINE=$(sed 's/></>\n</g' ui-tools8.xml | grep -i 'text="SETTINGS"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); adb shell input tap $X $Y; sleep 3; else echo "Settings row not found in dump"; echo "FAIL SettingsTap" >> screen-results.txt; fi
             adb shell uiautomator dump /sdcard/ui-settings.xml || true; adb pull /sdcard/ui-settings.xml ./ui-settings.xml || true; adb shell screencap -p /sdcard/screen-settings.png; adb pull /sdcard/screen-settings.png ./screen-settings.png || true
-            grep -q 'text="Dark theme"' ui-settings.xml && echo "OK SettingsTheme" >> screen-results.txt || echo "FAIL SettingsTheme" >> screen-results.txt
-            grep -q 'text="Language"' ui-settings.xml && echo "OK SettingsLanguage" >> screen-results.txt || echo "FAIL SettingsLanguage" >> screen-results.txt
-            grep -q 'Data usage' ui-settings.xml && echo "OK SettingsDataUsage" >> screen-results.txt || echo "FAIL SettingsDataUsage" >> screen-results.txt
-            grep -q 'text="Proxy"' ui-settings.xml && echo "OK SettingsProxy" >> screen-results.txt || echo "FAIL SettingsProxy" >> screen-results.txt
-            grep -q 'text="Proxy: OFF"' ui-settings.xml && echo "OK SettingsProxyOff" >> screen-results.txt || echo "FAIL SettingsProxyOff" >> screen-results.txt
-            grep -q 'Browser identity' ui-settings.xml && echo "OK SettingsUserAgent" >> screen-results.txt || echo "FAIL SettingsUserAgent" >> screen-results.txt
-            grep -q 'text="Telegram"' ui-settings.xml && echo "OK SettingsTelegram" >> screen-results.txt || echo "FAIL SettingsTelegram" >> screen-results.txt
-            grep -q 'text="Saved accounts ledger"' ui-settings.xml && echo "OK SettingsLedger" >> screen-results.txt || echo "FAIL SettingsLedger" >> screen-results.txt
-            grep -q 'text="Events"' ui-settings.xml && echo "FAIL SettingsNoEvents (duplicate still present)" >> screen-results.txt || echo "OK SettingsNoEvents" >> screen-results.txt
-            adb shell input keyevent 4; sleep 2
-            adb shell input keyevent 4; sleep 2
-            adb shell uiautomator dump /sdcard/ui-main2.xml || true; adb pull /sdcard/ui-main2.xml ./ui-main2.xml || true
-            LINE=$(sed 's/></>\n</g' ui-main2.xml | grep 'text="Tools"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); adb shell input tap $X $Y; sleep 3; else echo "in-app Tools toolbar button not found"; echo "FAIL FbToolsTap" >> screen-results.txt; fi
+            grep -qi 'Dark theme' ui-settings.xml && echo "OK SettingsTheme" >> screen-results.txt || echo "FAIL SettingsTheme" >> screen-results.txt
+            grep -qi 'text="LANGUAGE"' ui-settings.xml && echo "OK SettingsLanguage" >> screen-results.txt || echo "FAIL SettingsLanguage" >> screen-results.txt
+            grep -qi 'Data usage' ui-settings.xml && echo "OK SettingsDataUsage" >> screen-results.txt || echo "FAIL SettingsDataUsage" >> screen-results.txt
+            grep -qi 'text="PROXY"' ui-settings.xml && echo "OK SettingsProxy" >> screen-results.txt || echo "FAIL SettingsProxy" >> screen-results.txt
+            grep -qi 'text="PROXY: OFF"' ui-settings.xml && echo "OK SettingsProxyOff" >> screen-results.txt || echo "FAIL SettingsProxyOff" >> screen-results.txt
+            grep -qi 'Browser identity' ui-settings.xml && echo "OK SettingsUserAgent" >> screen-results.txt || echo "FAIL SettingsUserAgent" >> screen-results.txt
+            grep -qi 'text="TELEGRAM"' ui-settings.xml && echo "OK SettingsTelegram" >> screen-results.txt || echo "FAIL SettingsTelegram" >> screen-results.txt
+            grep -qi 'Saved accounts ledger' ui-settings.xml && echo "OK SettingsLedger" >> screen-results.txt || echo "FAIL SettingsLedger" >> screen-results.txt
+            grep -qi 'text="EVENTS"' ui-settings.xml && echo "FAIL SettingsNoEvents (duplicate still present)" >> screen-results.txt || echo "OK SettingsNoEvents" >> screen-results.txt
+            adb shell am force-stop com.unlimitade.sumonarif || true; adb shell am start -n com.unlimitade.sumonarif/.MainActivity; sleep 12
+            adb shell uiautomator dump /sdcard/ui-main7.xml || true; adb pull /sdcard/ui-main7.xml ./ui-main7.xml || true
+            LINE=$(sed 's/></>\n</g' ui-main7.xml | grep -i 'text="TOOLS"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); adb shell input tap $X $Y; sleep 3; else echo "in-app Tools toolbar button not found"; echo "FAIL FbToolsTap" >> screen-results.txt; fi
             adb shell uiautomator dump /sdcard/ui-fbtools.xml || true; adb pull /sdcard/ui-fbtools.xml ./ui-fbtools.xml || true; adb shell screencap -p /sdcard/screen-fbtools.png; adb pull /sdcard/screen-fbtools.png ./screen-fbtools.png || true
-            grep -q 'text="Facebook Tools"' ui-fbtools.xml && echo "OK FbToolsTitle" >> screen-results.txt || echo "FAIL FbToolsTitle" >> screen-results.txt
-            grep -q 'text="Restore from file"' ui-fbtools.xml && echo "OK FbToolsRestoreButton" >> screen-results.txt || echo "FAIL FbToolsRestoreButton" >> screen-results.txt
-            LINE=$(sed 's/></>\n</g' ui-fbtools.xml | grep 'text="Restore from file"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); adb shell input tap $X $Y; sleep 3; else echo "Restore from file button not found in dump"; echo "FAIL RestoreTap" >> screen-results.txt; fi
+            grep -qi 'Facebook Tools' ui-fbtools.xml && echo "OK FbToolsTitle" >> screen-results.txt || echo "FAIL FbToolsTitle" >> screen-results.txt
+            grep -qi 'Restore from file' ui-fbtools.xml && echo "OK FbToolsRestoreButton" >> screen-results.txt || echo "FAIL FbToolsRestoreButton" >> screen-results.txt
+            LINE=$(sed 's/></>\n</g' ui-fbtools.xml | grep -i 'text="RESTORE FROM FILE"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); adb shell input tap $X $Y; sleep 3; else echo "Restore from file button not found in dump"; echo "FAIL RestoreTap" >> screen-results.txt; fi
             adb shell uiautomator dump /sdcard/ui-picker.xml || true; adb pull /sdcard/ui-picker.xml ./ui-picker.xml || true; adb shell screencap -p /sdcard/screen-picker.png; adb pull /sdcard/screen-picker.png ./screen-picker.png || true
-            if grep -q 'TAKER-Vault-Facebook-Test-123456789.txt' ui-picker.xml; then LINE=$(sed 's/></>\n</g' ui-picker.xml | grep 'TAKER-Vault-Facebook-Test-123456789.txt' | head -1); B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); adb shell input tap $X $Y; sleep 3; adb shell uiautomator dump /sdcard/ui-fbtools3.xml || true; adb pull /sdcard/ui-fbtools3.xml ./ui-fbtools3.xml || true; grep -q 'Test Account' ui-fbtools3.xml && echo "OK SessionFileRestore" >> screen-results.txt || echo "FAIL SessionFileRestore" >> screen-results.txt; elif grep -q 'TAKER Vault' ui-picker.xml; then LINE=$(sed 's/></>\n</g' ui-picker.xml | grep 'TAKER Vault' | head -1); B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); adb shell input tap $X $Y; sleep 3; adb shell uiautomator dump /sdcard/ui-picker2.xml || true; adb pull /sdcard/ui-picker2.xml ./ui-picker2.xml || true; if grep -q 'TAKER-Vault-Facebook-Test-123456789.txt' ui-picker2.xml; then LINE=$(sed 's/></>\n</g' ui-picker2.xml | grep 'TAKER-Vault-Facebook-Test-123456789.txt' | head -1); B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); adb shell input tap $X $Y; sleep 3; adb shell uiautomator dump /sdcard/ui-fbtools3.xml || true; adb pull /sdcard/ui-fbtools3.xml ./ui-fbtools3.xml || true; grep -q 'Test Account' ui-fbtools3.xml && echo "OK SessionFileRestore" >> screen-results.txt || echo "FAIL SessionFileRestore" >> screen-results.txt; else echo "INFO SessionFileRestoreSkipped (file not visible in picker folder)"; adb shell input keyevent 4; sleep 2; fi; else echo "INFO SessionFileRestoreSkipped (picker could not be driven)"; adb shell input keyevent 4; sleep 2; fi
+            if grep -q 'com.android.documentsui' ui-picker.xml && grep -q 'TAKER-Vault-Facebook-Test-123456789.txt' ui-picker.xml; then LINE=$(sed 's/></>\n</g' ui-picker.xml | grep 'TAKER-Vault-Facebook-Test-123456789.txt' | head -1); B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); adb shell input tap $X $Y; sleep 3; adb shell uiautomator dump /sdcard/ui-fbtools3.xml || true; adb pull /sdcard/ui-fbtools3.xml ./ui-fbtools3.xml || true; grep -qi 'Test Account' ui-fbtools3.xml && echo "OK SessionFileRestore" >> screen-results.txt || echo "FAIL SessionFileRestore" >> screen-results.txt; elif grep -q 'com.android.documentsui' ui-picker.xml && grep -q 'TAKER Vault' ui-picker.xml; then LINE=$(sed 's/></>\n</g' ui-picker.xml | grep 'TAKER Vault' | head -1); B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); adb shell input tap $X $Y; sleep 3; adb shell uiautomator dump /sdcard/ui-picker2.xml || true; adb pull /sdcard/ui-picker2.xml ./ui-picker2.xml || true; if grep -q 'TAKER-Vault-Facebook-Test-123456789.txt' ui-picker2.xml; then LINE=$(sed 's/></>\n</g' ui-picker2.xml | grep 'TAKER-Vault-Facebook-Test-123456789.txt' | head -1); B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); adb shell input tap $X $Y; sleep 3; adb shell uiautomator dump /sdcard/ui-fbtools3.xml || true; adb pull /sdcard/ui-fbtools3.xml ./ui-fbtools3.xml || true; grep -qi 'Test Account' ui-fbtools3.xml && echo "OK SessionFileRestore" >> screen-results.txt || echo "FAIL SessionFileRestore" >> screen-results.txt; else echo "INFO SessionFileRestoreSkipped (file not visible in picker folder)"; adb shell input keyevent 4; sleep 2; fi; else echo "INFO SessionFileRestoreSkipped (picker could not be driven — no DocumentsUI in dump)"; adb shell input keyevent 4; sleep 2; fi
             adb shell input keyevent 4; sleep 2
             adb shell pidof com.unlimitade.sumonarif && echo "OK AppAliveAtEnd" >> screen-results.txt || echo "FAIL AppAliveAtEnd" >> screen-results.txt
             adb logcat -d > logcat.txt; F=$(grep -c "FATAL EXCEPTION" logcat.txt || true); if [ "$F" = "0" ]; then echo "OK NoFatalException" >> screen-results.txt; else echo "FAIL NoFatalException ($F found)" >> screen-results.txt; fi
             cat screen-results.txt
-
       - name: Post-checks (verdict from evidence)
         if: always()
         run: |
