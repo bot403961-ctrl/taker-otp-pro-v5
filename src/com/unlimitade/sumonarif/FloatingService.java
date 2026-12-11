@@ -43,6 +43,9 @@ public class FloatingService extends Service implements FloatWindow.Listener {
     @Override
     public void onCreate() {
         super.onCreate();
+        // 6.1.22: AUTOMATIC proxy — apply his saved proxy before
+        // any floating WebView is created in this process.
+        ProxyPrefs.applyToWebView(this);
         windowManager = (WindowManager) getSystemService(WINDOW_SERVICE);
         startForegroundWithNotification();
     }
