@@ -1,7 +1,9 @@
 package com.unlimitade.sumonarif;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.content.SharedPreferences;
+import android.net.Uri;
 import android.os.Bundle;
 import android.view.View;
 import android.webkit.CookieManager;
@@ -40,6 +42,8 @@ public class FbToolsActivity extends Activity {
 
     private static final String PREFS = "taker_tools_web";
     private static final String FB_URL = "https://m.facebook.com";
+    /** 6.1.23 (6): restore a session from a file in Downloads. */
+    private static final int REQ_RESTORE_FILE = 101;
     private static final String ACC_CENTER_URL =
             "https://accountscenter.facebook.com";
 
@@ -73,6 +77,18 @@ public class FbToolsActivity extends Activity {
         TextView title = UiKit.title(this, Lang.t("Facebook Tools"));
         root.addView(title);
 
+        // 6.1.23: explicit Back — the system back works too, but a
+        // visible button means never hunting for the way back.
+        Button backBtn = UiKit.iconButton(this, Lang.t("Back"), 0,
+                UiKit.INK, "back", UiKit.INK);
+        backBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                finish();
+            }
+        });
+        root.addView(backBtn);
+
         statusView = UiKit.label(this, "");
         statusView.setPadding(0, UiKit.dp(this, 4), 0, UiKit.dp(this, 8));
         root.addView(statusView);
@@ -85,6 +101,26 @@ public class FbToolsActivity extends Activity {
         savedList.setOrientation(LinearLayout.VERTICAL);
         cookiesCard.addView(savedList);
         root.addView(cookiesCard);
+
+        // 6.1.23 (6): restore a session from a file in Downloads —
+        // sessions are auto-saved as files (one per account) so he
+        // can log in with them via Facebook free mode when his
+        // bundle runs out. Files stay on his phone only.
+        Button restoreFileBtn = UiKit.iconButton(this,
+                Lang.t("Restore from file"), 0, UiKit.INK,
+                "download", UiKit.INK);
+        restoreFileBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                pickSessionFile();
+            }
+        });
+        UiKit.smallCenter(restoreFileBtn, this);
+        root.addView(restoreFileBtn);
+        TextView filesNote = UiKit.label(this,
+                Lang.t("Session files are saved in Downloads / TAKER Vault"));
+        filesNote.setPadding(0, UiKit.dp(this, 4), 0, 0);
+        root.addView(filesNote);
 
         // ---------- Account ----------
         LinearLayout accountCard = section(Lang.t("Account"));
@@ -170,6 +206,47 @@ public class FbToolsActivity extends Activity {
     }
 
     @Override
+    protected void onActivityResult(int requestCode, int resultCode,
+            Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_RESTORE_FILE && resultCode == RESULT_OK
+                && data != null && data.getData() != null) {
+            restoreFromFile(data.getData());
+        }
+    }
+
+    /** 6.1.23 (6): pick a session file (Downloads / TAKER Vault). */
+    private void pickSessionFile() {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("text/plain");
+        try {
+            startActivityForResult(
+                    Intent.createChooser(i, Lang.t("Restore from file")),
+                    REQ_RESTORE_FILE);
+        } catch (Exception e) {
+            UiKit.toast(this, Lang.get(this, "cannot_open"));
+        }
+    }
+
+    /** 6.1.23 (6): restore a session from its file — parse uid +
+     *  cookies, save them as the auto-saved session (same store),
+     *  then apply them so the Facebook page can use them. */
+    private void restoreFromFile(Uri uri) {
+        SessionFile.Session s = SessionFile.parse(this, uri);
+        if (s == null) {
+            setStatus(Lang.t("Invalid session file"));
+            return;
+        }
+        String name = "Facebook " + s.uid;
+        prefs.edit().putString("cookie_" + name, s.cookies)
+                .putString("name_" + name,
+                        s.name.length() > 0 ? s.name : name).apply();
+        restoreCookies(name);
+        refreshSavedList();
+    }
+
+    @Override
     protected void onPause() {
         // The token never survives leaving this screen: memory only.
         liveToken = null;
@@ -246,9 +323,14 @@ public class FbToolsActivity extends Activity {
             if (!e.getKey().startsWith("cookie_")) continue;
             any = true;
             final String name = e.getKey().substring("cookie_".length());
+            // 6.1.17: show the saved account NAME (not the bare uid) —
+            // the name is stored under "name_<suffix>" at auto-save
+            // time; old sessions without a name still show the uid.
+            String display = prefs.getString("name_" + name, "");
+            if (display.length() == 0) display = name;
             LinearLayout row = UiKit.row(this);
             row.setPadding(0, UiKit.dp(this, 2), 0, UiKit.dp(this, 2));
-            TextView t = UiKit.body(this, name);
+            TextView t = UiKit.body(this, display);
             LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
                     0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
             t.setLayoutParams(tlp);
@@ -266,7 +348,8 @@ public class FbToolsActivity extends Activity {
             delBtn.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
-                    prefs.edit().remove("cookie_" + name).apply();
+                    prefs.edit().remove("cookie_" + name)
+                            .remove("name_" + name).apply();
                     setStatus(Lang.tf("Deleted cookie set: %s", name));
                     refreshSavedList();
                 }
