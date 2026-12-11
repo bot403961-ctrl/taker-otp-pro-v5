@@ -1,8 +1,8 @@
-# TAKER Vault 6.1.23 — focused emulator test (manual run only)
+# TAKER Vault 6.1.24 — focused emulator test (manual run only)
 #
-# Builds 6.1.23 from source, boots a HARDWARE-ACCELERATED Android
+# Builds 6.1.24 from source, boots a HARDWARE-ACCELERATED Android
 # emulator (API 33, x86_64), installs the APK, launches it, and checks
-# ONLY what 6.1.23 changed (the old v6.1.2-era tour is retired — it
+# ONLY what 6.1.24 changed (the old v6.1.2-era tour is retired — it
 # asserted screens that no longer exist: Agent tab, Signup Presets,
 # Save Cookies / Copy UID buttons, the separate Numbers tab):
 #
@@ -31,11 +31,30 @@
 #     the run; picking it must list the account in saved sessions
 #     (skipped honestly if the system file picker cannot be driven).
 #  8. No FATAL EXCEPTION in logcat; app process alive at the end.
+#  9. 6.1.24 NEW — live ranges INSIDE the Facebook tab (DGD-style):
+#     one swipeable row of small chips below the taken-number chips
+#     and above the GET NUMBER pill (flag + prefix + XXX per chip,
+#     NO "Live ranges" label text anywhere). Checks: at least one
+#     range chip renders, the row is a HorizontalScrollView (3 in
+#     the dump: toolbar + taken chips + ranges), tapping a chip
+#     selects it (app stays alive, chip + GET NUMBER still there),
+#     and a screenshot of the tab with the ranges row is captured
+#     (screen-main-ranges.png) for the user to see.
+#  Screenshots of EVERY window are captured in this run: Facebook
+#  tab (screen-main.png + screen-main-ranges.png), Tools
+#  (screen-tools.png), Floating Apps (screen-floatapps.png), Email
+#  Services (screen-email.png), Temp Mail (screen-tempmail.png),
+#  Facebook float (screen-float.png), Settings (screen-settings.png),
+#  Facebook Tools (screen-fbtools.png), file picker
+#  (screen-picker.png).
 #
 # What it CANNOT prove: the live session-file export (needs a real
-# Facebook login — impossible in the emulator), live takersms numbers
-# (no live numbers exist), the in-app updater jump (needs the signed
-# release + published patches — verified separately from the host).
+# Facebook login — impossible in the emulator), live-number flows
+# (Get Number is NEVER tapped — it touches the live takersms
+# account; the ranges row and the restored live slots ARE visible,
+# run 48745849647 restored 3 live numbers), the in-app updater jump
+# (needs the signed release + published patches — verified
+# separately from the host).
 # The job NEVER taps "Get Number", "Change", or "Delete" — those
 # touch the user's live takersms account. The APK is debug-signed
 # with a throwaway key generated inside this job — the release
@@ -75,7 +94,7 @@
 # launcher dump can never again be mistaken for the picker.
 # `adb push` is a local command and takes plain double quotes only
 # (run 2's push failed on nested quotes).
-name: v6.1.23-emulator-test
+name: v6.1.24-emulator-test
 
 on:
   workflow_dispatch:
@@ -132,7 +151,7 @@ jobs:
           ln -sfn "$JAVA_HOME" "$HOME/workspace/apk-build/jdk17"
           ls "$HOME/workspace/apk-build/android-sdk/build-tools/34.0.0" | head -5
 
-      - name: Build v6.1.23 (key from secret)
+      - name: Build v6.1.24 (key from secret)
         env:
           TAKER_API_KEY_OBF: ${{ secrets.TAKER_API_KEY_OBF }}
         run: bash build.sh
@@ -142,12 +161,12 @@ jobs:
           export PATH="$HOME/workspace/apk-build/jdk17/bin:$PATH"
           BT="$HOME/workspace/apk-build/android-sdk/build-tools/34.0.0"
           keytool -genkeypair -keystore /tmp/debug.keystore -storepass debug123 -alias debug -keypass debug123 -keyalg RSA -keysize 2048 -validity 1 -dname "CN=CI Debug, OU=CI, O=CI, L=CI, ST=CI, C=SD"
-          "$BT/apksigner" sign --ks /tmp/debug.keystore --ks-pass pass:debug123 --key-pass pass:debug123 --ks-key-alias debug --out app-debug.apk "$HOME/workspace/apk-build/pg-otp/pg-otp-6.1.23-aligned.apk"
+          "$BT/apksigner" sign --ks /tmp/debug.keystore --ks-pass pass:debug123 --key-pass pass:debug123 --ks-key-alias debug --out app-debug.apk "$HOME/workspace/apk-build/pg-otp/pg-otp-6.1.24-aligned.apk"
           "$BT/apksigner" verify --verbose app-debug.apk
           printf 'TAKER Vault session\nuid:123456789\nname:Test Account\ncookies:c_user=123456789; xs=test-xs-value; sb=test-sb-value; datr=test-datr\n' > test-session.txt
           cat test-session.txt
 
-      - name: Emulator test (6.1.23 checks)
+      - name: Emulator test (6.1.24 checks)
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 33
@@ -174,6 +193,9 @@ jobs:
             grep -qi 'Live ranges' ui-main-first.xml && echo "FAIL MainNoLiveRanges (still present)" >> screen-results.txt || echo "OK MainNoLiveRanges" >> screen-results.txt
             grep -qi 'Clear All' ui-main-first.xml && echo "FAIL MainNoClearAll (still present)" >> screen-results.txt || echo "OK MainNoClearAll" >> screen-results.txt
             grep -qi 'WhatsApp' ui-main-first.xml && echo "FAIL MainNoWhatsAppButton (still present)" >> screen-results.txt || echo "OK MainNoWhatsAppButton" >> screen-results.txt
+            grep -qE 'text="[^"]*[0-9]+XXX"' ui-main-first.xml || { sleep 10; adb shell uiautomator dump /sdcard/ui-main-ranges.xml || true; adb pull /sdcard/ui-main-ranges.xml ./ui-main-ranges.xml || true; cp ui-main-ranges.xml ui-main-first.xml; }; grep -qE 'text="[^"]*[0-9]+XXX"' ui-main-first.xml && echo "OK RangesRowPresent" >> screen-results.txt || echo "FAIL RangesRowPresent" >> screen-results.txt
+            HSV=$(grep -o 'HorizontalScrollView' ui-main-first.xml | wc -l); [ "$HSV" -ge 3 ] && echo "OK RangesRowSwipeable (HSV: $HSV)" >> screen-results.txt || echo "FAIL RangesRowSwipeable (HSV: $HSV)" >> screen-results.txt
+            LINE=$(sed 's/></>\n</g' ui-main-first.xml | grep -E 'text="[^"]*[0-9]+XXX"' | head -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); adb shell input tap $X $Y; sleep 2; adb shell uiautomator dump /sdcard/ui-ranges-tap.xml || true; adb pull /sdcard/ui-ranges-tap.xml ./ui-ranges-tap.xml || true; adb shell screencap -p /sdcard/screen-main-ranges.png; adb pull /sdcard/screen-main-ranges.png ./screen-main-ranges.png || true; grep -qE 'text="[^"]*[0-9]+XXX"' ui-ranges-tap.xml && grep -qi 'text="GET NUMBER"' ui-ranges-tap.xml && adb shell pidof com.unlimitade.sumonarif && echo "OK RangeChipTapSelects" >> screen-results.txt || echo "FAIL RangeChipTapSelects" >> screen-results.txt; else echo "Range chip not found for tap test"; echo "FAIL RangeChipTap" >> screen-results.txt; fi
             LINE=$(sed 's/></>\n</g' ui-main-first.xml | grep -i 'text="TOOLS"' | tail -1); if [ -n "$LINE" ]; then B=$(echo "$LINE" | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p'); set -- $B; X=$(( ($1 + $3) / 2 )); Y=$(( ($2 + $4) / 2 )); adb shell input tap $X $Y; sleep 3; else echo "Tools tab not found in dump"; echo "FAIL ToolsTabTap" >> screen-results.txt; fi
             adb shell uiautomator dump /sdcard/ui-tools.xml || true; adb pull /sdcard/ui-tools.xml ./ui-tools.xml || true; adb shell screencap -p /sdcard/screen-tools.png; adb pull /sdcard/screen-tools.png ./screen-tools.png || true
             grep -qi 'text="CONSOLE"' ui-tools.xml && echo "OK ToolsConsole" >> screen-results.txt || echo "FAIL ToolsConsole" >> screen-results.txt
@@ -284,7 +306,7 @@ jobs:
           oks = [l for l in lines if l.startswith("OK ")]
           fails = [l for l in lines if l.startswith("FAIL ")]
           infos = [l for l in lines if l.startswith("INFO ")]
-          print("=== 6.1.23 EMULATOR VERDICT ===")
+          print("=== 6.1.24 EMULATOR VERDICT ===")
           print("OK: %d   FAIL: %d   INFO: %d" % (len(oks), len(fails), len(infos)))
           for l in lines:
               print("  " + l)
@@ -309,7 +331,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: emulator-evidence-6.1.23
+          name: emulator-evidence-6.1.24
           path: |
             screen-results.txt
             ui-*.xml
