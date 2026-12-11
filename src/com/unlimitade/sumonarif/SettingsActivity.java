@@ -43,9 +43,13 @@ import java.util.Locale;
  * + Export CSV to Downloads + Share + "Open Google Sheets" in the
  * in-app WebView for manual import. Direct Sheets API write needs
  * Google sign-in the app cannot do without an SDK.
- * (16)/(35)/(40) Events & Announcements, Join Channel, Telegram Bot —
+ * (16)/(35)/(40) Join Channel, Telegram Bot —
  * ACTION_VIEW intents to his channel https://t.me/taker_sms and his bot
  * https://t.me/TAKER_SMS_BOT (Telegram app or browser handles them).
+ * 6.1.23: the duplicate Events button is gone (it opened the same
+ * channel as Join Channel); Telegram forward settings + links live
+ * in ONE Telegram section; the proxy toggle shows the REAL state;
+ * the ledger CSV exports to the public Downloads folder.
  */
 public class SettingsActivity extends Activity {
 
@@ -216,6 +220,7 @@ public class SettingsActivity extends Activity {
             @Override
             public void onClick(View v) {
                 proxyType = ProxyPrefs.TYPE_HTTP;
+                ProxyPrefs.saveType(SettingsActivity.this, proxyType);
                 paintProxyType();
             }
         });
@@ -228,6 +233,7 @@ public class SettingsActivity extends Activity {
             @Override
             public void onClick(View v) {
                 proxyType = ProxyPrefs.TYPE_SOCKS5;
+                ProxyPrefs.saveType(SettingsActivity.this, proxyType);
                 paintProxyType();
             }
         });
@@ -239,7 +245,8 @@ public class SettingsActivity extends Activity {
         proxyHostField = field(p.getString(ProxyPrefs.KEY_HOST, ""));
         proxyHostField.setHint(Lang.get(this, "proxy_host"));
         proxyFieldsBox.addView(proxyHostField);
-        proxyPortField = field(String.valueOf(p.getInt(ProxyPrefs.KEY_PORT, 0)));
+        proxyPortField = field(p.getInt(ProxyPrefs.KEY_PORT, 0) == 0
+                ? "" : String.valueOf(p.getInt(ProxyPrefs.KEY_PORT, 0)));
         proxyPortField.setHint(Lang.get(this, "proxy_port"));
         proxyFieldsBox.addView(proxyPortField);
         proxyUserField = field(p.getString(ProxyPrefs.KEY_USER, ""));
@@ -305,6 +312,10 @@ public class SettingsActivity extends Activity {
         UiKit.addWeighted(uaRow, uaBtn(Lang.get(this, "ua_random_pc"), "random_pc"), this);
         UiKit.addWeighted(uaRow, uaBtn(Lang.get(this, "ua_random_android"), "random_android"), this);
         root.addView(uaRow);
+        // 6.1.23: say plainly where this setting applies — the
+        // floating windows have their own desktop toggle.
+        root.addView(UiKit.label(this,
+                Lang.t("Applies to the main Facebook window only")));
 
         // ---- (34) Version check ----
         root.addView(section(Lang.get(this, "version_check")));
@@ -312,6 +323,9 @@ public class SettingsActivity extends Activity {
         versionView.setTextSize(10);
         versionView.setTextColor(Theme.ink(this));
         root.addView(versionView);
+        // 6.1.5: show the update message below the button automatically,
+        // from the newest version any check has seen — no tap needed.
+        Updater.showKnownUpdate(this, versionView);
         Button versionBtn = UiKit.iconButton(this,
                 Lang.get(this, "version_check"), 0, Theme.ink(this), "refresh", Theme.ink(this));
         versionBtn.setOnClickListener(new View.OnClickListener() {
@@ -324,7 +338,9 @@ public class SettingsActivity extends Activity {
         root.addView(versionBtn);
 
         // ---- (6) Telegram forwarding ----
-        root.addView(section(Lang.get(this, "telegram_forward")));
+        // 6.1.23: ONE Telegram section — forward settings + channel
+        // and bot links together (they were split across two sections).
+        root.addView(section(Lang.t("Telegram")));
         tgTokenField = field(p.getString(KEY_TG_TOKEN, ""));
         tgTokenField.setHint(Lang.get(this, "bot_token"));
         root.addView(tgTokenField);
@@ -362,6 +378,31 @@ public class SettingsActivity extends Activity {
         forwardResultView.setTextSize(10);
         forwardResultView.setTextColor(Theme.ink(this));
         root.addView(forwardResultView);
+
+        // 6.1.23: channel + bot links live in this same Telegram
+        // section (they were a second Telegram section below).
+        // The duplicate Events button is gone — it opened the same
+        // channel as Join Channel.
+        Button channelBtn = UiKit.iconButton(this,
+                Lang.get(this, "telegram_channel"), 0, Theme.ink(this), "bell", Theme.ink(this));
+        channelBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                openExternal(CHANNEL_URL);
+            }
+        });
+        UiKit.smallCenter(channelBtn, this);
+        root.addView(channelBtn);
+        Button botBtn = UiKit.iconButton(this,
+                Lang.get(this, "telegram_bot"), UiKit.BLUE, 0xFFFFFFFF, "robot", 0xFFFFFFFF);
+        botBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                openExternal(BOT_URL);
+            }
+        });
+        UiKit.smallCenter(botBtn, this);
+        root.addView(botBtn);
 
         // ---- (15) Ledger ----
         root.addView(section(Lang.get(this, "ledger")));
@@ -416,39 +457,6 @@ public class SettingsActivity extends Activity {
         });
         UiKit.smallCenter(sheetsBtn, this);
         root.addView(sheetsBtn);
-
-        // ---- (16)/(35)/(40) Telegram links ----
-        root.addView(section(Lang.t("Telegram")));
-        Button eventsBtn = UiKit.iconButton(this,
-                Lang.get(this, "telegram_events"), 0, Theme.ink(this), "calendar", Theme.ink(this));
-        eventsBtn.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                openExternal(CHANNEL_URL);
-            }
-        });
-        UiKit.smallCenter(eventsBtn, this);
-        root.addView(eventsBtn);
-        Button channelBtn = UiKit.iconButton(this,
-                Lang.get(this, "telegram_channel"), 0, Theme.ink(this), "bell", Theme.ink(this));
-        channelBtn.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                openExternal(CHANNEL_URL);
-            }
-        });
-        UiKit.smallCenter(channelBtn, this);
-        root.addView(channelBtn);
-        Button botBtn = UiKit.iconButton(this,
-                Lang.get(this, "telegram_bot"), UiKit.BLUE, 0xFFFFFFFF, "robot", 0xFFFFFFFF);
-        botBtn.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                openExternal(BOT_URL);
-            }
-        });
-        UiKit.smallCenter(botBtn, this);
-        root.addView(botBtn);
 
         Button backBtn = UiKit.iconButton(this,
                 Lang.get(this, "back"), 0, Theme.ink(this), "back", Theme.ink(this));
@@ -509,7 +517,15 @@ public class SettingsActivity extends Activity {
     private void refreshUaModeLabel() {
         String mode = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .getString(KEY_UA_MODE, "default");
-        uaModeView.setText(Lang.get(this, "user_agent") + ": " + mode);
+        String label;
+        if ("random_pc".equals(mode)) {
+            label = Lang.get(this, "ua_random_pc");
+        } else if ("random_android".equals(mode)) {
+            label = Lang.get(this, "ua_random_android");
+        } else {
+            label = Lang.get(this, "ua_default");
+        }
+        uaModeView.setText(Lang.get(this, "user_agent") + ": " + label);
     }
 
     /** The UA the MAIN WebView should use, from the saved setting. */
@@ -578,7 +594,13 @@ public class SettingsActivity extends Activity {
                 proxyUserField.getText().toString(),
                 proxyPassField.getText().toString(),
                 proxyType);
-        proxyToggleBtn.setText(en
+        // 6.1.22: AUTOMATIC proxy — apply it at once, so windows
+        // opened after this use it without an app restart.
+        ProxyPrefs.applyToWebView(this);
+        // 6.1.23: the toggle shows the REAL state — enabled() is only
+        // true when a host AND a port are saved, so "ON" with an
+        // empty address no longer lies about the proxy being off.
+        proxyToggleBtn.setText(ProxyPrefs.enabled(this)
                 ? Lang.get(this, "proxy_enabled")
                 : Lang.get(this, "proxy_disabled"));
         // One-time setup: turning it on with no address saved shows
@@ -761,8 +783,65 @@ public class SettingsActivity extends Activity {
 
     private void exportLedger() {
         try {
+            String path = exportLedgerMediaStore();
+            if (path == null) path = exportLedgerExternalDir();
+            if (path == null) throw new Exception(Lang.t("no Downloads dir"));
+            UiKit.toast(this, Lang.get(this, "exported_to") + path);
+        } catch (Exception e) {
+            UiKit.toast(this, Lang.get(this, "export_failed") + e.getMessage());
+        }
+    }
+
+    /** 6.1.23: the CSV goes to the PUBLIC Downloads folder (so he
+     *  can actually find it) — the old app-private path was
+     *  invisible on Android 11+. Same pattern as CheckActivity. */
+    private String exportLedgerMediaStore() {
+        try {
+            android.content.ContentResolver cr = getContentResolver();
+            android.net.Uri uri = null;
+            android.database.Cursor c = cr.query(
+                    android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                    new String[]{android.provider.MediaStore.Downloads._ID},
+                    android.provider.MediaStore.Downloads.DISPLAY_NAME + "=? AND "
+                            + android.provider.MediaStore.Downloads.RELATIVE_PATH + "=?",
+                    new String[]{"taker_ledger.csv", "Download/TAKER Vault/"},
+                    null);
+            if (c != null) {
+                if (c.moveToFirst()) {
+                    uri = android.content.ContentUris.withAppendedId(
+                            android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                            c.getLong(0));
+                }
+                c.close();
+            }
+            if (uri == null) {
+                android.content.ContentValues cv =
+                        new android.content.ContentValues();
+                cv.put(android.provider.MediaStore.Downloads.DISPLAY_NAME,
+                        "taker_ledger.csv");
+                cv.put(android.provider.MediaStore.Downloads.MIME_TYPE,
+                        "text/csv");
+                cv.put(android.provider.MediaStore.Downloads.RELATIVE_PATH,
+                        "Download/TAKER Vault/");
+                uri = cr.insert(
+                        android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                        cv);
+                if (uri == null) return null;
+            }
+            java.io.OutputStream out = cr.openOutputStream(uri, "wt");
+            if (out == null) return null;
+            out.write(ledgerCsv().getBytes("UTF-8"));
+            out.close();
+            return "Download/TAKER Vault/taker_ledger.csv";
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private String exportLedgerExternalDir() {
+        try {
             File dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
-            if (dir == null) throw new Exception(Lang.t("no Downloads dir"));
+            if (dir == null) return null;
             if (!dir.exists()) dir.mkdirs();
             File f = new File(dir, "taker_ledger.csv");
             FileOutputStream os = new FileOutputStream(f);
@@ -771,10 +850,9 @@ public class SettingsActivity extends Activity {
             } finally {
                 os.close();
             }
-            UiKit.toast(this, Lang.get(this, "exported_to")
-                    + f.getAbsolutePath());
+            return f.getAbsolutePath();
         } catch (Exception e) {
-            UiKit.toast(this, Lang.get(this, "export_failed") + e.getMessage());
+            return null;
         }
     }
 
