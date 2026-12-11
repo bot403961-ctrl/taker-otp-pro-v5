@@ -44,9 +44,16 @@
 # The emulator-runner script below runs every line in its own
 # `sh -c` (proven by the old workflow's failures), so EVERY step
 # here is ONE line: no multi-line if/for, no shell functions — use
-# `;`, `&&`, `||` and one-line python only. The verdict lives in
-# the separate post-check step (a normal `run:` step, multi-line
-# allowed). All tour asserts are non-fatal; the launch gate stays.
+# `;`, `&&`, `||` and one-line python only. Two hard lessons from
+# run 48740943273 (2026-12-11): (a) `adb shell` joins its args
+# with spaces and DROPS quotes, so a device path with a space must
+# be single-quoted INSIDE double quotes — `mkdir -p
+# "'/sdcard/Download/TAKER Vault'"` — never plain double quotes;
+# (b) NO `set -e`: one failed command must not abort the whole
+# tour — failures are recorded as FAIL lines and the verdict step
+# decides. The verdict fails the job if ANY expected evidence file
+# is missing or zero checks passed, so an empty run can never
+# print PASS again.
 name: v6.1.23-emulator-test
 
 on:
@@ -128,12 +135,11 @@ jobs:
           profile: pixel_6
           ram-size: 4096M
           script: |
-            set -e
             : > screen-results.txt
             adb install -r app-debug.apk
             adb shell appops set --uid com.unlimitade.sumonarif SYSTEM_ALERT_WINDOW allow
-            adb shell mkdir -p "/sdcard/Download/TAKER Vault"
-            adb push test-session.txt "/sdcard/Download/TAKER Vault/TAKER-Vault-Facebook-Test-123456789.txt"
+            adb shell mkdir -p "'/sdcard/Download/TAKER Vault'" || true
+            adb push test-session.txt "'/sdcard/Download/TAKER Vault/TAKER-Vault-Facebook-Test-123456789.txt'" || echo "INFO SessionFilePushFailed" >> screen-results.txt
             adb shell am start -n com.unlimitade.sumonarif/.MainActivity
             sleep 15
             adb shell pidof com.unlimitade.sumonarif || { echo "LAUNCH GATE: process not running after first start — retrying"; adb shell am start -n com.unlimitade.sumonarif/.MainActivity; sleep 15; }
@@ -266,8 +272,8 @@ jobs:
           if os.path.exists("logcat.txt"):
               txt = open("logcat.txt", errors="ignore").read()
               print("logcat lines: %d, FATAL EXCEPTION: %d" % (txt.count("\n"), txt.count("FATAL EXCEPTION")))
-          if fails:
-              print("RESULT: FAIL — %d check(s) failed" % len(fails))
+          if fails or missing or not oks:
+              print("RESULT: FAIL — %d check(s) failed, %d evidence file(s) missing, %d passed" % (len(fails), len(missing), len(oks)))
               sys.exit(1)
           print("RESULT: PASS — all hard checks passed (INFO lines are best-effort/soft)")
           PYEOF
