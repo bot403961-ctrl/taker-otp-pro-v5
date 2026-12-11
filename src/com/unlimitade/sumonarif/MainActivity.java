@@ -159,6 +159,9 @@ public class MainActivity extends Activity {
     // 6.1.20: number chips row + full info lines in the Facebook tab.
     private android.widget.HorizontalScrollView fbChipsScroll;
     private LinearLayout fbChipsRow;
+    // 6.1.24: live-ranges row inside the Facebook tab (DGD-style).
+    private android.widget.HorizontalScrollView fbRangesScroll;
+    private LinearLayout fbRangesRow;
     private TextView fbStripMeta;
     private TextView fbStripFresh;
     private Button getNumberBtn;
@@ -433,6 +436,20 @@ public class MainActivity extends Activity {
         fbChipsScroll.addView(fbChipsRow);
         fbChipsScroll.setVisibility(View.GONE);
         col.addView(fbChipsScroll);
+
+        // 6.1.24: live ranges INSIDE the Facebook screen (DGD-style)
+        // — one horizontal swipeable row of small chips directly
+        // below the taken-number chips and above the Get Number pill.
+        // No label, no separate window: each chip is one live range
+        // (prefix + XXX) with its country flag; tap selects it.
+        fbRangesScroll = new android.widget.HorizontalScrollView(this);
+        fbRangesScroll.setHorizontalScrollBarEnabled(false);
+        fbRangesRow = new LinearLayout(this);
+        fbRangesRow.setOrientation(LinearLayout.HORIZONTAL);
+        fbRangesRow.setPadding(0, 0, 0, dp(4));
+        fbRangesScroll.addView(fbRangesRow);
+        fbRangesScroll.setVisibility(View.GONE);
+        col.addView(fbRangesScroll);
 
         LinearLayout fbGetRow = new LinearLayout(this);
         fbGetRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -1372,16 +1389,63 @@ public class MainActivity extends Activity {
         });
     }
 
-    /** 6.1.23: the live-ranges ROW is gone with the Numbers tab —
-     *  ranges are picked automatically (strongest first). This
-     *  keeps only the selection: the strongest range becomes the
-     *  selected one when nothing is chosen yet. Called whenever
-     *  the live ranges reload. */
+    /** 6.1.24: the live-ranges row lives INSIDE the Facebook tab
+     *  (DGD-style) — one swipeable row of small chips below the
+     *  taken-number chips. The strongest range becomes the selected
+     *  one when nothing is chosen yet. Called whenever the live
+     *  ranges reload. */
     private void buildChips() {
         if (selectedChipPrefix.length() == 0
                 && strongestPrefix.length() > 0) {
             selectedChipPrefix = strongestPrefix;
         }
+        renderRangesRow();
+    }
+
+    /** 6.1.24: render the live-ranges row — one small chip per live
+     *  range (prefix + XXX, country flag first), selected chip
+     *  highlighted; tap selects that range for Get Number. Hidden
+     *  when no ranges are loaded (no empty fields). Runs on the UI
+     *  thread: buildChips() is called from background threads. */
+    private void renderRangesRow() {
+        runOnUiThread(new Runnable() {
+            @Override public void run() {
+                if (fbRangesRow == null || fbRangesScroll == null) return;
+                fbRangesRow.removeAllViews();
+                if (liveRanges == null || liveRanges.length == 0) {
+                    fbRangesScroll.setVisibility(View.GONE);
+                    return;
+                }
+                for (int i = 0; i < liveRanges.length; i++) {
+                    final String range = liveRanges[i];
+                    final String prefix = stripX(range);
+                    if (prefix.length() == 0) continue;
+                    String label = range;
+                    if (label.indexOf('X') < 0
+                            && label.indexOf('x') < 0) {
+                        label = label + "XXXX";
+                    }
+                    String flag = Flags.flagForPrefix(prefix);
+                    if (flag.length() > 0) label = flag + " " + label;
+                    boolean sel = prefix.equals(selectedChipPrefix);
+                    Button b = makePillButton(label,
+                            sel ? BLUE : CHIP_OFF,
+                            sel ? 0xFFFFFFFF : INK);
+                    b.setTextSize(10);
+                    b.setPadding(dp(6), dp(4), dp(6), dp(4));
+                    b.setOnClickListener(new View.OnClickListener() {
+                        @Override public void onClick(View v) {
+                            selectedChipPrefix = prefix;
+                            renderRangesRow();
+                        }
+                    });
+                    addCompact(fbRangesRow, b);
+                }
+                fbRangesScroll.setVisibility(
+                        fbRangesRow.getChildCount() > 0
+                                ? View.VISIBLE : View.GONE);
+            }
+        });
     }
 
     /** 6.1.4: the app KNOWS Instagram ranges from the shape of the
