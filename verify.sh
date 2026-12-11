@@ -1,13 +1,13 @@
 #!/bin/bash
-# Verification for TAKER OTP Pro 6.1.4 (unsigned build):
-#  - package + versionCode 35 + versionName 6.1.4
+# Verification for TAKER OTP Pro 6.1.23 (unsigned build):
+#  - package + versionCode 54 + versionName 6.1.23
 #  - size < 3 MB
 #  - no banned strings anywhere in the APK
 #  - trace gate on startup-reachable methods (MainActivity.onCreate,
 #    App.onCreate): 0 register-type violations
 set -e
 cd "$(dirname "$0")"
-APK="${1:-$HOME/workspace/apk-build/pg-otp/pg-otp-6.1.4-aligned.apk}"
+APK="${1:-$HOME/workspace/apk-build/pg-otp/pg-otp-6.1.23-aligned.apk}"
 BT="$HOME/workspace/apk-build/android-sdk/build-tools/34.0.0"
 
 echo "== badging =="
@@ -16,8 +16,8 @@ PKG=$( "$BT/aapt2" dump badging "$APK" | sed -n "s/^package: name='\([^']*\)'.*/
 VCODE=$( "$BT/aapt2" dump badging "$APK" | sed -n "s/^package:.*versionCode='\([^']*\)'.*/\1/p" )
 VNAME=$( "$BT/aapt2" dump badging "$APK" | sed -n "s/^package:.*versionName='\([^']*\)'.*/\1/p" )
 [ "$PKG" = "com.unlimitade.sumonarif" ] || { echo "FAIL: package=$PKG"; exit 1; }
-[ "$VCODE" = "35" ] || { echo "FAIL: versionCode=$VCODE"; exit 1; }
-[ "$VNAME" = "6.1.4" ] || { echo "FAIL: versionName=$VNAME"; exit 1; }
+[ "$VCODE" = "54" ] || { echo "FAIL: versionCode=$VCODE"; exit 1; }
+[ "$VNAME" = "6.1.23" ] || { echo "FAIL: versionName=$VNAME"; exit 1; }
 echo "package OK: $PKG v$VNAME ($VCODE)"
 
 echo "== size =="
@@ -46,14 +46,14 @@ done
 [ "$FOUND" = "0" ] || exit 1
 echo "banned strings: none"
 
-echo "== follow-up features present (6.1.4) =="
-for cls in PresetFiller FbToken GmailCodesActivity FreshCheck; do
+echo "== follow-up features present (6.1.4) + updater fixes (6.1.5) + webview flexibility (6.1.6) + bulletproof updater (6.1.22) =="
+for cls in PresetFiller FbToken GmailCodesActivity FreshCheck checkOnResume showKnownUpdate unclampPageScroll resolvePatch update_downloading_full generateRbAddress publicPostBearer; do
   if ! strings "$TMPD/classes.dex" | grep -q "$cls"; then
     echo "FAIL: $cls missing from dex"
     exit 1
   fi
 done
-echo "follow-up features: PresetFiller, FbToken, GmailCodesActivity, FreshCheck present"
+echo "follow-up features: PresetFiller, FbToken, GmailCodesActivity, FreshCheck, checkOnResume, showKnownUpdate, unclampPageScroll, resolvePatch, update_downloading_full present"
 rm -rf "$TMPD"
 
 echo "== trace gate: MainActivity.onCreate =="
