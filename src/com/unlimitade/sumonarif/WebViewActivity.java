@@ -1,7 +1,9 @@
 package com.unlimitade.sumonarif;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.graphics.Bitmap;
+import android.net.Uri;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
@@ -103,6 +105,40 @@ public class WebViewActivity extends Activity {
         s.setBuiltInZoomControls(true);
         s.setDisplayZoomControls(false);
         webView.setWebViewClient(new WebViewClient() {
+            // 6.1.17: same scheme guard as the floating windows —
+            // intent://, fb://, tg://, mailto: links must open in
+            // the app that handles them, never loadUrl() into this
+            // WebView (that showed an error page instead).
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView v, String u) {
+                return handleOverrideUrl(v, u);
+            }
+
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView v,
+                    WebResourceRequest req) {
+                return req != null && handleOverrideUrl(v,
+                        req.getUrl() == null
+                        ? null : req.getUrl().toString());
+            }
+
+            private boolean handleOverrideUrl(WebView v, String u) {
+                if (u != null && (u.startsWith("http://")
+                        || u.startsWith("https://"))) {
+                    v.loadUrl(u);
+                    return true;
+                }
+                if (u == null || u.length() == 0) return true;
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW,
+                            Uri.parse(u)));
+                } catch (Exception ignored) {
+                    statusView.setText(Lang.t(
+                            "Could not open — no app handles this link"));
+                }
+                return true;
+            }
+
             @Override
             public void onPageStarted(WebView v, String u, Bitmap fav) {
                 statusView.setText(Lang.t("Loading..."));
@@ -114,6 +150,10 @@ public class WebViewActivity extends Activity {
             @Override
             public void onReceivedError(WebView v, WebResourceRequest req,
                                         WebResourceError err) {
+                // 6.1.17: an unknown scheme must not blank the page —
+                // the link is handled in shouldOverrideUrlLoading.
+                if (err != null && err.getErrorCode()
+                        == WebViewClient.ERROR_UNSUPPORTED_SCHEME) return;
                 if (req.isForMainFrame()) {
                     statusView.setText(Lang.t("Could not load the page — check your connection and try again"));
                 }
