@@ -32,9 +32,8 @@ import java.util.List;
  * plain label — no fake brand icon) that floats over other apps.
  * Tapping it opens a small menu:
  *   Get Mail     -> TempMailActivity
- *   Get Password -> SignupPresetsActivity
+ *   Get Password -> copies the Agent's signup password (no window)
  *   Get 2FA      -> TotpActivity
- *   Get Code     -> OtpHistoryActivity
  *   Get Old Code -> OtpHistoryActivity
  * plus (42) the latest arrived code, read from Group 1's
  * OtpHistoryStore (OtpHistoryStore.list(ctx), newest entry by time),
@@ -271,9 +270,31 @@ public class FloatMenuService extends Service {
         refreshLatestCode();
 
         addMenuButton(root, Lang.t("Get Mail"), "mail", TempMailActivity.class);
-        addMenuButton(root, Lang.t("Get Password"), "key", SignupPresetsActivity.class);
+        // 6.1.22: no Presets window any more — preparing signup data
+        // is the AGENT's job. "Get Password" copies the Agent's
+        // password straight away (preparing one first when none
+        // exists yet). Nothing opens, nothing to fill by hand.
+        Button getPassBtn = UiKit.iconButton(this, Lang.t("Get Password"), 0,
+                Theme.ink(this), "key", Theme.ink(this));
+        getPassBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                AgentPreset.ensurePreset(FloatMenuService.this, null);
+                String pw = AgentPreset.savedPassword(FloatMenuService.this);
+                if (pw.length() == 0) {
+                    UiKit.toast(FloatMenuService.this,
+                            Lang.t("Could not prepare signup data — try again"));
+                    return;
+                }
+                UiKit.copyText(FloatMenuService.this, pw,
+                        Lang.t("Password copied"));
+            }
+        });
+        root.addView(fullWidth(getPassBtn));
         addMenuButton(root, Lang.t("Get 2FA"), "key", TotpActivity.class);
-        addMenuButton(root, Lang.t("Get Code"), "hash", OtpHistoryActivity.class);
+        // 6.1.22: "Get Code" is gone — it opened the same history as
+        // "Get Old Code", and the latest code already sits above
+        // with its own copy button. One button per thing, no duplicates.
         addMenuButton(root, Lang.t("Get Old Code"), "history", OtpHistoryActivity.class);
 
         Button closeMenuBtn = UiKit.iconButton(this, Lang.t("Close"),
