@@ -150,6 +150,48 @@ public class ApiClient {
         return request(url, "POST", json, false, false);
     }
 
+    /** POST with a JSON body + Bearer token (RingBeta free temp mail:
+     *  /action/mailbox/create + /list + /detail. Verified live
+     *  2026-12-10: no account, no API key — the mailbox token comes
+     *  from create itself, valid 24h. NOT the developer API. */
+    public Result publicPostBearer(String url, String json, String token)
+            throws Exception {
+        HttpURLConnection c = open(url, false);
+        try {
+            c.setRequestMethod("POST");
+            c.setConnectTimeout(TIMEOUT_MS);
+            c.setReadTimeout(TIMEOUT_MS);
+            c.setRequestProperty("User-Agent", UA);
+            c.setRequestProperty("Accept", "application/json");
+            if (token != null && token.length() > 0) {
+                c.setRequestProperty("Authorization", "Bearer " + token);
+            }
+            c.setDoOutput(true);
+            c.setRequestProperty("Content-Type", "application/json");
+            OutputStream os = c.getOutputStream();
+            try {
+                os.write(json.getBytes("UTF-8"));
+            } finally {
+                os.close();
+            }
+            int code = c.getResponseCode();
+            InputStream in = code >= 400 ? c.getErrorStream()
+                    : c.getInputStream();
+            String body = "";
+            if (in != null) {
+                ByteArrayOutputStream bos = new ByteArrayOutputStream();
+                byte[] buf = new byte[4096];
+                int n;
+                while ((n = in.read(buf)) != -1) bos.write(buf, 0, n);
+                in.close();
+                body = new String(bos.toByteArray(), "UTF-8");
+            }
+            return new Result(code, body);
+        } finally {
+            if (c != null) c.disconnect();
+        }
+    }
+
     private Result request(String urlStr, String method, String jsonBody,
                            boolean needKey, boolean takerHost)
             throws Exception {
@@ -178,8 +220,13 @@ public class ApiClient {
                            String jsonBody, String key) throws Exception {
         try {
             c.setRequestMethod(method);
-            c.setConnectTimeout(TIMEOUT_MS);
-            c.setReadTimeout(TIMEOUT_MS);
+            // 6.1.13: public (keyless) hosts are slow — MailDrop took
+            // 18–60s per query from the VM. Keyed takersms calls stay
+            // at 30s; keyless calls get 45s.
+            int timeout = (key != null && key.length() > 0)
+                    ? TIMEOUT_MS : 45000;
+            c.setConnectTimeout(timeout);
+            c.setReadTimeout(timeout);
             c.setRequestProperty("User-Agent", UA);
             c.setRequestProperty("Accept", "application/json");
             if (key.length() > 0) c.setRequestProperty("mauthapi", key);
