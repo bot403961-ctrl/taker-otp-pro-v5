@@ -55,6 +55,62 @@ public final class Icons {
         return d;
     }
 
+    /** 6.1.22 — REAL COLORED icons: every drawn kind has its own
+     *  signature color (professional, like the real brand PNGs).
+     *  UiKit.setIcon maps the theme INK to this color; pure white
+     *  (selected / blue buttons) and explicit colors pass through
+     *  unchanged. */
+    public static int realColor(String kind) {
+        if (kind == null) return 0xFF64748B;
+        if ("gear".equals(kind) || "back".equals(kind)
+                || "menu".equals(kind) || "grid".equals(kind)
+                || "copy".equals(kind) || "lock".equals(kind)) {
+            return 0xFF64748B; // slate
+        } else if ("eye".equals(kind) || "watch".equals(kind)
+                || "refresh".equals(kind) || "globe".equals(kind)
+                || "download".equals(kind) || "upload".equals(kind)
+                || "chat".equals(kind) || "send".equals(kind)) {
+            return 0xFF0EA5E9; // sky
+        } else if ("link".equals(kind) || "list".equals(kind)
+                || "search".equals(kind) || "doc".equals(kind)
+                || "sheet".equals(kind) || "info".equals(kind)) {
+            return 0xFF2563EB; // blue
+        } else if ("monitor".equals(kind)) {
+            return 0xFF4F46E5; // indigo
+        } else if ("key".equals(kind) || "cookie".equals(kind)
+                || "clock".equals(kind) || "history".equals(kind)
+                || "bell".equals(kind)) {
+            return 0xFFD97706; // amber
+        } else if ("edit".equals(kind) || "phone".equals(kind)
+                || "play".equals(kind) || "shield".equals(kind)
+                || "save".equals(kind) || "check".equals(kind)
+                || "plus".equals(kind) || "signal".equals(kind)
+                || "wifi".equals(kind)) {
+            return 0xFF16A34A; // green
+        } else if ("home".equals(kind)) {
+            return 0xFF0D9488; // teal
+        } else if ("broom".equals(kind) || "trash".equals(kind)
+                || "close".equals(kind) || "stop".equals(kind)
+                || "power".equals(kind)) {
+            return 0xFFDC2626; // red
+        } else if ("hash".equals(kind) || "swap".equals(kind)
+                || "robot".equals(kind) || "camera".equals(kind)
+                || "image".equals(kind)) {
+            return 0xFF7C3AED; // violet
+        } else if ("mail".equals(kind)) {
+            return 0xFFEA4335; // red (mail)
+        } else if ("user".equals(kind)) {
+            return 0xFF0891B2; // cyan
+        } else if ("console".equals(kind)) {
+            return 0xFF334155; // dark slate
+        } else if ("calendar".equals(kind) || "theme".equals(kind)) {
+            return 0xFFDB2777; // pink
+        } else if ("star".equals(kind)) {
+            return 0xFFF59E0B; // amber star
+        }
+        return 0xFF64748B; // slate default
+    }
+
     private static float u(int s) {
         return s / 100f;
     }
@@ -223,6 +279,13 @@ public final class Icons {
             circle(c, 50, 50, 34, p, u);
             c.drawOval(new RectF(32 * u, 16 * u, 68 * u, 84 * u), p);
             line(c, 16, 50, 84, 50, p, u);
+        } else if ("monitor".equals(kind)) {
+            // 6.1.18: desktop computer — screen, stand, base. The
+            // PC (desktop mode) button must show a computer, not a
+            // globe.
+            rrect(c, 18, 14, 82, 62, 4, p, u);
+            line(c, 50, 62, 50, 76, p, u);
+            line(c, 32, 76, 68, 76, p, u);
         } else if ("check".equals(kind)) {
             line(c, 24, 52, 42, 70, p, u);
             line(c, 42, 70, 78, 30, p, u);
