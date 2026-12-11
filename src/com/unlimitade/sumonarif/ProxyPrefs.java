@@ -76,6 +76,39 @@ public final class ProxyPrefs {
         }
     }
 
+    /** 6.1.22 — AUTOMATIC proxy: once he saves his own proxy in
+     *  Settings, every WebView (Facebook tab, floating windows)
+     *  uses it too — no manual step per window, no re-typing.
+     *  HTTP only: WebView cannot use SOCKS5 through system
+     *  properties, so a SOCKS5 proxy stays API-only. MUST be called
+     *  BEFORE the first WebView is created in the process
+     *  (MainActivity.onCreate first lines, FloatingService.onCreate)
+     *  — a WebView created before this keeps the old route until
+     *  the app restarts. Clearing removes the properties. */
+    public static void applyToWebView(Context ctx) {
+        if (enabled(ctx) && TYPE_HTTP.equals(type(ctx))) {
+            System.setProperty("http.proxyHost", host(ctx));
+            System.setProperty("http.proxyPort", String.valueOf(port(ctx)));
+            System.setProperty("https.proxyHost", host(ctx));
+            System.setProperty("https.proxyPort", String.valueOf(port(ctx)));
+            if (user(ctx).length() > 0) {
+                final String u = user(ctx);
+                final String pw = pass(ctx);
+                Authenticator.setDefault(new Authenticator() {
+                    @Override
+                    protected PasswordAuthentication getPasswordAuthentication() {
+                        return new PasswordAuthentication(u, pw.toCharArray());
+                    }
+                });
+            }
+        } else {
+            System.clearProperty("http.proxyHost");
+            System.clearProperty("http.proxyPort");
+            System.clearProperty("https.proxyHost");
+            System.clearProperty("https.proxyPort");
+        }
+    }
+
     /** The configured Proxy (HTTP or SOCKS5) for raw connections
      *  (AccountCheck, the IP check) — Proxy.NO_PROXY when disabled.
      *  Sets the Authenticator when a username/password is saved, which
@@ -113,6 +146,15 @@ public final class ProxyPrefs {
                 .putInt(KEY_PORT, p)
                 .putString(KEY_USER, u == null ? "" : u)
                 .putString(KEY_PASS, pw == null ? "" : pw)
+                .putString(KEY_TYPE,
+                        TYPE_SOCKS5.equals(type) ? TYPE_SOCKS5 : TYPE_HTTP)
+                .apply();
+    }
+
+    /** 6.1.23: save ONLY the proxy type (HTTP/SOCKS5) — the pill
+     *  choice must survive leaving Settings without pressing Save. */
+    public static void saveType(Context ctx, String type) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                 .putString(KEY_TYPE,
                         TYPE_SOCKS5.equals(type) ? TYPE_SOCKS5 : TYPE_HTTP)
                 .apply();
