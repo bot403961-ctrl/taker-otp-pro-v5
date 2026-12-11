@@ -1,6 +1,7 @@
 package com.unlimitade.sumonarif;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
@@ -13,6 +14,9 @@ import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
 import android.util.Log;
+import android.view.View;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 
 import org.json.JSONArray;
@@ -56,6 +60,16 @@ import java.util.ArrayList;
  * The patch is generated at publish time by tools/make_patch.py
  * (old signed APK -> new signed APK); the manifest is published by
  * tools/publish_update.py after the release APK is signed.
+ *
+ * 6.1.22 fix — "I tap Download and it vanishes, nothing happens":
+ * the download ran silently in the background with only a 2-second
+ * toast: on a slow connection the 30-second read timeout killed the
+ * 199 KB patch mid-download and the failure showed only as a short
+ * toast he never saw. Now the download shows a real progress dialog
+ * (KB downloaded / total, with Cancel), uses the same browser
+ * User-Agent as ApiClient and patient timeouts (30s connect / 60s
+ * read), and ANY failure opens a dialog naming the reason with a
+ * Retry button — never a vanishing toast again.
  */
 public final class Updater {
 
@@ -67,9 +81,27 @@ public final class Updater {
 
     private static final String PREFS = "taker_updater";
     private static final String KEY_DISMISSED = "dismissed_for_version";
+    /** Last successful manifest fetch, for the throttled resume check. */
+    private static final String KEY_LAST_CHECK = "last_check_ms";
+    /** Newest version any check has seen (shown in Settings without tapping). */
+    private static final String KEY_KNOWN_CODE = "known_update_code";
+    private static final String KEY_KNOWN_NAME = "known_update_name";
+    /** Resume re-check at most this often (30 min). */
+    private static final long RESUME_CHECK_INTERVAL_MS = 30L * 60L * 1000L;
 
     /** Launch check runs once per process (recreate() must not re-show). */
     private static boolean sCheckedThisProcess = false;
+
+    /** 6.1.22: same browser User-Agent as ApiClient (the manifest
+     *  fetch that works) — the patch download used to send none. */
+    private static final String UA =
+            "Mozilla/5.0 (Linux; Android 15; HONOR X5c Plus) "
+            + "AppleWebKit/537.36 (KHTML, like Gecko) "
+            + "Chrome/126.0.0.0 Mobile Safari/537.36";
+
+    /** 6.1.22: set by the progress dialog's Cancel button; the
+     *  download loop checks it and aborts cleanly. */
+    private static volatile boolean sCancelDownload = false;
 
     private Updater() {}
 
@@ -77,16 +109,55 @@ public final class Updater {
     public static void checkOnLaunch(final Activity activity, final String urlOverride) {
         if (sCheckedThisProcess) return;
         sCheckedThisProcess = true;
-        check(activity, urlOverride, null);
+        check(activity, urlOverride, null, false);
     }
 
-    /** Settings check: shows the result in the status view when there is no update. */
+    /** Settings check: shows the result in the status view when there is no update.
+     * Manual: always shows the dialog again even if the user tapped "Later"
+     * before — dismissal only stops the AUTOMATIC pop-up, it must never
+     * trap the user out of updating (6.1.5). */
     public static void checkNow(final Activity activity, final TextView statusView) {
-        check(activity, null, statusView);
+        check(activity, null, statusView, true);
+    }
+
+    /** Resume check (6.1.5): the launch check runs once per process, so an
+     * app left open never notices an update published later. Re-check on
+     * resume, at most once every 30 minutes. Shows the dialog itself
+     * when an update is found (unless dismissed for that version). */
+    public static void checkOnResume(final Activity activity) {
+        SharedPreferences p = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        long last = p.getLong(KEY_LAST_CHECK, 0);
+        if (System.currentTimeMillis() - last < RESUME_CHECK_INTERVAL_MS) return;
+        check(activity, null, null, false);
+    }
+
+    /** Settings (6.1.5): show the update message below the check button
+     * automatically, from the newest version any check has seen — no
+     * tapping needed. Does nothing when there is no known update. */
+    public static void showKnownUpdate(final Activity activity, final TextView statusView) {
+        SharedPreferences p = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        final int knownCode = p.getInt(KEY_KNOWN_CODE, 0);
+        final String knownName = p.getString(KEY_KNOWN_NAME, "");
+        if (knownCode <= 0 || knownName.length() == 0) return;
+        try {
+            PackageInfo info = activity.getPackageManager()
+                    .getPackageInfo(activity.getPackageName(), 0);
+            if (knownCode <= info.versionCode) return;
+        } catch (Exception ignored) {
+            return;
+        }
+        final String msg = String.format(
+                Lang.get(activity, "update_available"), knownName);
+        activity.runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                statusView.setText(msg);
+            }
+        });
     }
 
     private static void check(final Activity activity, final String urlOverride,
-                              final TextView statusView) {
+                              final TextView statusView, final boolean manual) {
         final String url = (urlOverride != null && urlOverride.length() > 0)
                 ? urlOverride : MANIFEST_URL;
         Log.i(TAG, "UPDATE_CHECK_START " + url);
@@ -106,8 +177,17 @@ public final class Updater {
                     final int localCode = info.versionCode;
                     Log.i(TAG, "UPDATE_CHECK_DONE remote=" + m.versionName
                             + " (" + m.versionCode + ") local=" + localCode);
+                    SharedPreferences p = activity.getSharedPreferences(
+                            PREFS, Context.MODE_PRIVATE);
+                    // 6.1.5: remember when we last checked, and the newest
+                    // version seen, so the resume check can throttle and
+                    // Settings can show the message without tapping.
+                    p.edit().putLong(KEY_LAST_CHECK,
+                            System.currentTimeMillis()).apply();
                     if (m.versionCode <= localCode) {
                         Log.i(TAG, "UPDATE_NONE latest=" + info.versionName);
+                        p.edit().remove(KEY_KNOWN_CODE)
+                                .remove(KEY_KNOWN_NAME).apply();
                         if (statusView != null) {
                             final String msg = Lang.get(activity, "latest_version")
                                     + " (" + info.versionName + ")";
@@ -120,11 +200,37 @@ public final class Updater {
                         }
                         return;
                     }
-                    SharedPreferences p = activity.getSharedPreferences(
-                            PREFS, Context.MODE_PRIVATE);
-                    if (p.getInt(KEY_DISMISSED, -1) == m.versionCode) {
+                    p.edit().putInt(KEY_KNOWN_CODE, m.versionCode)
+                            .putString(KEY_KNOWN_NAME, m.versionName).apply();
+                    if (!manual && p.getInt(KEY_DISMISSED, -1) == m.versionCode) {
                         Log.i(TAG, "UPDATE_DISMISSED_SKIP " + m.versionCode);
+                        if (statusView != null) {
+                            // Still say so in the line below the button.
+                            final String msg = String.format(
+                                    Lang.get(activity, "update_available"),
+                                    m.versionName);
+                            activity.runOnUiThread(new Runnable() {
+                                @Override
+                                public void run() {
+                                    statusView.setText(msg);
+                                }
+                            });
+                        }
                         return;
+                    }
+                    // 6.1.5 fix: the Settings status line stayed on
+                    // "Checking…" when an update was found, because only
+                    // the dialog signalled it. Say so in the line too.
+                    if (statusView != null) {
+                        final String msg = String.format(
+                                Lang.get(activity, "update_available"),
+                                m.versionName);
+                        activity.runOnUiThread(new Runnable() {
+                            @Override
+                            public void run() {
+                                statusView.setText(msg);
+                            }
+                        });
                     }
                     showUpdateDialog(activity, m);
                 } catch (Exception e) {
@@ -165,10 +271,17 @@ public final class Updater {
                 for (String c : changes) {
                     msg.append("• ").append(c).append("\n");
                 }
-                if (m.patchSize > 0 && m.apkSize > 0) {
+                // 6.1.7: show the size of the patch built for THIS
+                // install when one exists, else the full app size.
+                Patch myPatch = resolvePatch(m, installedSha(activity));
+                if (myPatch != null && myPatch.patchSize > 0 && m.apkSize > 0) {
                     msg.append("\n").append(String.format(
                             Lang.get(activity, "update_patch_size"),
-                            formatKb(m.patchSize), formatKb(m.apkSize)));
+                            formatKb(myPatch.patchSize), formatKb(m.apkSize)));
+                } else if (m.apkSize > 0) {
+                    msg.append("\n").append(String.format(
+                            Lang.get(activity, "update_full_size"),
+                            formatKb(m.apkSize)));
                 }
                 Log.i(TAG, "UPDATE_NOTICE_SHOWN version=" + m.versionName
                         + " changes=" + changes.size());
@@ -180,8 +293,14 @@ public final class Updater {
                                 new DialogInterface.OnClickListener() {
                                     @Override
                                     public void onClick(DialogInterface d, int which) {
-                                        if (m.patchUrl == null
-                                                || m.patchUrl.length() == 0) {
+                                        // 6.1.7: Download works when a
+                                        // patch matches this install OR
+                                        // the full APK is available.
+                                        boolean hasPatch = resolvePatch(m,
+                                                installedSha(activity)) != null;
+                                        boolean hasFull = m.apkUrl != null
+                                                && m.apkUrl.length() > 0;
+                                        if (!hasPatch && !hasFull) {
                                             UiKit.toast(activity, Lang.get(activity,
                                                     "update_no_patch"));
                                             Log.i(TAG, "UPDATE_NO_PATCH_URL");
@@ -218,57 +337,112 @@ public final class Updater {
         return (bytes / 1024) + " KB";
     }
 
-    /** Download the patch, verify it, apply it, verify the rebuilt APK, install. */
+    /** 6.1.22 — the visible download: a real progress dialog with
+     *  KB downloaded / total and a Cancel button, so the user SEES
+     *  the update moving instead of the notice vanishing. The
+     *  dialog is built on the UI thread before the background
+     *  download starts; the thread only updates it. */
+    private static final class Progress {
+        AlertDialog dialog;
+        ProgressBar bar;
+        TextView text;
+    }
+
     private static void downloadAndApply(final Activity activity, final Manifest m) {
-        UiKit.toast(activity, Lang.get(activity, "update_downloading"));
-        Log.i(TAG, "UPDATE_DOWNLOAD_START " + m.patchUrl);
+        final ApplicationInfo appInfo = activity.getApplicationInfo();
+        final File oldApk = new File(appInfo.sourceDir);
+        final String installedSha;
+        try {
+            installedSha = sha256(oldApk);
+        } catch (Exception e) {
+            showUpdateFailed(activity, m,
+                    e.getMessage() == null
+                            ? e.getClass().getSimpleName() : e.getMessage());
+            return;
+        }
+        final Patch patch = resolvePatch(m, installedSha);
+        final boolean hasFull = m.apkUrl != null && m.apkUrl.length() > 0;
+        if (patch == null && !hasFull) {
+            showUpdateFailed(activity, m,
+                    Lang.get(activity, "update_no_patch"));
+            Log.i(TAG, "UPDATE_NO_PATCH_OR_APK");
+            return;
+        }
+        // Show the progress dialog NOW, on the UI thread, before the
+        // background download starts.
+        sCancelDownload = false;
+        final Progress prog = new Progress();
+        LinearLayout layout = new LinearLayout(activity);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        int pad = (int) (16 * activity.getResources()
+                .getDisplayMetrics().density);
+        layout.setPadding(pad, pad, pad, pad);
+        prog.text = new TextView(activity);
+        prog.text.setText(Lang.get(activity, patch != null
+                ? "update_downloading" : "update_downloading_full"));
+        prog.text.setTextSize(14);
+        layout.addView(prog.text);
+        prog.bar = new ProgressBar(activity, null,
+                android.R.attr.progressBarStyleHorizontal);
+        prog.bar.setMax(100);
+        prog.bar.setIndeterminate(true);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = pad / 2;
+        prog.bar.setLayoutParams(lp);
+        layout.addView(prog.bar);
+        prog.dialog = UiKit.dialogBuilder(activity)
+                .setTitle(Lang.get(activity, "update_downloading_title"))
+                .setView(layout)
+                .setNegativeButton(Lang.get(activity, "update_cancel"),
+                        new DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(DialogInterface d, int which) {
+                                sCancelDownload = true;
+                            }
+                        })
+                .setCancelable(false)
+                .show();
+        if (patch != null) {
+            Log.i(TAG, "UPDATE_DOWNLOAD_START patch base=" + installedSha);
+        } else {
+            Log.i(TAG, "UPDATE_DOWNLOAD_START full apk (no matching patch)");
+        }
         new Thread(new Runnable() {
             @Override
             public void run() {
                 try {
-                    File patchFile = new File(activity.getCacheDir(), "update.patch");
-                    downloadFile(m.patchUrl, patchFile);
-                    Log.i(TAG, "UPDATE_PATCH_DOWNLOADED bytes=" + patchFile.length());
-                    if (m.patchSize > 0 && patchFile.length() != m.patchSize) {
-                        throw new Exception("patch size mismatch: got "
-                                + patchFile.length() + " expected " + m.patchSize);
-                    }
-                    if (m.patchSha256 != null && m.patchSha256.length() > 0) {
-                        String got = sha256(patchFile);
-                        if (!m.patchSha256.equalsIgnoreCase(got)) {
-                            throw new Exception("patch SHA-256 mismatch");
-                        }
-                        Log.i(TAG, "UPDATE_PATCH_SHA_OK");
-                    }
-                    // 6.1.3 fix: Toast needs the main thread — calling
-                    // it here (background thread) threw
-                    // "Can't toast on a thread that has not called
-                    // Looper.prepare()" and killed the whole update
-                    // (emulator run 48268595731, UPDATE_FAILED).
-                    final Activity uiActivity = activity;
-                    activity.runOnUiThread(new Runnable() {
-                        @Override
-                        public void run() {
-                            UiKit.toast(uiActivity, Lang.get(uiActivity,
-                                    "update_applying"));
-                        }
-                    });
-                    ApplicationInfo appInfo = activity.getApplicationInfo();
-                    File oldApk = new File(appInfo.sourceDir);
-                    if (m.patchBaseSha256 != null && m.patchBaseSha256.length() > 0) {
-                        String baseSha = sha256(oldApk);
-                        if (!m.patchBaseSha256.equalsIgnoreCase(baseSha)) {
-                            Log.i(TAG, "UPDATE_PATCH_BASE_MISMATCH installed="
-                                    + baseSha);
-                            failUpdate(activity, Lang.get(activity,
-                                    "update_patch_mismatch"));
-                            return;
-                        }
-                    }
                     File newApk = new File(activity.getCacheDir(), "update.apk");
-                    Log.i(TAG, "UPDATE_APPLY_START");
-                    applyPatch(oldApk, patchFile, newApk);
-                    Log.i(TAG, "UPDATE_APPLIED bytes=" + newApk.length());
+                    if (patch != null) {
+                        File patchFile = new File(activity.getCacheDir(), "update.patch");
+                        downloadFile(patch.patchUrl, patchFile, activity, prog);
+                        Log.i(TAG, "UPDATE_PATCH_DOWNLOADED bytes=" + patchFile.length());
+                        if (patch.patchSize > 0 && patchFile.length() != patch.patchSize) {
+                            throw new Exception("patch size mismatch: got "
+                                    + patchFile.length() + " expected " + patch.patchSize);
+                        }
+                        if (patch.patchSha256 != null && patch.patchSha256.length() > 0) {
+                            String got = sha256(patchFile);
+                            if (!patch.patchSha256.equalsIgnoreCase(got)) {
+                                throw new Exception("patch SHA-256 mismatch");
+                            }
+                            Log.i(TAG, "UPDATE_PATCH_SHA_OK");
+                        }
+                        setProgressStatus(activity, prog,
+                                Lang.get(activity, "update_applying_title"),
+                                Lang.get(activity, "update_applying"));
+                        Log.i(TAG, "UPDATE_APPLY_START");
+                        applyPatch(oldApk, patchFile, newApk);
+                        Log.i(TAG, "UPDATE_APPLIED bytes=" + newApk.length());
+                    } else {
+                        downloadFile(m.apkUrl, newApk, activity, prog);
+                        Log.i(TAG, "UPDATE_FULL_APK_DOWNLOADED bytes=" + newApk.length());
+                        if (m.apkSize > 0 && newApk.length() != m.apkSize) {
+                            throw new Exception("full APK size mismatch: got "
+                                    + newApk.length() + " expected " + m.apkSize);
+                        }
+                    }
                     if (m.apkSha256 != null && m.apkSha256.length() > 0) {
                         String got = sha256(newApk);
                         if (!m.apkSha256.equalsIgnoreCase(got)) {
@@ -277,45 +451,119 @@ public final class Updater {
                         }
                         Log.i(TAG, "UPDATE_APK_SHA_OK " + got);
                     }
+                    dismissProgress(activity, prog);
                     installApk(activity, newApk);
                 } catch (Exception e) {
+                    dismissProgress(activity, prog);
                     String msg = e.getMessage();
                     Log.i(TAG, "UPDATE_FAILED " + msg);
-                    failUpdate(activity, Lang.get(activity, "update_failed")
-                            + (msg == null ? e.getClass().getSimpleName() : msg));
+                    showUpdateFailed(activity, m, msg == null
+                            ? e.getClass().getSimpleName() : msg);
                 }
             }
         }).start();
     }
 
-    private static void failUpdate(final Activity activity, final String msg) {
+    private static void setProgress(final Activity activity, final Progress p,
+                                    final long done, final long total) {
         activity.runOnUiThread(new Runnable() {
             @Override
             public void run() {
-                if (!activity.isFinishing()) {
-                    UiKit.toastLong(activity, msg);
+                if (p.bar == null || p.text == null) return;
+                if (total > 0) {
+                    p.bar.setIndeterminate(false);
+                    p.bar.setProgress((int) (done * 100 / total));
+                    p.text.setText(formatKb(done) + " / " + formatKb(total));
+                } else {
+                    p.bar.setIndeterminate(true);
+                    p.text.setText(formatKb(done));
                 }
             }
         });
     }
 
-    private static void downloadFile(String urlStr, File out) throws Exception {
+    private static void setProgressStatus(final Activity activity, final Progress p,
+                                          final String title, final String status) {
+        activity.runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                if (p.dialog != null) p.dialog.setTitle(title);
+                if (p.text != null) p.text.setText(status);
+                if (p.bar != null) p.bar.setIndeterminate(true);
+            }
+        });
+    }
+
+    private static void dismissProgress(final Activity activity, final Progress p) {
+        activity.runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                if (p.dialog != null && p.dialog.isShowing()) p.dialog.dismiss();
+            }
+        });
+    }
+
+    /** 6.1.22: a failed update says WHY, in a dialog with Retry —
+     *  never a toast that vanishes before he reads it. */
+    private static void showUpdateFailed(final Activity activity, final Manifest m,
+                                         final String reason) {
+        activity.runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                if (activity.isFinishing()) return;
+                UiKit.dialogBuilder(activity)
+                        .setTitle(Lang.get(activity, "update_failed_title"))
+                        .setMessage(Lang.get(activity, "update_failed") + reason)
+                        .setPositiveButton(Lang.get(activity, "update_retry"),
+                                new DialogInterface.OnClickListener() {
+                                    @Override
+                                    public void onClick(DialogInterface d, int which) {
+                                        downloadAndApply(activity, m);
+                                    }
+                                })
+                        .setNegativeButton(Lang.get(activity, "update_later"), null)
+                        .show();
+            }
+        });
+    }
+
+    private static void downloadFile(String urlStr, File out,
+                                     final Activity activity, final Progress prog)
+            throws Exception {
         HttpURLConnection c = null;
         InputStream in = null;
         OutputStream o = null;
         try {
             URL url = new URL(urlStr);
             c = (HttpURLConnection) url.openConnection();
-            c.setConnectTimeout(15000);
-            c.setReadTimeout(30000);
+            // 6.1.22: same browser User-Agent as ApiClient (the manifest
+            // fetch that works) and patient timeouts — his connection
+            // is slow; 15s/30s killed the patch download mid-way.
+            c.setRequestProperty("User-Agent", UA);
+            c.setConnectTimeout(30000);
+            c.setReadTimeout(60000);
             c.setInstanceFollowRedirects(true);
             int code = c.getResponseCode();
             if (code != 200) throw new Exception("HTTP " + code);
+            long total = c.getContentLength();
             in = new BufferedInputStream(c.getInputStream());
             o = new BufferedOutputStream(new FileOutputStream(out));
             byte[] buf = new byte[8192];
             int n;
-            while ((n = in.read(buf)) >= 0) o.write(buf, 0, n);
+            long done = 0;
+            long lastReport = 0;
+            while ((n = in.read(buf)) >= 0) {
+                if (sCancelDownload) throw new Exception("cancelled");
+                o.write(buf, 0, n);
+                done += n;
+                // Report every ~32 KB — enough to see it move, not
+                // enough to spam the UI thread.
+                if (done - lastReport >= 32768 || done == total) {
+                    lastReport = done;
+                    setProgress(activity, prog, done, total);
+                }
+            }
+            setProgress(activity, prog, done, total);
         } finally {
             try { if (o != null) o.close(); } catch (Exception ignored) {}
             try { if (in != null) in.close(); } catch (Exception ignored) {}
@@ -522,6 +770,42 @@ public final class Updater {
         return s.toString();
     }
 
+    /** 6.1.7: pick the patch built for THIS installed APK, by its
+     *  SHA-256. The manifest can carry one patch per installed
+     *  version (plus the old single-patch fields); the app chooses
+     *  its own patch BEFORE downloading anything, so a patch for
+     *  the wrong version is never downloaded and the
+     *  "patch does not match" dead end cannot happen again. */
+    static Patch resolvePatch(Manifest m, String installedSha) {
+        if (installedSha == null || installedSha.length() == 0) return null;
+        for (Patch p : m.patches) {
+            if (p.baseSha256 != null
+                    && p.baseSha256.equalsIgnoreCase(installedSha)) {
+                return p;
+            }
+        }
+        if (m.patchUrl != null && m.patchUrl.length() > 0
+                && m.patchBaseSha256 != null && m.patchBaseSha256.length() > 0
+                && m.patchBaseSha256.equalsIgnoreCase(installedSha)) {
+            Patch p = new Patch();
+            p.baseSha256 = m.patchBaseSha256;
+            p.patchUrl = m.patchUrl;
+            p.patchSha256 = m.patchSha256;
+            p.patchSize = m.patchSize;
+            return p;
+        }
+        return null;
+    }
+
+    /** SHA-256 of the APK actually installed on this phone. */
+    private static String installedSha(Activity activity) {
+        try {
+            return sha256(new File(activity.getApplicationInfo().sourceDir));
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
     /** Parsed update manifest. Unknown fields are ignored. */
     static final class Manifest {
         String versionName = "";
@@ -534,6 +818,9 @@ public final class Updater {
         String patchBaseSha256 = "";
         String apkSha256 = "";
         long apkSize = 0;
+        // 6.1.7: full APK URL + one patch per installed version.
+        String apkUrl = "";
+        ArrayList<Patch> patches = new ArrayList<Patch>();
 
         static Manifest parse(String body) throws Exception {
             JSONObject j = new JSONObject(body);
@@ -548,6 +835,20 @@ public final class Updater {
             m.patchBaseSha256 = j.optString("patchBaseSha256", "");
             m.apkSha256 = j.optString("apkSha256", "");
             m.apkSize = j.optLong("apkSize", 0);
+            m.apkUrl = j.optString("apkUrl", "");
+            JSONArray pa = j.optJSONArray("patches");
+            if (pa != null) {
+                for (int i = 0; i < pa.length(); i++) {
+                    JSONObject po = pa.optJSONObject(i);
+                    if (po == null) continue;
+                    Patch p = new Patch();
+                    p.baseSha256 = po.optString("baseSha256", "");
+                    p.patchUrl = po.optString("patchUrl", "");
+                    p.patchSha256 = po.optString("patchSha256", "");
+                    p.patchSize = po.optLong("patchSize", 0);
+                    if (p.patchUrl.length() > 0) m.patches.add(p);
+                }
+            }
             return m;
         }
 
@@ -560,5 +861,13 @@ public final class Updater {
             }
             return out;
         }
+    }
+
+    /** One small patch, built for one specific installed version. */
+    static final class Patch {
+        String baseSha256 = "";
+        String patchUrl = "";
+        String patchSha256 = "";
+        long patchSize = 0;
     }
 }
