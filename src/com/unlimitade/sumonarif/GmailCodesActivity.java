@@ -280,7 +280,13 @@ public class GmailCodesActivity extends Activity {
     // ---------- check all ----------
 
     private void checkAll() {
-        if (checking || rows.isEmpty()) return;
+        if (checking) return;
+        // 6.1.23: say so plainly instead of silently doing nothing
+        // when no Google account is on the phone.
+        if (rows.isEmpty()) {
+            setStatus(Lang.t("No Google accounts on this phone — sign in to Google on your phone first"));
+            return;
+        }
         checking = true;
         checkAllBtn.setEnabled(false);
         resultsView.removeAllViews();
