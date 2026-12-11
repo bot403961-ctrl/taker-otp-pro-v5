@@ -24,6 +24,7 @@ import android.view.View;
 import android.webkit.CookieManager;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -140,34 +141,34 @@ public class MainActivity extends Activity {
     private String selectedChipPrefix = "";
     private int chosenService = 0;
 
-    // Views.
-    private LinearLayout chipsGrid;
-    /** 6.1.4: the single swipeable row of small range chips inside
-     *  chipsGrid (HorizontalScrollView > chipsRow). */
-    private LinearLayout chipsRow;
-    // Tabbed navigation (6.1.2): Tab 1 Numbers + Tab 2 Facebook are
-    // switchable views here; Tab 3 Agent / Tab 4 Tools open the
-    // existing activities and return to Numbers.
-    private android.widget.ScrollView numbersView;
+    // Views. 6.1.23: the separate Numbers tab is GONE — the
+    // Facebook tab is the only main view, and the numbers live
+    // INSIDE it (chips + Get pill + info box). The old card, tabs,
+    // service chooser, ranges row and Clear All fields are deleted.
     private LinearLayout facebookView;
     private Button[] tabBtns = new Button[0];
     private int currentTab = 0;
-    private boolean returnToNumbers = false;
-    private Button[] chipBtns = new Button[0];
-    private Button[] serviceBtns = new Button[2];
-    private TextView cardNumberView;
-    private TextView cardMetaView;
-    private TextView cardOtpView;
-    private TextView cardFreshView;
-    private View liveCardView;
+    private boolean returnToFacebook = false;
+    /** 6.1.23: fresh/used status text + color for the strip line. */
+    private String freshStatusText = "";
+    private int freshStatusColor = 0;
+    // 6.1.19: the live-number strip inside the Facebook tab.
+    private LinearLayout fbNumberStrip;
+    private TextView fbStripNumber;
+    private TextView fbStripOtp;
+    // 6.1.20: number chips row + full info lines in the Facebook tab.
+    private android.widget.HorizontalScrollView fbChipsScroll;
+    private LinearLayout fbChipsRow;
+    private TextView fbStripMeta;
+    private TextView fbStripFresh;
     private Button getNumberBtn;
-    private TextView instagramHintView;
-    private LinearLayout tabsRow;
-    private LinearLayout tabsSection;
-    private Button clearAllBtn;
+    // 6.1.23: Details + Change moved into the Facebook strip.
     private Button tabDetailsBtn;
     private Button changeNumBtn;
+    private LinearLayout fbStripActions;
     private WebView webView;
+    // 6.1.17: renderer-crash recovery — at most one reload per 10s.
+    private long lastRenderReloadMs = 0;
     private Button mainDesktopBtn;
     private ValueCallback<Uri[]> fileChooserCallback;
     private TextView overlayStateView;
@@ -176,6 +177,9 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // 6.1.22: AUTOMATIC proxy — apply his saved proxy to every
+        // WebView BEFORE the first one is created (see ProxyPrefs).
+        ProxyPrefs.applyToWebView(this);
         // 6.1.0: apply the saved theme before building the layout.
         BG = Theme.bg(this);
         INK = Theme.ink(this);
@@ -196,33 +200,30 @@ public class MainActivity extends Activity {
         // 6.1.3: in-app updater — checks once per process on launch.
         Updater.checkOnLaunch(this,
                 getIntent().getStringExtra("update_manifest_url"));
-        attachPullToRefresh();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
+        // 6.1.5: re-check for updates on resume (throttled to 30 min
+        // inside) — the launch check runs once per process, so an app
+        // left open would otherwise never notice a new release.
+        Updater.checkOnResume(this);
         refreshOverlayState();
         loadPendingCustomUrl();
         String cp = NumTools.consolePrefix(this);
         if (cp.length() > 0) {
+            // 6.1.23: no ranges row any more — the prefix is used
+            // directly by Get Number (strongest range otherwise).
             selectedChipPrefix = cp;
-            paintChips();
             setStatus(Lang.tf("Range selected from console: %s", cp));
         }
-        // Tab 3/4 (Agent/Tools) open their activities; coming back
-        // always lands on the Numbers tab.
-        if (returnToNumbers) {
-            returnToNumbers = false;
+        // Tools opens its activity; coming back
+        // always lands on the Facebook tab.
+        if (returnToFacebook) {
+            returnToFacebook = false;
             showTab(0);
         }
-    }
-
-    private int firstFilledSlot() {
-        for (int i = 0; i < 3; i++) {
-            if (slots[i].hasNumber()) return i;
-        }
-        return -1;
     }
 
     private int countLiveSlots() {
@@ -263,7 +264,9 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 
-    // ---------- Tabbed layout (6.1.2): Numbers / Facebook tabs ----------
+    // ---------- Facebook layout (6.1.23): the Facebook tab is the
+    // ONLY main view — the numbers live INSIDE it (chips + Get pill
+    // + info box above the page). The separate Numbers tab is gone.
 
     private View buildMainLayout() {
         LinearLayout root = new LinearLayout(this);
@@ -272,19 +275,14 @@ public class MainActivity extends Activity {
         int pad = dp(16);
         root.setPadding(pad, dp(8), pad, dp(8));
 
-        // 6.1.2 tabbed navigation: Tab 1 (Numbers, scrollable) and
-        // Tab 2 (Facebook WebView, fills the space) share this content
-        // area — only one is visible at a time. The tab bar below is
-        // always visible; Tabs 3 (Agent) and 4 (Tools) open the
-        // existing activities instead of switching views.
+        // 6.1.23: Facebook IS the launch view — no Numbers view to
+        // hide behind it (that was the 6.1.22 cold-launch bug: the
+        // numbers view showed while the bar highlighted Facebook).
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setLayoutParams(new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
-        numbersView = buildNumbersTab();
         facebookView = buildFacebookTab();
-        facebookView.setVisibility(View.GONE);
-        content.addView(numbersView);
         content.addView(facebookView);
         root.addView(content);
 
@@ -292,357 +290,109 @@ public class MainActivity extends Activity {
         return root;
     }
 
-    /** Tab 1 — Numbers ONLY: service selector, GET NUMBER, live
-     *  card, tab chips, CLEAR ALL TABS, and the Floating Windows
-     *  grid. 6.1.4: the live ranges are ONE small-chip horizontal
-     *  swipeable row (user order); no manual range input anymore —
-     *  everything is automatic. */
-    private android.widget.ScrollView buildNumbersTab() {
+    /** Tab 2 — Facebook ONLY: the in-app Facebook WebView with ALL its
+     *  tools (header + FB Tools, cookies / UID / device / site variant /
+     *  Accounts Center / desktop mode / TOTP / presets, Clear Web,
+     *  Home / Back). Moved out of the old single scroll into its own tab. */
+    private LinearLayout buildFacebookTab() {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
+        col.setLayoutParams(new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        // 6.1.3: the service selector lives in a labelled card —
-        // two pills alone in a row looked orphaned ("ديل مالهم لوحدهم").
-        // They stay a compact centered pair (6.1.0 decision: no
-        // half-page bars); the card + "اختر الخدمة" label give the row
-        // its purpose. Only Facebook + WhatsApp exist here because only
-        // those two have live number ranges in takersms.
-        LinearLayout svcCard = new LinearLayout(this);
-        svcCard.setOrientation(LinearLayout.VERTICAL);
-        svcCard.setPadding(dp(8), dp(6), dp(8), dp(6));
-        LinearLayout.LayoutParams scp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT);
-        scp.setMargins(0, 0, 0, dp(4));
-        svcCard.setLayoutParams(scp);
-        LinearLayout svcHeader = new LinearLayout(this);
-        svcHeader.setOrientation(LinearLayout.HORIZONTAL);
-        svcHeader.setGravity(Gravity.CENTER_VERTICAL);
-        TextView svcLabel = new TextView(this);
-        svcLabel.setText(Lang.get(this, "service"));
-        svcLabel.setTextSize(11);
-        svcLabel.setTextColor(INK);
-        svcLabel.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        LinearLayout.LayoutParams svcLp = new LinearLayout.LayoutParams(
-                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        svcLabel.setLayoutParams(svcLp);
-        svcHeader.addView(svcLabel);
-        svcCard.addView(svcHeader);
-
-        // Service segmented control - compact centered pair, not
-        // two half-page bars.
-        LinearLayout svcRow = new LinearLayout(this);
-        svcRow.setOrientation(LinearLayout.HORIZONTAL);
-        svcRow.setGravity(Gravity.CENTER_HORIZONTAL);
-        svcRow.setPadding(0, 0, 0, dp(6));
-        for (int i = 0; i < 2; i++) {
-            final int idx = i;
-            Button b = makePillButton(Lang.t(SERVICE_NAMES[i]), Theme.card(this), INK);
-            // 6.1.0: real brand icon on the service button itself.
-            UiKit.setBrandIcon(b, this,
-                    i == 0 ? "ic_float_facebook" : "ic_float_whatsapp", 16);
-            b.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    if (chosenService != idx) {
-                        chosenService = idx;
-                        selectedChipPrefix = "";
-                        // 6.1.4: the Agent knows the choice
-                        // immediately — the numbers taken from now on
-                        // belong to this service.
-                        AgentPrefs.setChosenService(MainActivity.this,
-                                SERVICES[idx]);
-                        AgentLog.append(MainActivity.this,
-                                Lang.t("Service chosen: ")
-                                + SERVICE_NAMES[idx]);
-                        paintServices();
-                        pickStrongestRange();
+        // Facebook window (in-app) — the main working surface. The
+        // floating Facebook window stays as well (its own button in
+        // the Floating Windows grid on the Numbers tab) — the user
+        // wants BOTH the in-app window and the floating window.
+        // 6.1.4: the WebView is BIG — it takes most of the screen.
+        // ALL buttons live in ONE horizontal swipeable row of small
+        // buttons (same style as the ranges row and the floating
+        // window): FB Tools, Read Cookies, Copy UID, Desktop Mode,
+        // TOTP, Home, Back, Clear Web. No second row, no wide grid.
+        // Everything else is automatic or lives in ONE place only:
+        // the session saves itself (no Save Cookies button anywhere),
+        // Copy Device Info is gone everywhere, Site variants and
+        // Accounts Center live only in FB Tools. 6.1.19: old
+        // accounts and signup presets moved INTO this window from
+        // Tools — every Facebook tool is here now, and the live
+        // Facebook number + code show in the strip above the page.
+        android.widget.HorizontalScrollView toolsScroll =
+                new android.widget.HorizontalScrollView(this);
+        toolsScroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout toolsRow = new LinearLayout(this);
+        toolsRow.setOrientation(LinearLayout.HORIZONTAL);
+        toolsRow.setPadding(0, 0, 0, dp(4));
+        toolsScroll.addView(toolsRow);
+        col.addView(toolsScroll);
+        // 6.1.4: BACKUP Fill button — press it yourself and it fills
+        // your saved Signup Preset into the open signup form (never
+        // OTP codes, never login forms, never clicks submit).
+        // 6.1.22: Fill is FIRST in the row so he sees it without
+        // swiping — it was 6th and hidden off-screen, which is why
+        // he thought the button was never made.
+        addSwipeCell(toolsRow, fbToolBtn(Lang.t("Fill"), "edit",
+                new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        PresetFiller.fillOnUserPress(
+                                MainActivity.this, webView);
                     }
-                }
-            });
-            serviceBtns[i] = b;
-            LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT);
-            slp.setMargins(0, 0, dp(4), 0);
-            b.setLayoutParams(slp);
-            svcRow.addView(b);
-        }
-        svcCard.addView(svcRow);
-        // 6.1.3: Instagram codes sometimes arrive on Facebook
-        // numbers (both are Meta) — a small hint, shown only while
-        // Facebook is the chosen service. No separate Instagram
-        // service exists: the live API has no Instagram ranges.
-        instagramHintView = new TextView(this);
-        instagramHintView.setText(Lang.get(this, "instagram_hint"));
-        instagramHintView.setTextSize(11);
-        instagramHintView.setTextColor(GRAY);
-        instagramHintView.setPadding(0, dp(2), 0, 0);
-        svcCard.addView(instagramHintView);
-        col.addView(svcCard);
-        paintServices();
-
-        // Range chips — a labelled card with ONE horizontal swipeable
-        // row of SMALL chips (6.1.4: the wide wrapping grid is gone).
-        // Swipe the row to see more ranges. Each chip carries the
-        // range's country flag (6.1.3).
-        TextView rangesLabel = new TextView(this);
-        rangesLabel.setText(Lang.get(this, "live_ranges"));
-        rangesLabel.setTextSize(11);
-        rangesLabel.setTextColor(INK);
-        rangesLabel.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        col.addView(rangesLabel);
-        chipsGrid = new LinearLayout(this);
-        chipsGrid.setOrientation(LinearLayout.VERTICAL);
-        chipsGrid.setPadding(dp(8), dp(6), dp(8), dp(6));
-        LinearLayout.LayoutParams rgp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT);
-        rgp.setMargins(0, dp(4), 0, dp(4));
-        chipsGrid.setLayoutParams(rgp);
-        android.widget.HorizontalScrollView chipsScroll =
-                new android.widget.HorizontalScrollView(this);
-        chipsScroll.setHorizontalScrollBarEnabled(false);
-        chipsScroll.setLayoutParams(new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT));
-        chipsRow = new LinearLayout(this);
-        chipsRow.setOrientation(LinearLayout.HORIZONTAL);
-        chipsScroll.addView(chipsRow);
-        chipsGrid.addView(chipsScroll);
-        col.addView(chipsGrid);
-
-        // 6.1.4: the manual range-prefix input is GONE — everything
-        // is automatic; the only manual thing is him creating the
-        // account himself. Ranges come from the chips above (or the
-        // Agent's "use range" command), never from typing a prefix.
-
-        // Manual get-number - small, centered, wrap-content:
-        // NOT a giant full-width bar (6.1.4: smaller still, like the
-        // other buttons).
-        Button getBtn = makePillButton(Lang.get(this, "get_number"), BLUE, 0xFFFFFFFF);
-        getNumberBtn = getBtn;
-        getBtn.setTextSize(10);
-        getBtn.setPadding(dp(6), dp(4), dp(6), dp(4));
-        UiKit.setIcon(getBtn, this, "phone", 0xFFFFFFFF, 12);
-        getBtn.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                getNumberManual();
-            }
-        });
-        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT);
-        glp.gravity = Gravity.CENTER_HORIZONTAL;
-        getBtn.setLayoutParams(glp);
-        col.addView(getBtn);
-
-        // ONE live-number card - COMPACT: one line for number + OTP,
-        // one short detail line, small buttons. Minimal height.
-        LinearLayout card = new LinearLayout(this);
-        liveCardView = card;
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(8), dp(6), dp(8), dp(6));
-        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT);
-        clp.setMargins(0, dp(8), 0, dp(4));
-        card.setLayoutParams(clp);
-
-        // Top row: number (left, smaller) + OTP inline (right, small).
-        LinearLayout topRow = new LinearLayout(this);
-        topRow.setOrientation(LinearLayout.HORIZONTAL);
-        cardNumberView = new TextView(this);
-        cardNumberView.setText(Lang.get(this, "no_number_yet"));
-        cardNumberView.setTextSize(11);
-        cardNumberView.setTextColor(INK);
-        cardNumberView.setTypeface(null, android.graphics.Typeface.BOLD);
-        LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(
-                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        cardNumberView.setLayoutParams(nlp);
-        topRow.addView(cardNumberView);
-
-        cardOtpView = new TextView(this);
-        cardOtpView.setText(Lang.t("OTP: —"));
-        cardOtpView.setTextSize(10);
-        cardOtpView.setTextColor(BLUE_DARK);
-        cardOtpView.setTypeface(null, android.graphics.Typeface.BOLD);
-        topRow.addView(cardOtpView);
-        card.addView(topRow);
-
-        // ONE short detail line: country • operator • status.
-        cardMetaView = new TextView(this);
-        cardMetaView.setTextSize(11);
-        cardMetaView.setTextColor(GRAY);
-        cardMetaView.setPadding(0, dp(2), 0, dp(4));
-        card.addView(cardMetaView);
-
-        // 6.1.4: fresh/used check — one small status line, no card:
-        // fresh / used / cannot verify. Set when a number is gotten.
-        cardFreshView = new TextView(this);
-        cardFreshView.setTextSize(10);
-        cardFreshView.setTextColor(GRAY);
-        cardFreshView.setPadding(0, 0, 0, dp(2));
-        card.addView(cardFreshView);
-
-        // 6.1.1: COPY NUMBER / COPY CODE / DELETE NUMBER are gone for
-        // good — the number and the code copy themselves when they
-        // arrive, and a new request replaces the number. Only TAB
-        // DETAILS and CHANGE NUMBER remain on the card.
-        LinearLayout cardActions2 = new LinearLayout(this);
-        cardActions2.setOrientation(LinearLayout.HORIZONTAL);
-        cardActions2.setGravity(Gravity.CENTER_HORIZONTAL);
-        tabDetailsBtn = makePillButton(Lang.t("Details"), CHIP_OFF, INK);
-        UiKit.setIcon(tabDetailsBtn, this, "list", INK, 12);
-        tabDetailsBtn.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                editTabDetails();
-            }
-        });
-        changeNumBtn = makePillButton(Lang.t("Change"), CHIP_OFF, INK);
-        UiKit.setIcon(changeNumBtn, this, "swap", INK, 12);
-        changeNumBtn.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                changeTabNumber();
-            }
-        });
-        addCompact(cardActions2, tabDetailsBtn);
-        addCompact(cardActions2, changeNumBtn);
-        card.addView(cardActions2);
-        col.addView(card);
-
-        // Slot tabs — only slots that hold a number. No empty tabs.
-        // 6.1.3: labeled section + wrapping grid (3 per row). The old
-        // single horizontal row mixed the Agent button in with the
-        // number tabs and could run off the edge on narrow screens.
-        tabsSection = new LinearLayout(this);
-        tabsSection.setOrientation(LinearLayout.VERTICAL);
-        tabsSection.setVisibility(View.GONE);
-        TextView tabsLabel = new TextView(this);
-        tabsLabel.setText(Lang.get(this, "live_tabs"));
-        tabsLabel.setTextSize(11);
-        tabsLabel.setTextColor(INK);
-        tabsLabel.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        tabsLabel.setPadding(0, dp(8), 0, dp(4));
-        tabsSection.addView(tabsLabel);
-        tabsRow = new LinearLayout(this);
-        tabsRow.setOrientation(LinearLayout.VERTICAL);
-        tabsRow.setPadding(0, 0, 0, dp(4));
-        tabsSection.addView(tabsRow);
-        col.addView(tabsSection);
-        // Clear all tabs: delete every slot number, same delete API
-        // flow as deleteNumber(). Only visible when a tab exists.
-        clearAllBtn = makePillButton(Lang.t("Clear All"), 0xFFFEE2E2, 0xFFB91C1C);
-        UiKit.setIcon(clearAllBtn, this, "close", 0xFFB91C1C, 12);
-        clearAllBtn.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                clearAllTabs();
-            }
-        });
-        clearAllBtn.setVisibility(View.GONE);
-        // 6.1.0: compact centered pill like every other button —
-        // it used to stretch full-width (996px on a 1080px screen).
-        LinearLayout.LayoutParams calp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT);
-        calp.gravity = Gravity.CENTER_HORIZONTAL;
-        clearAllBtn.setLayoutParams(calp);
-        col.addView(clearAllBtn);
-
-        // Floating Windows — ONE row of small flat buttons, swipeable
-        // (6.1.4): no grid of big buttons, no cards — icon + short name
-        // only, same style as the ranges row and the Facebook tab row.
-        // WhatsApp (6.1.3) is real WhatsApp Web (web.whatsapp.com) in a
-        // floating window — the user links his device himself inside it;
-        // the app never auto-fills or auto-clicks anything in it. The
-        // fifth button is the Temp Mail inbox (opens the unified API
-        // inbox in-app); the sixth starts the floating
-        // quick menu (the old "•••" button, same behavior).
-        // 6.1.4: TikTok is GONE entirely (user order) — no TikTok
-        // service, no TikTok floating window.
-        TextView floatLabel = new TextView(this);
-        floatLabel.setText(Lang.t("Floating Windows"));
-        floatLabel.setTextSize(11);
-        floatLabel.setTextColor(INK);
-        floatLabel.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        floatLabel.setPadding(0, dp(8), 0, dp(4));
-        col.addView(floatLabel);
-        android.widget.HorizontalScrollView floatScroll =
-                new android.widget.HorizontalScrollView(this);
-        floatScroll.setHorizontalScrollBarEnabled(false);
-        floatScroll.setLayoutParams(new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT));
-        LinearLayout floatRow = new LinearLayout(this);
-        floatRow.setOrientation(LinearLayout.HORIZONTAL);
-        floatScroll.addView(floatRow);
-        String[] floatNames = {"Facebook", "WhatsApp", "Instagram", "Gmail",
-                "Temp Mail"};
-        String[] floatUrls = {"https://m.facebook.com",
-                "https://web.whatsapp.com",
-                "https://www.instagram.com",
-                "https://mail.google.com/mail/mu/mp/11/",
-                "taker://tempmail"};
-        String[] floatDescs = {"float_facebook", "float_whatsapp",
-                "float_instagram", "float_gmail", "float_mail"};
-        for (int i = 0; i < 5; i++) {
-            final String floatTitle = floatNames[i];
-            final String url = floatUrls[i];
-            Button b = makePillButton(Lang.t(floatTitle), Theme.card(this), INK);
-            b.setBackground(UiKit.flatBg(this));
-            b.setContentDescription(floatDescs[i]);
-            if (i < 4) {
-                UiKit.setBrandIcon(b, this, "ic_" + floatDescs[i], 16);
-            } else {
-                UiKit.setIcon(b, this, "mail", INK, 14);
-            }
-            b.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    // 6.1.4: Temp Mail has no floating site list anymore —
-                    // the unified API inbox IS the temp-mail window.
-                    if ("taker://tempmail".equals(url)) {
+                }));
+        addSwipeCell(toolsRow, fbToolBtn(Lang.t("Tools"), "gear",
+                new View.OnClickListener() {
+                    @Override public void onClick(View v) {
                         startActivity(new Intent(MainActivity.this,
-                                TempMailActivity.class));
-                    } else {
-                        openFloat(floatTitle, url);
+                                FbToolsActivity.class));
                     }
-                }
-            });
-            addSwipeCell(floatRow, b);
-        }
-        Button menuBtn = makePillButton(Lang.t("Menu"), Theme.card(this), INK);
-        menuBtn.setBackground(UiKit.flatBg(this));
-        UiKit.setIcon(menuBtn, this, "menu", INK, 12);
-        menuBtn.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
-                        && !Settings.canDrawOverlays(MainActivity.this)) {
-                    toastLong(Lang.t("Floating menu needs the “Display over other apps” permission — ")
-                            + Lang.t("tap “Grant Permission” first"));
-                    grantOverlay();
-                    return;
-                }
-                Intent i = new Intent(MainActivity.this, FloatMenuService.class);
-                i.setAction(FloatMenuService.ACTION_SHOW);
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    startForegroundService(i);
-                } else {
-                    startService(i);
-                }
-            }
-        });
-        addSwipeCell(floatRow, menuBtn);
-        col.addView(floatScroll);
+                }));
+        addSwipeCell(toolsRow, fbToolBtn(Lang.t("cookies"), "eye",
+                new View.OnClickListener() {
+                    @Override public void onClick(View v) { readMainFbCookies(); }
+                }));
+        addSwipeCell(toolsRow, fbToolBtn(Lang.t("ID"), "link",
+                new View.OnClickListener() {
+                    @Override public void onClick(View v) { copyMainFbUid(); }
+                }));
+        mainDesktopBtn = fbToolBtn(Lang.t("PC"), "monitor",
+                new View.OnClickListener() {
+                    @Override public void onClick(View v) { toggleMainDesktop(); }
+                });
+        addSwipeCell(toolsRow, mainDesktopBtn);
+        addSwipeCell(toolsRow, fbToolBtn("TOTP", "key",
+                new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        startActivity(new Intent(MainActivity.this,
+                                TotpActivity.class));
+                    }
+                }));
+        // 6.1.19: ALL Facebook tools live in THIS window — old
+        // accounts (saved sessions) and signup presets moved here
+        // from Tools, so nothing Facebook is scattered elsewhere.
+        addSwipeCell(toolsRow, fbToolBtn(Lang.get(this, "old_accounts"), "user",
+                new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        startActivity(new Intent(MainActivity.this,
+                                AkunlamaActivity.class));
+                    }
+                }));
+        addSwipeCell(toolsRow, fbToolBtn(Lang.t("Home"), "home",
+                new View.OnClickListener() {
+                    @Override public void onClick(View v) { loadStartUrl(); }
+                }));
+        addSwipeCell(toolsRow, fbToolBtn(Lang.t("Back"), "back",
+                new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        if (webView != null && webView.canGoBack()) webView.goBack();
+                    }
+                }));
+        addSwipeCell(toolsRow, fbToolBtn(Lang.get(this, "clear_web"), "broom",
+                new View.OnClickListener() {
+                    @Override public void onClick(View v) { clearWebData(); }
+                }));
+        paintMainDesktopBtn();
 
-        // Permission row — stacked vertically so the button can never be
-        // cut at the screen edge. Hidden entirely once permission is
-        // granted (6.0.2 audit): it only announced a background state.
+        // 6.1.23: the floating-window permission row moved here
+        // from the deleted Numbers tab — it only shows while the
+        // permission is NOT granted (refreshOverlayState hides it).
         overlayRow = new LinearLayout(this);
         overlayRow.setOrientation(LinearLayout.VERTICAL);
         overlayRow.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -668,96 +418,124 @@ public class MainActivity extends Activity {
         overlayRow.addView(grantBtn);
         col.addView(overlayRow);
 
-        android.widget.ScrollView sv = new android.widget.ScrollView(this);
-        sv.addView(col);
-        sv.setLayoutParams(new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
-        return sv;
-    }
+        // 6.1.20: the Facebook window works like DGDcreateFB — the
+        // numbers live in THIS screen, above the page: small chips
+        // for the numbers taken, a small Get Number button, and the
+        // full number info (number • code • country • operator •
+        // status). But the look stays TAKER Vault's own professional
+        // style — small compact pills, navy, flat rows, no cards —
+        // never DGD's old big-button look.
+        fbChipsScroll = new android.widget.HorizontalScrollView(this);
+        fbChipsScroll.setHorizontalScrollBarEnabled(false);
+        fbChipsRow = new LinearLayout(this);
+        fbChipsRow.setOrientation(LinearLayout.HORIZONTAL);
+        fbChipsRow.setPadding(0, 0, 0, dp(4));
+        fbChipsScroll.addView(fbChipsRow);
+        fbChipsScroll.setVisibility(View.GONE);
+        col.addView(fbChipsScroll);
 
-    /** Tab 2 — Facebook ONLY: the in-app Facebook WebView with ALL its
-     *  tools (header + FB Tools, cookies / UID / device / site variant /
-     *  Accounts Center / desktop mode / TOTP / presets, Clear Web,
-     *  Home / Back). Moved out of the old single scroll into its own tab. */
-    private LinearLayout buildFacebookTab() {
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-        col.setLayoutParams(new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+        LinearLayout fbGetRow = new LinearLayout(this);
+        fbGetRow.setOrientation(LinearLayout.HORIZONTAL);
+        fbGetRow.setGravity(Gravity.CENTER_HORIZONTAL);
+        fbGetRow.setPadding(0, 0, 0, dp(4));
+        Button fbGetBtn = makePillButton(Lang.get(this, "get_number"),
+                BLUE, 0xFFFFFFFF);
+        // 6.1.23: this IS the Get Number button now — the loading
+        // state (setGetLoading) drives it, not the deleted tab's.
+        getNumberBtn = fbGetBtn;
+        fbGetBtn.setTextSize(10);
+        fbGetBtn.setPadding(dp(6), dp(4), dp(6), dp(4));
+        UiKit.setIcon(fbGetBtn, this, "phone", 0xFFFFFFFF, 12);
+        fbGetBtn.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                // This window takes Facebook numbers — switch the
+                // service to Facebook first, then the normal flow.
+                if (chosenService != 0) {
+                    chosenService = 0;
+                    selectedChipPrefix = "";
+                    AgentPrefs.setChosenService(MainActivity.this,
+                            SERVICES[0]);
+                    pickStrongestRange();
+                }
+                getNumberManual();
+            }
+        });
+        fbGetRow.addView(fbGetBtn);
+        col.addView(fbGetRow);
 
-        // Facebook window (in-app) — the main working surface. The
-        // floating Facebook window stays as well (its own button in
-        // the Floating Windows grid on the Numbers tab) — the user
-        // wants BOTH the in-app window and the floating window.
-        // 6.1.4: the WebView is BIG — it takes most of the screen.
-        // ALL buttons live in ONE horizontal swipeable row of small
-        // buttons (same style as the ranges row and the floating
-        // window): FB Tools, Read Cookies, Copy UID, Desktop Mode,
-        // TOTP, Home, Back, Clear Web. No second row, no wide grid.
-        // Everything else is automatic or lives in ONE place only:
-        // the session saves itself (no Save Cookies button anywhere),
-        // Copy Device Info is gone everywhere, Site variants and
-        // Accounts Center live only in FB Tools, Presets only in Tools.
-        android.widget.HorizontalScrollView toolsScroll =
-                new android.widget.HorizontalScrollView(this);
-        toolsScroll.setHorizontalScrollBarEnabled(false);
-        LinearLayout toolsRow = new LinearLayout(this);
-        toolsRow.setOrientation(LinearLayout.HORIZONTAL);
-        toolsRow.setPadding(0, 0, 0, dp(4));
-        toolsScroll.addView(toolsRow);
-        col.addView(toolsScroll);
-        addSwipeCell(toolsRow, fbToolBtn(Lang.t("Tools"), "gear",
-                new View.OnClickListener() {
-                    @Override public void onClick(View v) {
-                        startActivity(new Intent(MainActivity.this,
-                                FbToolsActivity.class));
-                    }
-                }));
-        addSwipeCell(toolsRow, fbToolBtn(Lang.t("cookies"), "eye",
-                new View.OnClickListener() {
-                    @Override public void onClick(View v) { readMainFbCookies(); }
-                }));
-        addSwipeCell(toolsRow, fbToolBtn(Lang.t("ID"), "link",
-                new View.OnClickListener() {
-                    @Override public void onClick(View v) { copyMainFbUid(); }
-                }));
-        mainDesktopBtn = fbToolBtn(Lang.t("PC"), "globe",
-                new View.OnClickListener() {
-                    @Override public void onClick(View v) { toggleMainDesktop(); }
-                });
-        addSwipeCell(toolsRow, mainDesktopBtn);
-        addSwipeCell(toolsRow, fbToolBtn("TOTP", "key",
-                new View.OnClickListener() {
-                    @Override public void onClick(View v) {
-                        startActivity(new Intent(MainActivity.this,
-                                TotpActivity.class));
-                    }
-                }));
-        // 6.1.4: BACKUP Fill button — press it yourself and it fills
-        // your saved Signup Preset into the open signup form (never
-        // OTP codes, never login forms, never clicks submit).
-        addSwipeCell(toolsRow, fbToolBtn(Lang.t("Fill"), "edit",
-                new View.OnClickListener() {
-                    @Override public void onClick(View v) {
-                        PresetFiller.fillOnUserPress(
-                                MainActivity.this, webView);
-                    }
-                }));
-        addSwipeCell(toolsRow, fbToolBtn(Lang.t("Home"), "home",
-                new View.OnClickListener() {
-                    @Override public void onClick(View v) { loadStartUrl(); }
-                }));
-        addSwipeCell(toolsRow, fbToolBtn(Lang.t("Back"), "back",
-                new View.OnClickListener() {
-                    @Override public void onClick(View v) {
-                        if (webView != null && webView.canGoBack()) webView.goBack();
-                    }
-                }));
-        addSwipeCell(toolsRow, fbToolBtn(Lang.get(this, "clear_web"), "broom",
-                new View.OnClickListener() {
-                    @Override public void onClick(View v) { clearWebData(); }
-                }));
-        paintMainDesktopBtn();
+        // The live number info — a flat DGD-style info box (plain
+        // background, no icon, no shadow, never a card): labeled
+        // lines — Number / Country | Operator | Status / OTP — plus
+        // the fresh/used line when known. Hidden when no number
+        // exists (no empty fields). Tap the number to copy it, tap
+        // the code to copy it.
+        fbNumberStrip = new LinearLayout(this);
+        fbNumberStrip.setOrientation(LinearLayout.VERTICAL);
+        fbNumberStrip.setBackgroundColor(Theme.chipOff(this));
+        fbNumberStrip.setPadding(dp(8), dp(6), dp(8), dp(6));
+        fbNumberStrip.setVisibility(View.GONE);
+        fbStripNumber = new TextView(this);
+        fbStripNumber.setTextSize(11);
+        fbStripNumber.setTextColor(INK);
+        fbStripNumber.setTypeface(null, android.graphics.Typeface.BOLD);
+        fbStripNumber.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                Slot s = fbStripSlot();
+                if (s != null && s.hasNumber()) {
+                    copyText("+" + s.number,
+                            Lang.t("Number copied: ") + "+" + s.number);
+                }
+            }
+        });
+        fbNumberStrip.addView(fbStripNumber);
+        fbStripMeta = new TextView(this);
+        fbStripMeta.setTextSize(11);
+        fbStripMeta.setTextColor(GRAY);
+        fbStripMeta.setPadding(0, dp(2), 0, 0);
+        fbNumberStrip.addView(fbStripMeta);
+        fbStripOtp = new TextView(this);
+        fbStripOtp.setTextSize(11);
+        fbStripOtp.setTextColor(BLUE_DARK);
+        fbStripOtp.setTypeface(null, android.graphics.Typeface.BOLD);
+        fbStripOtp.setPadding(0, dp(2), 0, 0);
+        fbStripOtp.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                Slot s = fbStripSlot();
+                if (s != null && s.otp.length() > 0) {
+                    copyText(s.otp, Lang.t("Code copied: ") + s.otp);
+                }
+            }
+        });
+        fbNumberStrip.addView(fbStripOtp);
+        fbStripFresh = new TextView(this);
+        fbStripFresh.setTextSize(10);
+        fbStripFresh.setTextColor(GRAY);
+        fbStripFresh.setVisibility(View.GONE);
+        fbNumberStrip.addView(fbStripFresh);
+        // 6.1.23: Details + Change moved here from the deleted
+        // Numbers card — the only two actions on a number.
+        fbStripActions = new LinearLayout(this);
+        fbStripActions.setOrientation(LinearLayout.HORIZONTAL);
+        fbStripActions.setGravity(Gravity.CENTER_HORIZONTAL);
+        fbStripActions.setPadding(0, dp(4), 0, 0);
+        tabDetailsBtn = makePillButton(Lang.t("Details"), CHIP_OFF, INK);
+        UiKit.setIcon(tabDetailsBtn, this, "list", INK, 12);
+        tabDetailsBtn.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                editTabDetails();
+            }
+        });
+        changeNumBtn = makePillButton(Lang.t("Change"), CHIP_OFF, INK);
+        UiKit.setIcon(changeNumBtn, this, "swap", INK, 12);
+        changeNumBtn.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                changeTabNumber();
+            }
+        });
+        addCompact(fbStripActions, tabDetailsBtn);
+        addCompact(fbStripActions, changeNumBtn);
+        fbNumberStrip.addView(fbStripActions);
+        col.addView(fbNumberStrip);
 
         webView = new WebView(this);
         LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(
@@ -769,9 +547,63 @@ public class MainActivity extends Activity {
         ws.setDomStorageEnabled(true);
         ws.setUseWideViewPort(true);
         ws.setLoadWithOverviewMode(true);
+        // 6.1.6: pinch-to-zoom — he tried to pinch the page smaller
+        // and nothing happened: built-in zoom was never enabled on
+        // this WebView (WebViewActivity already had it). Zoom buttons
+        // stay hidden; only the pinch gesture is on.
+        ws.setSupportZoom(true);
+        ws.setBuiltInZoomControls(true);
+        ws.setDisplayZoomControls(false);
+        webView.setVerticalScrollBarEnabled(true);
         ws.setUserAgentString(webToolsPrefs().getBoolean("web_desktop_ua", false)
                 ? DESKTOP_UA : SettingsActivity.resolveUa(this));
         webView.setWebViewClient(new WebViewClient() {
+            // 6.1.17: same scheme guard as the floating windows —
+            // intent://, fb://, tg://, mailto: links must open in
+            // the app that handles them, never loadUrl() into this
+            // WebView (that blanked the tab with an error page).
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, String u) {
+                return handleOverrideUrl(view, u);
+            }
+
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view,
+                    WebResourceRequest request) {
+                return request != null && handleOverrideUrl(view,
+                        request.getUrl() == null
+                        ? null : request.getUrl().toString());
+            }
+
+            private boolean handleOverrideUrl(WebView view, String u) {
+                if (u != null && (u.startsWith("http://")
+                        || u.startsWith("https://"))) {
+                    view.loadUrl(u);
+                    return true;
+                }
+                if (u == null || u.length() == 0) return true;
+                try {
+                    Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(u));
+                    startActivity(i);
+                } catch (Exception ignored) {
+                    try {
+                        UiKit.toast(MainActivity.this, Lang.t(
+                                "Could not open — no app handles this link"));
+                    } catch (Exception ignored2) {}
+                }
+                return true;
+            }
+
+            // 6.1.17: Facebook is an SPA — in-page navigation never
+            // fires onPageFinished, so re-apply the scroll unclamp
+            // here too, or the page re-locks and swiping does nothing.
+            @Override
+            public void doUpdateVisitedHistory(WebView view, String u,
+                                               boolean isReload) {
+                super.doUpdateVisitedHistory(view, u, isReload);
+                unclampPageScroll(view);
+            }
+
             @Override
             public void onPageFinished(WebView view, String url) {
                 setStatus(Lang.t("Facebook page ready — fill in the details yourself"));
@@ -780,6 +612,27 @@ public class MainActivity extends Activity {
                 // dedup), so a login in this tab is saved without any
                 // Save button.
                 autoSaveMainFbCookies();
+                // 6.1.6: unclamp the page scroll (see below).
+                unclampPageScroll(view);
+                // 6.1.18: after logout Facebook can land on the
+                // "content not available" page instead of login.
+                redirectDeadPageToLogin(view, url);
+            }
+
+            // 6.1.17: the Chromium renderer sometimes dies on a 4 GB
+            // phone (OOM) — recover by reloading instead of leaving
+            // a dead white tab ("the browser falls"). At most once
+            // per 10s, so a page that crashes on load cannot loop.
+            @Override
+            public boolean onRenderProcessGone(WebView view,
+                    android.webkit.RenderProcessGoneDetail detail) {
+                try {
+                    long now = System.currentTimeMillis();
+                    if (now - lastRenderReloadMs < 10000) return true;
+                    lastRenderReloadMs = now;
+                    view.reload();
+                } catch (Exception ignored) {}
+                return true;
             }
         });
         webView.setWebChromeClient(new WebChromeClient() {
@@ -805,23 +658,102 @@ public class MainActivity extends Activity {
         return col;
     }
 
-    /** Bottom tab bar, always visible on the Numbers and Facebook tabs.
-     *  Tabs 1-2 switch views here; Tabs 3-4 open their activities. */
+    /** 6.1.6 — make the Facebook page scroll and pinch freely.
+     *  Some Facebook pages (checkpoints / interstitials) lock the
+     *  document scroll with overflow:hidden and fixed heights, so a
+     *  swipe does nothing and the bottom of the page (its buttons)
+     *  is unreachable — exactly what he reported. This unclamps the
+     *  page: document + body overflow visible, height auto, and any
+     *  div that hides more content than it shows is opened up.
+     *  Runs twice (0.3s and 1.5s after load) because Facebook
+     *  re-renders after the first paint. It never touches forms,
+     *  never fills anything, never clicks anything. */
+    /** 6.1.18: same dead-page-after-logout fix as the floating
+     *  window — when the page shows "content not available" and
+     *  there is no logged-in session, go to the real login page. */
+    private void redirectDeadPageToLogin(final WebView view,
+            final String url) {
+        if (view == null || url == null) return;
+        String lu = url.toLowerCase(java.util.Locale.US);
+        if (lu.contains("/login") || lu.contains("logout.php")) return;
+        try {
+            String ck = android.webkit.CookieManager.getInstance()
+                    .getCookie(url);
+            if (ck != null && ck.contains("c_user=")) return;
+        } catch (Exception ignored) {}
+        view.evaluateJavascript(
+                "(function(){var t=(document.body&&document.body.innerText)||'';"
+                + "return (t.indexOf('هذا المحتوى غير متوفر')>=0"
+                + "||t.indexOf(\"This content isn't available\")>=0"
+                + "||t.indexOf('This content is not available')>=0)"
+                + "?1:0;})();",
+                new android.webkit.ValueCallback<String>() {
+                    @Override public void onReceiveValue(String v) {
+                        try {
+                            if (v != null && v.trim().equals("1")) {
+                                boolean desk = webToolsPrefs().getBoolean(
+                                        "web_desktop_ua", false);
+                                view.loadUrl(desk
+                                        ? "https://www.facebook.com/login/"
+                                        : "https://m.facebook.com/login/");
+                            }
+                        } catch (Exception ignored) {}
+                    }
+                });
+    }
+
+    private void unclampPageScroll(final WebView w) {
+        if (w == null) return;
+        final String js = "(function(){try{"
+                + "function setSt(el,p,v){if(el.style[p]!==v)el.style[p]=v;}"
+                + "function unclamp(){"
+                + "var d=document.documentElement,b=document.body;"
+                + "if(d){setSt(d,'height','auto');setSt(d,'overflow','visible');}"
+                + "if(b){setSt(b,'height','auto');setSt(b,'overflow','visible');}"
+                + "var els=document.querySelectorAll('div');"
+                + "for(var i=0;i<els.length;i++){var el=els[i];"
+                + "var cs=window.getComputedStyle(el);"
+                + "if(el.scrollHeight>el.clientHeight+20"
+                + "&&(cs.overflowY==='hidden'||cs.overflow==='hidden')){"
+                + "setSt(el,'overflowY','visible');setSt(el,'maxHeight','none');}}"
+                + "}"
+                + "unclamp();"
+                + "if(window.__takerUnclampObs)window.__takerUnclampObs.disconnect();"
+                + "var t=null;"
+                + "function sched(){if(t)return;"
+                + "t=setTimeout(function(){t=null;unclamp();},400);}"
+                + "window.__takerUnclampObs=new MutationObserver(function(){sched();});"
+                + "window.__takerUnclampObs.observe(document.documentElement,"
+                + "{childList:true,subtree:true,attributes:true,"
+                + "attributeFilter:['style','class']});"
+                + "}catch(e){}})();";
+        w.postDelayed(new Runnable() {
+            @Override public void run() {
+                try { w.evaluateJavascript(js, null); } catch (Exception ignored) {}
+            }
+        }, 300);
+    }
+
+    /** Bottom tab bar, always visible on the Facebook tab.
+     *  6.1.22: TWO tabs only — Facebook (the whole app lives there
+     *  now: numbers + Facebook in one screen) and Tools. The old
+     *  Numbers tab is gone: its numbers live only in the Facebook
+     *  tab, and its floating-windows grid moved to Tools. */
     private View buildTabBar() {
         LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setPadding(0, dp(8), 0, 0);
-        String[] labels = {"Numbers", "Facebook", "Agent", "Tools"};
-        tabBtns = new Button[4];
-        for (int i = 0; i < 4; i++) {
+        // 6.1.9: NO Agent tab — he still saw it and wants it gone. The
+        // Agent keeps working automatically in the background (code
+        // watching, auto-copy, daily summary) with no button and no
+        // settings inside the app UI.
+        String[] labels = {"Facebook", "Tools"};
+        tabBtns = new Button[2];
+        for (int i = 0; i < 2; i++) {
             final int idx = i;
             Button b = makePillButton(Lang.t(labels[i]), Theme.card(this), INK);
-            if (i == 1) {
+            if (i == 0) {
                 UiKit.setBrandIcon(b, this, "ic_float_facebook", 16);
-            } else if (i == 0) {
-                UiKit.setIcon(b, this, "phone", INK, 12);
-            } else if (i == 2) {
-                UiKit.setIcon(b, this, "robot", INK, 12);
             } else {
                 UiKit.setIcon(b, this, "grid", INK, 12);
             }
@@ -846,56 +778,37 @@ public class MainActivity extends Activity {
                     ? pillBg(BLUE) : UiKit.flatBg(this));
             tabBtns[i].setTextColor(sel ? 0xFFFFFFFF : INK);
             // The Facebook tab keeps its real brand icon (a PNG, not
-            // tintable); the drawn icons follow the selected state.
-            if (i == 0) {
-                UiKit.setIcon(tabBtns[i], this, "phone",
-                        sel ? 0xFFFFFFFF : INK, 12);
-            } else if (i == 2) {
-                UiKit.setIcon(tabBtns[i], this, "robot",
-                        sel ? 0xFFFFFFFF : INK, 12);
-            } else if (i == 3) {
+            // tintable); the drawn Tools icon follows the selected
+            // state (white on blue, real color on light).
+            if (i == 1) {
                 UiKit.setIcon(tabBtns[i], this, "grid",
                         sel ? 0xFFFFFFFF : INK, 12);
             }
         }
     }
 
-    /** Tab 0/1 switch views; Tab 2 opens the Automation Agent and
-     *  Tab 3 opens Tools — both return to the Numbers tab (onResume). */
+    /** Tab 0 is the Facebook tab (the only main view); Tab 1 opens
+     *  Tools and returns to Facebook (onResume). 6.1.9: no Agent
+     *  tab — the Agent runs automatically in the background with no
+     *  UI at all. 6.1.22: no Numbers tab — the numbers live only in
+     *  the Facebook tab. */
     private void showTab(int tab) {
-        if (tab == 2) {
-            returnToNumbers = true;
-            startActivity(new Intent(this, AutomationActivity.class));
-            return;
-        }
-        if (tab == 3) {
-            returnToNumbers = true;
+        if (tab == 1) {
+            returnToFacebook = true;
             startActivity(new Intent(this, ToolsActivity.class));
             return;
         }
-        currentTab = tab;
-        if (numbersView != null) {
-            numbersView.setVisibility(tab == 0 ? View.VISIBLE : View.GONE);
-        }
+        currentTab = 0;
+        // 6.1.23: no Numbers view any more — Facebook is the only view.
         if (facebookView != null) {
-            facebookView.setVisibility(tab == 1 ? View.VISIBLE : View.GONE);
+            facebookView.setVisibility(View.VISIBLE);
         }
         paintTabBar();
         // 6.1.3: the switch itself fades in (real — the view changed).
-        View shown = tab == 0 ? numbersView : facebookView;
-        if (shown != null) {
-            shown.setAlpha(0f);
-            shown.animate().alpha(1f).setDuration(180).start();
+        if (facebookView != null) {
+            facebookView.setAlpha(0f);
+            facebookView.animate().alpha(1f).setDuration(180).start();
         }
-    }
-
-    /** One row of a wrapping grid: cells share the width equally, so
-     *  the row always fits the screen — never cut off at the edge. */
-    private LinearLayout gridRow() {
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setPadding(0, 0, 0, dp(4));
-        return row;
     }
 
     private void addGridCell(LinearLayout row, View v) {
@@ -962,9 +875,91 @@ public class MainActivity extends Activity {
         if (uid == null || uid.length() == 0) return; // not logged in
         SharedPreferences p = webToolsPrefs();
         String last = p.getString("auto_cookie_last", "");
-        if (c.equals(last)) return; // unchanged — nothing new to save
-        p.edit().putString("cookie_Facebook " + uid, c)
-                .putString("auto_cookie_last", c).apply();
+        boolean cookiesChanged = !c.equals(last);
+        if (cookiesChanged) {
+            p.edit().putString("cookie_Facebook " + uid, c)
+                    .putString("auto_cookie_last", c).apply();
+            // 6.1.23 (6): ALSO save the session as a file in
+            // Downloads (one file per account) — silent, background.
+            SessionFile.exportSessionAsync(this,
+                    p.getString("name_Facebook " + uid, ""), uid, c);
+        }
+        // 6.1.17: save the account NAME with the session (his order
+        // ~09:57 CAT) — same rule as the floating window: capture it
+        // when the cookies changed, or when no name is stored yet.
+        String savedName = p.getString("name_Facebook " + uid, "");
+        if (cookiesChanged || savedName.length() == 0) {
+            captureMainFbAccountName(uid);
+        }
+    }
+
+    /** 6.1.17: read the logged-in account's display name from the
+     *  in-app Facebook page and store it under
+     *  "name_Facebook <uid>" (see FloatWindow.captureFbAccountName). */
+    private void captureMainFbAccountName(final String uid) {
+        if (webView == null) return;
+        final String js = "(function(){try{"
+                + "var name='';"
+                + "var a=document.querySelector('a[href*=\"profile.php\"] img');"
+                + "if(a&&a.alt)name=a.alt.trim();"
+                + "if(!name){var as=document.querySelectorAll('a[href*=\"profile.php\"]');"
+                + "for(var i=0;i<as.length;i++){var t=(as[i].textContent||'').trim();"
+                + "if(t&&t.length<60){name=t;break;}}}"
+                + "return name;}catch(e){return '';}})();";
+        try {
+            webView.evaluateJavascript(js,
+                    new android.webkit.ValueCallback<String>() {
+                @Override public void onReceiveValue(String value) {
+                    String n = unquoteMainJs(value);
+                    if (n == null) n = "";
+                    n = n.trim();
+                    if (n.length() == 0 || n.length() > 60) return;
+                    try {
+                        webToolsPrefs().edit()
+                                .putString("name_Facebook " + uid, n).apply();
+                        // 6.1.23 (6): re-export the session file now
+                        // the account name is known, so the file name
+                        // identifies the account (one file per UID).
+                        String cc = webToolsPrefs().getString(
+                                "cookie_Facebook " + uid, "");
+                        if (cc.length() > 0) {
+                            SessionFile.exportSessionAsync(
+                                    MainActivity.this, n, uid, cc);
+                        }
+                    } catch (Exception ignored) {}
+                }
+            });
+        } catch (Exception ignored) {}
+    }
+
+    /** Unquote a JS string as returned by evaluateJavascript. */
+    private String unquoteMainJs(String value) {
+        if (value == null || "null".equals(value)) return "";
+        if (value.length() >= 2 && value.startsWith("\"")
+                && value.endsWith("\"")) {
+            String s = value.substring(1, value.length() - 1);
+            StringBuilder out = new StringBuilder();
+            for (int i = 0; i < s.length(); i++) {
+                char c = s.charAt(i);
+                if (c == '\\' && i + 1 < s.length()) {
+                    char n = s.charAt(++i);
+                    if (n == 'n') out.append('\n');
+                    else if (n == 'r') out.append('\r');
+                    else if (n == 't') out.append('\t');
+                    else if (n == 'u' && i + 4 < s.length()) {
+                        try {
+                            out.append((char) Integer.parseInt(
+                                    s.substring(i + 1, i + 5), 16));
+                            i += 4;
+                        } catch (Exception ignored) {
+                            out.append('u');
+                        }
+                    } else out.append(n);
+                } else out.append(c);
+            }
+            return out.toString();
+        }
+        return value;
     }
 
     private void readMainFbCookies() {
@@ -1014,7 +1009,7 @@ public class MainActivity extends Activity {
         mainDesktopBtn.setBackground(on
                 ? pillBg(BLUE) : UiKit.flatBg(this));
         mainDesktopBtn.setTextColor(on ? 0xFFFFFFFF : INK);
-        UiKit.setIcon(mainDesktopBtn, this, "globe",
+        UiKit.setIcon(mainDesktopBtn, this, "monitor",
                 on ? 0xFFFFFFFF : INK, 12);
     }
 
@@ -1092,26 +1087,6 @@ public class MainActivity extends Activity {
         b.setMinimumWidth(0);
         b.setPadding(dp(6), dp(4), dp(6), dp(4));
         return b;
-    }
-
-    private void paintServices() {
-        runOnUiThread(new Runnable() {
-            @Override
-            public void run() {
-                for (int i = 0; i < 2; i++) {
-                    boolean sel = (i == chosenService);
-                    serviceBtns[i].setBackground(sel
-                            ? pillBg(BLUE) : UiKit.flatBg(MainActivity.this));
-                    serviceBtns[i].setTextColor(
-                            sel ? 0xFFFFFFFF : INK);
-                }
-                // 6.1.3: the Instagram hint belongs to Facebook only.
-                if (instagramHintView != null) {
-                    instagramHintView.setVisibility(
-                            chosenService == 0 ? View.VISIBLE : View.GONE);
-                }
-            }
-        });
     }
 
     // 6.1.0: status is a transient toast only - never a permanent
@@ -1260,208 +1235,153 @@ public class MainActivity extends Activity {
 
     // ---------- Live number slots + ONE compact card ----------
 
+    /** 6.1.19: the slot the Facebook-tab strip shows — the number
+     *  bound to Facebook first; otherwise the active slot when it
+     *  holds a number; -1 when no number exists anywhere. */
+    private int fbStripSlotIdx() {
+        for (int i = 0; i < slots.length; i++) {
+            if (slots[i].hasNumber()
+                    && "facebook".equals(slots[i].service)) return i;
+        }
+        if (activeSlot >= 0 && activeSlot < slots.length
+                && slots[activeSlot].hasNumber()) return activeSlot;
+        return -1;
+    }
+
+    private Slot fbStripSlot() {
+        int idx = fbStripSlotIdx();
+        return idx < 0 ? null : slots[idx];
+    }
+
+    /** 6.1.19/6.1.20: refresh the Facebook-tab number area from the
+     *  same slots the Numbers card reads. Called from renderSlots(),
+     *  so it stays live when a code arrives. Chips first (one small
+     *  pill per number taken — tap to switch), then the full info
+     *  lines for the shown number. */
+    private void updateFbNumberStrip() {
+        if (fbNumberStrip == null) return;
+        if (fbChipsRow != null) {
+            fbChipsRow.removeAllViews();
+            int filled = 0;
+            for (int i = 0; i < slots.length; i++) {
+                if (!slots[i].hasNumber()) continue;
+                filled++;
+                final int idx = i;
+                String num = slots[i].number;
+                // DGD-style chip: the START of the number + XXXX,
+                // so the number is recognizable at a glance.
+                String head6 = num.length() >= 6
+                        ? num.substring(0, 6) : num;
+                Button b = makePillButton(
+                        head6 + "XXXX"
+                                + (slots[i].otp.length() > 0 ? " ✓" : ""),
+                        i == activeSlot ? BLUE : CHIP_OFF,
+                        i == activeSlot ? 0xFFFFFFFF : INK);
+                b.setTextSize(10);
+                b.setPadding(dp(6), dp(4), dp(6), dp(4));
+                UiKit.setIcon(b, MainActivity.this, "hash",
+                        i == activeSlot ? 0xFFFFFFFF : INK, 12);
+                b.setOnClickListener(new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        activeSlot = idx;
+                        renderSlots();
+                    }
+                });
+                addCompact(fbChipsRow, b);
+            }
+            if (fbChipsScroll != null) {
+                fbChipsScroll.setVisibility(
+                        filled > 0 ? View.VISIBLE : View.GONE);
+            }
+        }
+        int idx = fbStripSlotIdx();
+        if (idx < 0) {
+            fbNumberStrip.setVisibility(View.GONE);
+            return;
+        }
+        Slot s = slots[idx];
+        fbNumberStrip.setVisibility(View.VISIBLE);
+        // DGD-style labeled lines: Number / Country | Operator |
+        // Status / OTP.
+        fbStripNumber.setText(Lang.t("Number: ") + "+" + s.number);
+        String line2;
+        if (s.country.length() > 0 || s.operator.length() > 0) {
+            line2 = Lang.t("Country: ") + s.country
+                    + (s.operator.length() > 0
+                            ? " | " + Lang.t("Operator: ") + s.operator
+                            : "");
+        } else {
+            String p = s.number.length() >= 5
+                    ? s.number.substring(0, 5) + "XXX" : s.number;
+            line2 = Lang.t("Range: ") + p;
+        }
+        line2 += " | " + Lang.t("Status: ")
+                + (s.status.length() > 0 ? s.status : "—");
+        fbStripMeta.setText(line2);
+        fbStripMeta.setTextColor(GRAY);
+        if (s.otp.length() > 0) {
+            fbStripOtp.setText(Lang.t("OTP: ") + s.otp);
+            fbStripOtp.setTextColor(GREEN);
+        } else {
+            fbStripOtp.setText(Lang.t("OTP: ") + "—");
+            fbStripOtp.setTextColor(BLUE_DARK);
+        }
+        // 6.1.23: fresh/used line — the status text set by
+        // runFreshCheck; shown only when the strip shows the
+        // active slot, hidden otherwise (no empty fields).
+        if (fbStripFresh != null) {
+            if (idx == activeSlot && freshStatusText.length() > 0) {
+                fbStripFresh.setText(freshStatusText);
+                fbStripFresh.setTextColor(freshStatusColor);
+                fbStripFresh.setVisibility(View.VISIBLE);
+            } else {
+                fbStripFresh.setVisibility(View.GONE);
+            }
+        }
+    }
+
     private void renderSlots() {
         runOnUiThread(new Runnable() {
             @Override
             public void run() {
-                // Tabs ARE the slots that hold a number — no empty tabs.
-                tabsRow.removeAllViews();
-                int filled = 0;
-                LinearLayout row = null;
-                int inRow = 0;
-                for (int i = 0; i < 3; i++) {
-                    if (!slots[i].hasNumber()) continue;
-                    filled++;
-                    final int idx = i;
-                    // 6.1.0: the tab says WHICH number it holds (last 4
-                    // digits), not a bare "Tab 1" - he can tell the
-                    // numbers apart at a glance.
-                    String num = slots[i].number;
-                    String last4 = num.length() >= 4
-                            ? num.substring(num.length() - 4) : num;
-                    Button b = makePillButton(
-                            "…" + last4
-                                    + (slots[i].otp.length() > 0 ? " ✓" : ""),
-                            i == activeSlot ? BLUE : CHIP_OFF,
-                            i == activeSlot ? 0xFFFFFFFF : INK);
-                    // 6.1.0: small compact tabs - 10sp, tight padding,
-                    // wrap-content in one tight strip, never full-width.
-                    b.setTextSize(10);
-                    b.setPadding(dp(6), dp(4), dp(6), dp(4));
-                    UiKit.setIcon(b, MainActivity.this, "hash",
-                            i == activeSlot ? 0xFFFFFFFF : INK, 12);
-                    b.setOnClickListener(new View.OnClickListener() {
-                        @Override
-                        public void onClick(View v) {
-                            activeSlot = idx;
-                            renderSlots();
-                        }
-                    });
-                    // 6.1.3: wrapping grid, 3 tabs per row — never a
-                    // single row that can run off the screen edge.
-                    if (row == null || inRow == 3) {
-                        row = gridRow();
-                        tabsRow.addView(row);
-                        inRow = 0;
-                    }
-                    addGridCell(row, b);
-                    inRow++;
-                }
+                // 6.1.23: the Numbers card and live-tabs section are
+                // gone — the Facebook strip IS the slots UI now.
                 // Group 5: snapshot for the Automation Agent screen.
+                int filled = countLiveSlots();
                 agentLiveNumbers = filled;
                 agentPollActive = autoPoll && hasPendingSlot();
                 agentSnapshotMs = System.currentTimeMillis();
-                tabsSection.setVisibility(filled > 0 ? View.VISIBLE : View.GONE);
-                if (clearAllBtn != null) {
-                    clearAllBtn.setVisibility(filled > 0 ? View.VISIBLE : View.GONE);
-                }
-
-                Slot s = slots[activeSlot];
-                if (s.hasNumber()) {
-                    cardNumberView.setText("+" + s.number);
-                    // ONE short detail line: service • country •
-                    // operator • status. 6.1.4: the bound service
-                    // shows first, so he sees at a glance which
-                    // account this number is for.
-                    String meta = "";
-                    if (s.service.length() > 0) {
-                        meta = "facebook".equals(s.service)
-                                ? "Facebook" : "WhatsApp";
-                    }
-                    if (s.country.length() > 0 || s.operator.length() > 0) {
-                        meta += (meta.length() > 0 ? " • " : "")
-                                + s.country
-                                + (s.operator.length() > 0
-                                        ? " • " + s.operator : "");
-                    } else {
-                        String p = s.number.length() >= 5
-                                ? s.number.substring(0, 5) + "XXX" : s.number;
-                        meta += (meta.length() > 0 ? " • " : "")
-                                + Lang.t("Range: ") + p;
-                    }
-                    String tabName = NumTools.getSlotName(MainActivity.this, activeSlot);
-                    if (tabName.length() > 0) meta += " • " + tabName;
-                    if (s.status.length() > 0) meta += " • " + s.status;
-                    cardMetaView.setText(meta);
-                    cardMetaView.setTextColor(
-                            s.otp.length() > 0 ? GREEN : GRAY);
-                    cardOtpView.setText(Lang.t("OTP: ")
-                            + (s.otp.length() > 0 ? s.otp : "—"));
-                    cardOtpView.setTextColor(
-                            s.otp.length() > 0 ? GREEN : BLUE_DARK);
-                } else {
-                    cardNumberView.setText(Lang.get(MainActivity.this, "no_number_yet"));
-                    cardMetaView.setText("");
-                    cardOtpView.setText(Lang.t("OTP: —"));
-                    cardOtpView.setTextColor(BLUE_DARK);
-                }
                 // 6.1.1: COPY NUMBER / COPY CODE / DELETE NUMBER no
                 // longer exist — the number and code copy themselves.
                 // TAB DETAILS and CHANGE NUMBER stay, enabled only
                 // when a number is present (as in 6.1.0).
+                Slot s = slots[activeSlot];
                 boolean hasNum = s.hasNumber();
-                tabDetailsBtn.setEnabled(hasNum);
-                tabDetailsBtn.setAlpha(hasNum ? 1f : 0.4f);
-                changeNumBtn.setEnabled(hasNum);
-                changeNumBtn.setAlpha(hasNum ? 1f : 0.4f);
+                if (tabDetailsBtn != null) {
+                    tabDetailsBtn.setEnabled(hasNum);
+                    tabDetailsBtn.setAlpha(hasNum ? 1f : 0.4f);
+                }
+                if (changeNumBtn != null) {
+                    changeNumBtn.setEnabled(hasNum);
+                    changeNumBtn.setAlpha(hasNum ? 1f : 0.4f);
+                }
+                // 6.1.19: keep the Facebook-tab number strip in sync
+                // with the same slots (it updates live on code arrival).
+                updateFbNumberStrip();
             }
         });
     }
 
-    /** Build range chips from the live /api/services ranges, best first.
-     *  Tapping a chip selects that range for "Get Number".
-     *  6.1.4: ONE horizontal swipeable row of SMALL chips (swipe to
-     *  see more) — the wide 3-per-row wrapping grid is gone. */
+    /** 6.1.23: the live-ranges ROW is gone with the Numbers tab —
+     *  ranges are picked automatically (strongest first). This
+     *  keeps only the selection: the strongest range becomes the
+     *  selected one when nothing is chosen yet. Called whenever
+     *  the live ranges reload. */
     private void buildChips() {
-        runOnUiThread(new Runnable() {
-            @Override
-            public void run() {
-                chipsRow.removeAllViews();
-                if (liveRanges.length == 0) {
-                    TextView t = new TextView(MainActivity.this);
-                    t.setText(Lang.t("No ranges for this service right now"));
-                    t.setTextSize(10);
-                    t.setTextColor(GRAY);
-                    chipsRow.addView(t);
-                    return;
-                }
-                // Order ranges by recent hits, best first.
-                Integer[] order = new Integer[liveRanges.length];
-                for (int i = 0; i < order.length; i++) order[i] = i;
-                for (int i = 0; i < order.length; i++) {
-                    for (int j = i + 1; j < order.length; j++) {
-                        if (liveHits[order[j]] > liveHits[order[i]]) {
-                            int tmp = order[i]; order[i] = order[j]; order[j] = tmp;
-                        }
-                    }
-                }
-                int n = Math.min(order.length, 6);
-                chipBtns = new Button[n];
-                final String[] chipPrefixes = new String[n];
-                for (int k = 0; k < n; k++) {
-                    final int ri = order[k];
-                    final String range = liveRanges[ri];
-                    final String prefix = stripX(range);
-                    chipPrefixes[k] = prefix;
-                    // 6.1.4: EVERY chip carries a flag — a known
-                    // prefix shows its country flag, an unknown one
-                    // shows a plain flag, never a network icon.
-                    // An Instagram-capable range (learned from the
-                    // message text) carries a small "IG" tag.
-                    String flag = Flags.flagForPrefix(prefix);
-                    if (flag.length() == 0) flag = "\uD83C\uDFF3";
-                    String igTag = isInstagramRange(prefix) ? " IG" : "";
-                    Button b = makePillButton(
-                            flag + " " + range + igTag,
-                            CHIP_OFF, INK);
-                    b.setTextSize(10);
-                    b.setPadding(dp(6), dp(4), dp(6), dp(4));
-                    b.setTag(prefix);
-                    LinearLayout.LayoutParams clp =
-                            new LinearLayout.LayoutParams(
-                                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                                    LinearLayout.LayoutParams.WRAP_CONTENT);
-                    clp.setMargins(0, 0, dp(4), 0);
-                    b.setLayoutParams(clp);
-                    final int kk = k;
-                    b.setOnClickListener(new View.OnClickListener() {
-                        @Override
-                        public void onClick(View v) {
-                            selectedChipPrefix = chipPrefixes[kk];
-                            paintChips();
-                            setStatus(Lang.tf("Selected range: %s", range));
-                        }
-                    });
-                    chipBtns[k] = b;
-                    chipsRow.addView(b);
-                }
-                if (selectedChipPrefix.length() == 0
-                        && strongestPrefix.length() > 0) {
-                    selectedChipPrefix = strongestPrefix;
-                }
-                paintChips();
-            }
-        });
-    }
-
-    private void paintChips() {
-        runOnUiThread(new Runnable() {
-            @Override
-            public void run() {
-                for (int k = 0; k < chipBtns.length; k++) {
-                    // The range comes from the tag: the button text
-                    // now starts with the country flag emoji (6.1.3).
-                    String prefix = (String) chipBtns[k].getTag();
-                    if (prefix == null) prefix = "";
-                    boolean sel = stripX(prefix).equals(selectedChipPrefix);
-                    chipBtns[k].setBackground(sel
-                            ? pillBg(BLUE) : pillBg(CHIP_OFF));
-                    chipBtns[k].setTextColor(
-                            sel ? 0xFFFFFFFF : INK);
-                    // The flag lives in the text; no icon is ever set.
-                }
-            }
-        });
+        if (selectedChipPrefix.length() == 0
+                && strongestPrefix.length() > 0) {
+            selectedChipPrefix = strongestPrefix;
+        }
     }
 
     /** 6.1.4: the app KNOWS Instagram ranges from the shape of the
@@ -1683,39 +1603,6 @@ public class MainActivity extends Activity {
         });
     }
 
-    /** Pull-to-refresh (6.1.3, real): a pull-down at the very top of
-     *  the Numbers tab re-fetches the live numbers from the server
-     *  (restoreLiveNumbers) and re-picks the strongest range. The
-     *  gesture never consumes the touch — scrolling still works —
-     *  and it only fires past a real pull distance at scroll top. */
-    private void attachPullToRefresh() {
-        if (numbersView == null) return;
-        numbersView.setOnTouchListener(new View.OnTouchListener() {
-            float downY = -1;
-            boolean triggered = false;
-            @Override
-            public boolean onTouch(View v, android.view.MotionEvent e) {
-                if (e.getAction() == android.view.MotionEvent.ACTION_DOWN) {
-                    downY = e.getY();
-                    triggered = false;
-                } else if (e.getAction() == android.view.MotionEvent.ACTION_MOVE) {
-                    if (downY >= 0 && !triggered
-                            && numbersView.getScrollY() == 0
-                            && e.getY() - downY > dp(120)) {
-                        triggered = true;
-                        restoreLiveNumbers();
-                        pickStrongestRange();
-                    }
-                } else if (e.getAction() == android.view.MotionEvent.ACTION_UP
-                        || e.getAction() == android.view.MotionEvent.ACTION_CANCEL) {
-                    downY = -1;
-                    triggered = false;
-                }
-                return false;
-            }
-        });
-    }
-
     private void getNumberManual() {
         if (!KeyVault.hasKey()) {
             toast(Lang.t("No API key built in — cannot get a number"));
@@ -1759,7 +1646,7 @@ public class MainActivity extends Activity {
                             + "\",\"quantity\":1}";
                     ApiClient.Result r = api.takerPost(
                             "/api/numbers/generate", body, true);
-                    if (r.code == 2946 || r.body.contains("Out of stock")) {
+                    if (r.body.contains("Out of stock")) {
                         setStatus(Lang.t("No numbers available in this range right now"));
                         return;
                     }
@@ -1788,6 +1675,13 @@ public class MainActivity extends Activity {
                     slot.service = SERVICES[chosenService];
                     AgentPrefs.bindNumber(MainActivity.this, slot.number,
                             SERVICES[chosenService]);
+                    // 6.1.22: preparing the signup data is the AGENT's
+                    // job — no Presets window any more. The Agent
+                    // prepares a fresh preset for THIS number's
+                    // country at once, so Fill is ready when he
+                    // opens the signup form.
+                    AgentPreset.prepareForCountry(MainActivity.this,
+                            slot.country);
                     AgentLog.append(MainActivity.this,
                             Lang.t("Number +") + slot.number + " "
                             + Lang.t("bound to ")
@@ -1823,20 +1717,12 @@ public class MainActivity extends Activity {
      *  dropped. Safe to call from a background thread. */
     private void runFreshCheck(final String number) {
         if (number == null || number.length() == 0) return;
-        runOnUiThread(new Runnable() {
-            @Override
-            public void run() {
-                if (cardFreshView != null) {
-                    cardFreshView.setText(Lang.tf("Fresh/Used: %s",
-                            Lang.get(MainActivity.this, "check_checking")));
-                    cardFreshView.setTextColor(GRAY);
-                }
-            }
-        });
+        freshStatusText = Lang.tf("Fresh/Used: %s",
+                Lang.get(MainActivity.this, "check_checking"));
+        freshStatusColor = GRAY;
         FreshCheck.check(this, number, new FreshCheck.Callback() {
             @Override
             public void onResult(int verdict) {
-                if (cardFreshView == null) return;
                 if (activeSlot < 0 || activeSlot >= slots.length) return;
                 if (!number.equals(slots[activeSlot].number)) return;
                 String word;
@@ -1851,8 +1737,11 @@ public class MainActivity extends Activity {
                     word = Lang.get(MainActivity.this, "check_cannot");
                     color = GRAY;
                 }
-                cardFreshView.setText(Lang.tf("Fresh/Used: %s", word));
-                cardFreshView.setTextColor(color);
+                freshStatusText = Lang.tf("Fresh/Used: %s", word);
+                freshStatusColor = color;
+                runOnUiThread(new Runnable() {
+                    @Override public void run() { updateFbNumberStrip(); }
+                });
             }
         });
     }
@@ -2072,15 +1961,15 @@ public class MainActivity extends Activity {
                 slot.status = Lang.t("Code arrived ✓");
                 activeSlot = slotIdx;
                 renderSlots();
-                // 6.1.3: the live card pulses once — real, a code
+                // 6.1.3: the strip pulses once — real, a code
                 // actually arrived (never decorative motion).
-                if (liveCardView != null) {
-                    liveCardView.animate().scaleX(1.03f).scaleY(1.03f)
+                if (fbNumberStrip != null) {
+                    fbNumberStrip.animate().scaleX(1.03f).scaleY(1.03f)
                             .setDuration(140)
                             .withEndAction(new Runnable() {
                                 @Override
                                 public void run() {
-                                    liveCardView.animate().scaleX(1f).scaleY(1f)
+                                    fbNumberStrip.animate().scaleX(1f).scaleY(1f)
                                             .setDuration(160).start();
                                 }
                             }).start();
@@ -2178,54 +2067,6 @@ public class MainActivity extends Activity {
 
     /** Delete every slot number, one by one, using the same delete
      *  API flow as deleteNumber() (resolve id, POST /api/numbers/delete). */
-    private void clearAllTabs() {
-        bg().execute(new Runnable() {
-            @Override
-            public void run() {
-                for (int i = 0; i < 3; i++) {
-                    final Slot slot = slots[i];
-                    if (!slot.hasNumber()) continue;
-                    try {
-                        String id = slot.numberId;
-                        if (id.length() == 0) {
-                            ApiClient.Result rl = api.takerGet("/api/numbers/list", true);
-                            if (rl.code == 200) {
-                                JSONObject j = new JSONObject(rl.body);
-                                JSONArray arr = j.optJSONArray("numbers");
-                                if (arr != null) {
-                                    for (int k = 0; k < arr.length(); k++) {
-                                        JSONObject o = arr.optJSONObject(k);
-                                        if (o != null && slot.number.equals(o.optString("number", ""))) {
-                                            id = String.valueOf(o.optInt("id", 0));
-                                            break;
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        if (id.length() == 0 || "0".equals(id)) continue;
-                        ApiClient.Result r = api.takerPost("/api/numbers/delete",
-                                "{\"number_id\":" + id + "}", true);
-                        if (r.code == 200) {
-                            slot.number = "";
-                            slot.numberId = "";
-                            slot.country = "";
-                            slot.operator = "";
-                            slot.otp = "";
-                            slot.status = "";
-                        }
-                    } catch (Exception ignored) {}
-                }
-                activeSlot = 0;
-                for (int i = 0; i < 3; i++) {
-                    if (slots[i].hasNumber()) { activeSlot = i; break; }
-                }
-                setStatus(Lang.t("All tabs cleared"));
-                renderSlots();
-            }
-        });
-    }
-
     /** Edit the active tab's saved name + password (local only, kept
      *  in prefs per slot index). Plain framework dialog, no new libs. */
     private void editTabDetails() {
