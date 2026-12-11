@@ -59,13 +59,26 @@ public final class Icons {
      *  signature color (professional, like the real brand PNGs).
      *  UiKit.setIcon maps the theme INK to this color; pure white
      *  (selected / blue buttons) and explicit colors pass through
-     *  unchanged. */
+     *  unchanged.
+     *  6.1.24 — NO gray/slate icons left anywhere (his order
+     *  2026-12-11: "اي حاجة اي اقونه ملونه وحقيقيه" — every icon
+     *  colored and real, no exceptions): the old slate group
+     *  (back/gear/menu/grid/copy/lock) and the dark-slate console
+     *  each got a vivid signature color. */
     public static int realColor(String kind) {
-        if (kind == null) return 0xFF64748B;
-        if ("gear".equals(kind) || "back".equals(kind)
-                || "menu".equals(kind) || "grid".equals(kind)
-                || "copy".equals(kind) || "lock".equals(kind)) {
-            return 0xFF64748B; // slate
+        if (kind == null) return 0xFF2563EB;
+        if ("back".equals(kind)) {
+            return 0xFF2563EB; // blue
+        } else if ("gear".equals(kind)) {
+            return 0xFF7C3AED; // violet
+        } else if ("menu".equals(kind)) {
+            return 0xFFDB2777; // pink
+        } else if ("grid".equals(kind)) {
+            return 0xFF0D9488; // teal
+        } else if ("copy".equals(kind)) {
+            return 0xFF0EA5E9; // sky
+        } else if ("lock".equals(kind)) {
+            return 0xFFDC2626; // red
         } else if ("eye".equals(kind) || "watch".equals(kind)
                 || "refresh".equals(kind) || "globe".equals(kind)
                 || "download".equals(kind) || "upload".equals(kind)
@@ -102,13 +115,13 @@ public final class Icons {
         } else if ("user".equals(kind)) {
             return 0xFF0891B2; // cyan
         } else if ("console".equals(kind)) {
-            return 0xFF334155; // dark slate
+            return 0xFF4F46E5; // indigo
         } else if ("calendar".equals(kind) || "theme".equals(kind)) {
             return 0xFFDB2777; // pink
         } else if ("star".equals(kind)) {
             return 0xFFF59E0B; // amber star
         }
-        return 0xFF64748B; // slate default
+        return 0xFF2563EB; // blue default — never gray
     }
 
     private static float u(int s) {
@@ -347,11 +360,25 @@ public final class Icons {
             circle(c, 50, 54, 14, p, u);
             dot(c, 50, 54, 4, p, u);
         } else if ("cookie".equals(kind)) {
-            circle(c, 50, 50, 34, p, u);
-            dot(c, 38, 42, 3.5f, p, u);
-            dot(c, 58, 36, 3, p, u);
-            dot(c, 62, 60, 3.5f, p, u);
-            dot(c, 40, 62, 3, p, u);
+            // 6.1.24: a REAL cookie — filled golden-brown body with
+            // darker chocolate chips. The old outline circle + dots
+            // read as a plain circle at 11dp.
+            Paint f = new Paint(p);
+            f.setStyle(Paint.Style.FILL);
+            c.drawCircle(50 * u, 50 * u, 34 * u, f);
+            int col = p.getColor();
+            int dark = android.graphics.Color.rgb(
+                    (int) (android.graphics.Color.red(col) * 0.55),
+                    (int) (android.graphics.Color.green(col) * 0.55),
+                    (int) (android.graphics.Color.blue(col) * 0.55));
+            Paint d = new Paint(p);
+            d.setStyle(Paint.Style.FILL);
+            d.setColor(dark);
+            c.drawCircle(38 * u, 42 * u, 4 * u, d);
+            c.drawCircle(58 * u, 36 * u, 3.5f * u, d);
+            c.drawCircle(62 * u, 60 * u, 4 * u, d);
+            c.drawCircle(40 * u, 62 * u, 3.5f * u, d);
+            c.drawCircle(52 * u, 52 * u, 3 * u, d);
         } else if ("link".equals(kind)) {
             rrect(c, 12, 38, 56, 62, 10, p, u);
             rrect(c, 44, 38, 88, 62, 10, p, u);
