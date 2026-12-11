@@ -7,6 +7,7 @@ import android.graphics.Bitmap;
 import android.graphics.PixelFormat;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
 import android.os.Build;
 import android.util.DisplayMetrics;
 import android.view.Gravity;
@@ -105,6 +106,12 @@ public class FloatWindow {
     private String defaultUa;
     private boolean desktopOn;
     private Button desktopBtn;
+    // 6.1.17: double-tap maximize — the normal geometry is kept so
+    // the window comes back to its saved size.
+    private boolean maximized = false;
+    private int normX, normY, normW, normH;
+    // 6.1.17: renderer-crash recovery — at most one reload per 10s.
+    private long lastRenderReloadMs = 0;
 
     // 6.1.4 auto-TOTP throttle: the code is copied at most once per
     // 30s step, so a reloaded challenge page never spams the clipboard.
@@ -187,6 +194,15 @@ public class FloatWindow {
         if ("WhatsApp".equals(title)) return "ic_float_whatsapp";
         if ("Instagram".equals(title)) return "ic_float_instagram";
         if ("Gmail".equals(title)) return "ic_float_gmail";
+        // 6.1.16: temp-mail sites are REAL floating windows again
+        // (like Facebook/WhatsApp/Instagram), plus Telegram Web and
+        // TikTok (his order 2026-12-10 ~09:28 CAT).
+        if ("RingBeta".equals(title)) return "ic_float_ringbeta";
+        if ("GuerrillaMail".equals(title)) return "ic_float_guerrillamail";
+        if ("Yopmail".equals(title)) return "ic_float_yopmail";
+        if ("MailDrop".equals(title)) return "ic_float_maildrop";
+        if ("Telegram".equals(title)) return "ic_float_telegram";
+        if ("TikTok".equals(title)) return "ic_float_tiktok";
         return null;
     }
 
@@ -213,10 +229,21 @@ public class FloatWindow {
     private void saveState() {
         SharedPreferences.Editor e = prefs().edit();
         if (params != null) {
-            e.putInt(key + "_x", params.x);
-            e.putInt(key + "_y", params.y);
-            e.putInt(key + "_w", params.width);
-            e.putInt(key + "_h", params.height);
+            if (maximized) {
+                // 6.1.17: while maximized, keep saving the NORMAL
+                // geometry — otherwise the full-screen size would
+                // overwrite it and there would be nothing to come
+                // back to.
+                e.putInt(key + "_x", normX);
+                e.putInt(key + "_y", normY);
+                e.putInt(key + "_w", normW);
+                e.putInt(key + "_h", normH);
+            } else {
+                e.putInt(key + "_x", params.x);
+                e.putInt(key + "_y", params.y);
+                e.putInt(key + "_w", params.width);
+                e.putInt(key + "_h", params.height);
+            }
         }
         if (bubbleParams != null) {
             e.putInt(key + "_bx", bubbleParams.x);
@@ -279,6 +306,15 @@ public class FloatWindow {
         params.x = x;
         params.y = y;
 
+        // 6.1.17: reopen maximized when it was left maximized — the
+        // normal size stays saved in the prefs for the way back.
+        maximized = p.getBoolean(key + "_max", false);
+        if (maximized) {
+            normX = x; normY = y; normW = w; normH = h;
+            params.x = 0; params.y = 0;
+            params.width = screenW; params.height = screenH;
+        }
+
         // ---- Rounded white window (light modern look). ----
         root = new LinearLayout(ctx);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -337,32 +373,7 @@ public class FloatWindow {
         });
         header.addView(closeBtn);
 
-        header.setOnTouchListener(new View.OnTouchListener() {
-            private int startX, startY;
-            private float startTouchX, startTouchY;
-
-            @Override
-            public boolean onTouch(View v, MotionEvent e) {
-                switch (e.getAction()) {
-                    case MotionEvent.ACTION_DOWN:
-                        startX = params.x;
-                        startY = params.y;
-                        startTouchX = e.getRawX();
-                        startTouchY = e.getRawY();
-                        return true;
-                    case MotionEvent.ACTION_MOVE:
-                        params.x = startX + (int) (e.getRawX() - startTouchX);
-                        params.y = startY + (int) (e.getRawY() - startTouchY);
-                        safeUpdate(root, params);
-                        return true;
-                    case MotionEvent.ACTION_UP:
-                        saveState();
-                        return true;
-                    default:
-                        return false;
-                }
-            }
-        });
+        header.setOnTouchListener(dragListener());
         root.addView(header);
 
         // ---- Tools toolbar (6.1.1, redesigned 6.1.4): small narrow
@@ -381,6 +392,34 @@ public class FloatWindow {
                 "WhatsApp".equals(title));
         java.util.ArrayList<Button> toolBtns =
                 new java.util.ArrayList<Button>();
+        // 6.1.4: BACKUP Fill button — EVERY floating window gets it.
+        // Press it yourself and it fills your saved Signup Preset
+        // into the open signup form (never OTP codes, never login
+        // forms, never clicks submit). It never runs on its own.
+        // 6.1.22: Fill is FIRST in the row so he sees it without
+        // swiping — it was last and hidden off-screen, which is why
+        // he thought the button was never made.
+        toolBtns.add(toolBtn(Lang.t("Fill"), "edit",
+                new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        PresetFiller.fillOnUserPress(ctx, webView);
+                    }
+                }));
+        // 6.1.23 (1): Back — in EVERY floating window, right after
+        // Fill. Goes back in this window's WebView history, only
+        // when there is somewhere to go back to (canGoBack). This
+        // is the fix for getting stuck on Facebook's identity
+        // checkpoint screen with no way back.
+        toolBtns.add(toolBtn(Lang.t("Back"), "back",
+                new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        try {
+                            if (webView != null && webView.canGoBack()) {
+                                webView.goBack();
+                            }
+                        } catch (Exception ignored) {}
+                    }
+                }));
         if ("Facebook".equals(title)) {
             toolBtns.add(toolBtn("cookies", "cookie",
                     new View.OnClickListener() {
@@ -390,7 +429,7 @@ public class FloatWindow {
                     new View.OnClickListener() {
                         @Override public void onClick(View v) { copyFbUid(); }
                     }));
-            desktopBtn = toolBtn("PC", "globe",
+            desktopBtn = toolBtn("PC", "monitor",
                     new View.OnClickListener() {
                         @Override public void onClick(View v) { toggleDesktop(); }
                     });
@@ -409,7 +448,7 @@ public class FloatWindow {
                     new View.OnClickListener() {
                         @Override public void onClick(View v) { reloadWindow(); }
                     }));
-            desktopBtn = toolBtn("PC", "globe",
+            desktopBtn = toolBtn("PC", "monitor",
                     new View.OnClickListener() {
                         @Override public void onClick(View v) { toggleDesktop(); }
                     });
@@ -423,16 +462,6 @@ public class FloatWindow {
                         }));
             }
         }
-        // 6.1.4: BACKUP Fill button — EVERY floating window gets it.
-        // Press it yourself and it fills your saved Signup Preset
-        // into the open signup form (never OTP codes, never login
-        // forms, never clicks submit). It never runs on its own.
-        toolBtns.add(toolBtn(Lang.t("Fill"), "edit",
-                new View.OnClickListener() {
-                    @Override public void onClick(View v) {
-                        PresetFiller.fillOnUserPress(ctx, webView);
-                    }
-                }));
         paintDesktopBtn();
         LinearLayout toolsRow = new LinearLayout(ctx);
         toolsRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -442,6 +471,10 @@ public class FloatWindow {
         for (int i = 0; i < toolBtns.size(); i++) {
             toolsRow.addView(toolBtns.get(i));
         }
+        // 6.1.17: the tools row drags the window too — the header is
+        // crowded with buttons, so the gaps between the tool buttons
+        // are a second place to grab it.
+        toolsRow.setOnTouchListener(dragListener());
         root.addView(toolsRow);
 
         // ---- Loading indicator: visible while the page loads, so the
@@ -462,17 +495,75 @@ public class FloatWindow {
         WebSettings s = webView.getSettings();
         defaultUa = s.getUserAgentString();
         if (desktopOn) s.setUserAgentString(DESKTOP_UA);
+        // 6.1.17: desktop mode renders the page at full desktop
+        // width, zoomed out to fit (see toggleDesktop). Wide
+        // viewport stays on in mobile mode too, like the in-app
+        // Facebook tab — without it a desktop layout lays out
+        // wrong and the page feels stuck.
+        s.setUseWideViewPort(true);
+        s.setLoadWithOverviewMode(true);
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         s.setDatabaseEnabled(true);
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
         s.setMediaPlaybackRequiresUserGesture(false);
+        // 6.1.6: pinch-to-zoom + visible scrollbar — same fix as the
+        // in-app Facebook tab: the page must shrink and scroll freely.
+        s.setSupportZoom(true);
+        s.setBuiltInZoomControls(true);
+        s.setDisplayZoomControls(false);
+        webView.setVerticalScrollBarEnabled(true);
         webView.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, String u) {
-                view.loadUrl(u);
+                return handleOverrideUrl(view, u);
+            }
+
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view,
+                    WebResourceRequest request) {
+                return request != null && handleOverrideUrl(view,
+                        request.getUrl() == null
+                        ? null : request.getUrl().toString());
+            }
+
+            // 6.1.17: desktop sites serve intent://, fb://, tg://,
+            // mailto: links — a WebView cannot load those, and the
+            // old code called loadUrl() on them anyway, which fired
+            // ERR_UNKNOWN_URL_SCHEME and blanked the WHOLE page with
+            // "Could not load the page". Only http/https stay in the
+            // window; anything else opens in the app that handles it
+            // (never crashes, never calls loadUrl on it).
+            private boolean handleOverrideUrl(WebView view, String u) {
+                if (u != null && (u.startsWith("http://")
+                        || u.startsWith("https://"))) {
+                    view.loadUrl(u);
+                    return true;
+                }
+                if (u == null || u.length() == 0) return true;
+                try {
+                    Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(u));
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    ctx.startActivity(i);
+                } catch (Exception ignored) {
+                    try {
+                        UiKit.toast(ctx, Lang.t(
+                                "Could not open — no app handles this link"));
+                    } catch (Exception ignored2) {}
+                }
                 return true;
+            }
+
+            // 6.1.17: in-page navigation (SPA — e.g. Facebook
+            // Settings) never fires onPageFinished, so re-apply the
+            // scroll unclamp here too, or the page re-locks and a
+            // swipe down does nothing.
+            @Override
+            public void doUpdateVisitedHistory(WebView view, String u,
+                                               boolean isReload) {
+                super.doUpdateVisitedHistory(view, u, isReload);
+                unclampPageScroll();
             }
 
             @Override
@@ -512,13 +603,23 @@ public class FloatWindow {
                 if ("Facebook".equals(title) && u != null) {
                     autoSaveFbCookies();
                     autoTotpIfChallenge(u);
+                    redirectDeadPageToLogin(view, u);
                 }
+                // 6.1.6: unclamp the page scroll (same fix as the
+                // in-app Facebook tab) — some Facebook pages lock
+                // scrolling with overflow:hidden, so a swipe does
+                // nothing and the bottom of the page is unreachable.
+                unclampPageScroll();
             }
 
             // API < 23: main-frame errors only.
+            // 6.1.17: an unknown scheme (intent://, fb://, ...) must
+            // never blank the page — the link is handled in
+            // shouldOverrideUrlLoading instead.
             @Override
             public void onReceivedError(WebView view, int errorCode,
                                         String description, String failingUrl) {
+                if (errorCode == WebViewClient.ERROR_UNSUPPORTED_SCHEME) return;
                 showError();
             }
 
@@ -528,9 +629,30 @@ public class FloatWindow {
             public void onReceivedError(WebView view,
                                         WebResourceRequest request,
                                         WebResourceError error) {
+                if (error != null
+                        && error.getErrorCode()
+                                == WebViewClient.ERROR_UNSUPPORTED_SCHEME) return;
                 if (request != null && request.isForMainFrame()) {
                     showError();
                 }
+            }
+
+            // 6.1.17: the Chromium renderer sometimes dies on a 4 GB
+            // phone (OOM) — without this the window goes dead white
+            // ("the browser falls") and he has to close it. Recover
+            // by reloading the page instead; the URL and login
+            // survive (cookies are kept). At most once per 10s, so a
+            // page that crashes on load cannot loop forever.
+            @Override
+            public boolean onRenderProcessGone(WebView view,
+                    android.webkit.RenderProcessGoneDetail detail) {
+                try {
+                    long now = System.currentTimeMillis();
+                    if (now - lastRenderReloadMs < 10000) return true;
+                    lastRenderReloadMs = now;
+                    view.reload();
+                } catch (Exception ignored) {}
+                return true;
             }
         });
         webView.setWebChromeClient(new WebChromeClient() {
@@ -559,6 +681,7 @@ public class FloatWindow {
         // Overlay windows can leave WebView content blank on some
         // devices without a hardware layer.
         webView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+
         loadStart();
         root.addView(webView, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -602,16 +725,19 @@ public class FloatWindow {
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.MATCH_PARENT, 1f));
 
-        // ---- Resize handle (bottom-right corner) ----
+        // ---- Resize handle (bottom bar, 6.1.17: visible grip) ----
+        // The whole bottom bar resizes the window — the centered grip
+        // shows where to grab it (the old tiny corner mark was easy
+        // to miss).
         TextView resize = new TextView(ctx);
-        resize.setText("\u25E2");
+        resize.setText("\u2014\u2014\u2014");
         resize.setTextColor(FAINT);
-        resize.setTextSize(14);
-        resize.setGravity(Gravity.END | Gravity.BOTTOM);
+        resize.setTextSize(12);
+        resize.setGravity(Gravity.CENTER);
         resize.setBackgroundColor(WHITE);
-        resize.setPadding(0, 0, dp(6), dp(2));
+        resize.setPadding(0, 0, 0, dp(2));
         resize.setLayoutParams(new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(24)));
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(28)));
         resize.setOnTouchListener(new View.OnTouchListener() {
             private int startW, startH;
             private float startTouchX, startTouchY;
@@ -652,6 +778,48 @@ public class FloatWindow {
         }
     }
 
+    /** 6.1.6 — make the page scroll and pinch freely (same fix as
+     *  MainActivity.unclampPageScroll): some Facebook pages lock
+     *  the document scroll with overflow:hidden and fixed heights.
+     *  6.1.17: the old version ran the fix twice after load — but
+     *  desktop pages (React apps) re-render and re-lock the scroll
+     *  afterwards, so a swipe down did nothing and the settings at
+     *  the bottom stayed unreachable. Now a MutationObserver
+     *  re-applies the fix (debounced) on every DOM change, so the
+     *  page keeps scrolling freely. Never touches forms, never
+     *  fills or clicks. */
+    private void unclampPageScroll() {
+        if (webView == null) return;
+        final String js = "(function(){try{"
+                + "function setSt(el,p,v){if(el.style[p]!==v)el.style[p]=v;}"
+                + "function unclamp(){"
+                + "var d=document.documentElement,b=document.body;"
+                + "if(d){setSt(d,'height','auto');setSt(d,'overflow','visible');}"
+                + "if(b){setSt(b,'height','auto');setSt(b,'overflow','visible');}"
+                + "var els=document.querySelectorAll('div');"
+                + "for(var i=0;i<els.length;i++){var el=els[i];"
+                + "var cs=window.getComputedStyle(el);"
+                + "if(el.scrollHeight>el.clientHeight+20"
+                + "&&(cs.overflowY==='hidden'||cs.overflow==='hidden')){"
+                + "setSt(el,'overflowY','visible');setSt(el,'maxHeight','none');}}"
+                + "}"
+                + "unclamp();"
+                + "if(window.__takerUnclampObs)window.__takerUnclampObs.disconnect();"
+                + "var t=null;"
+                + "function sched(){if(t)return;"
+                + "t=setTimeout(function(){t=null;unclamp();},400);}"
+                + "window.__takerUnclampObs=new MutationObserver(function(){sched();});"
+                + "window.__takerUnclampObs.observe(document.documentElement,"
+                + "{childList:true,subtree:true,attributes:true,"
+                + "attributeFilter:['style','class']});"
+                + "}catch(e){}})();";
+        webView.postDelayed(new Runnable() {
+            @Override public void run() {
+                try { webView.evaluateJavascript(js, null); } catch (Exception ignored) {}
+            }
+        }, 300);
+    }
+
     /** One small narrow tool button for the in-window toolbar:
      *  small real icon beside the short name (6.1.4). */
     private Button toolBtn(String label, String iconKind,
@@ -675,15 +843,163 @@ public class FloatWindow {
         webView.reload();
     }
 
+    /** 6.1.17 — one drag handler for the header AND the tools row
+     *  (more places to grab = more flexibility). Drag moves the
+     *  window; a quick double-tap on it toggles maximize (full
+     *  screen) and back — the professional window behaviour he
+     *  asked for. A real drag never counts as a tap. */
+    private View.OnTouchListener dragListener() {
+        return new View.OnTouchListener() {
+            private int startX, startY;
+            private float startTouchX, startTouchY;
+            private boolean moved;
+            private long lastTapMs;
+
+            @Override
+            public boolean onTouch(View v, MotionEvent e) {
+                switch (e.getAction()) {
+                    case MotionEvent.ACTION_DOWN:
+                        startX = params.x;
+                        startY = params.y;
+                        startTouchX = e.getRawX();
+                        startTouchY = e.getRawY();
+                        moved = false;
+                        return true;
+                    case MotionEvent.ACTION_MOVE:
+                        int dx = (int) (e.getRawX() - startTouchX);
+                        int dy = (int) (e.getRawY() - startTouchY);
+                        if (Math.abs(dx) > dp(10)
+                                || Math.abs(dy) > dp(10)) moved = true;
+                        params.x = startX + dx;
+                        params.y = startY + dy;
+                        safeUpdate(root, params);
+                        return true;
+                    case MotionEvent.ACTION_UP:
+                        if (!moved) {
+                            long now = System.currentTimeMillis();
+                            if (now - lastTapMs < 350) {
+                                lastTapMs = 0;
+                                toggleMaximize();
+                            } else {
+                                lastTapMs = now;
+                            }
+                        } else {
+                            saveState();
+                        }
+                        return true;
+                    default:
+                        return false;
+                }
+            }
+        };
+    }
+
+    /** 6.1.17: double-tap the header (or tools row) to go full
+     *  screen, double-tap again to come back to the saved size. */
+    private void toggleMaximize() {
+        if (root == null) return;
+        if (!maximized) {
+            normX = params.x; normY = params.y;
+            normW = params.width; normH = params.height;
+            params.x = 0; params.y = 0;
+            params.width = screenW; params.height = screenH;
+            maximized = true;
+        } else {
+            params.x = normX; params.y = normY;
+            params.width = normW; params.height = normH;
+            maximized = false;
+        }
+        safeUpdate(root, params);
+        prefs().edit().putBoolean(key + "_max", maximized).apply();
+    }
+
+    /** 6.1.18: after logout Facebook sometimes lands on the
+     *  "content not available" page instead of the login page
+     *  (the logout redirect keeps the old page URL, which needs a
+     *  login to view). When the page shows that error AND there is
+     *  no logged-in session, send him to the real login page
+     *  instead of leaving a dead page. Only for Facebook, never
+     *  while logged in (a deleted post shows the same text). */
+    private void redirectDeadPageToLogin(final WebView view,
+            final String url) {
+        if (!"Facebook".equals(title) || view == null || url == null) return;
+        String lu = url.toLowerCase(java.util.Locale.US);
+        if (lu.contains("/login") || lu.contains("logout.php")) return;
+        try {
+            String ck = android.webkit.CookieManager.getInstance()
+                    .getCookie(url);
+            if (ck != null && ck.contains("c_user=")) return;
+        } catch (Exception ignored) {}
+        view.evaluateJavascript(
+                "(function(){var t=(document.body&&document.body.innerText)||'';"
+                + "return (t.indexOf('هذا المحتوى غير متوفر')>=0"
+                + "||t.indexOf(\"This content isn't available\")>=0"
+                + "||t.indexOf('This content is not available')>=0)"
+                + "?1:0;})();",
+                new android.webkit.ValueCallback<String>() {
+                    @Override public void onReceiveValue(String v) {
+                        try {
+                            if (v != null && v.trim().equals("1")) {
+                                view.loadUrl(desktopOn
+                                        ? "https://www.facebook.com/login/"
+                                        : "https://m.facebook.com/login/");
+                            }
+                        } catch (Exception ignored) {}
+                    }
+                });
+    }
+
     private void toggleDesktop() {
         desktopOn = !desktopOn;
         prefs().edit().putBoolean(key + "_desktop", desktopOn).apply();
         if (webView != null) {
-            webView.getSettings().setUserAgentString(
-                    desktopOn ? DESKTOP_UA : defaultUa);
-            webView.reload();
+            WebSettings s = webView.getSettings();
+            s.setUserAgentString(desktopOn ? DESKTOP_UA : defaultUa);
+            // 6.1.17: a desktop page is wider than the window —
+            // render it at full width and zoom out to fit, so it
+            // scrolls freely instead of sticking. Wide viewport
+            // stays on in mobile mode too (see the init above).
+            s.setUseWideViewPort(true);
+            s.setLoadWithOverviewMode(true);
+            String cur = null;
+            try { cur = webView.getUrl(); } catch (Exception ignored) {}
+            if (cur == null || cur.length() == 0) cur = url;
+            // 6.1.17: LOAD the desktop version — a bare reload()
+            // re-requests the mobile URL with a desktop UA, and
+            // Facebook/Gmail answer with an "invalid link" page.
+            webView.loadUrl(desktopUrlFor(cur, desktopOn));
         }
         paintDesktopBtn();
+    }
+
+    /** 6.1.17: rewrite the known mobile hosts to their desktop form
+     *  (and back) when desktop mode toggles. Other sites keep their
+     *  current URL — only the UA changes for them. */
+    private String desktopUrlFor(String u, boolean desktop) {
+        if (u == null || u.length() == 0) return url;
+        try {
+            if (desktop) {
+                if (u.contains("://m.facebook.com")) {
+                    return u.replace("://m.facebook.com",
+                            "://www.facebook.com");
+                }
+                if (u.contains("mail.google.com/mail/mu/mp/")) {
+                    return "https://mail.google.com/mail/u/0/#inbox";
+                }
+                return u;
+            } else {
+                if (u.contains("://www.facebook.com")) {
+                    return u.replace("://www.facebook.com",
+                            "://m.facebook.com");
+                }
+                if (u.contains("mail.google.com/mail/u/")) {
+                    return "https://mail.google.com/mail/mu/mp/11/";
+                }
+                return u;
+            }
+        } catch (Exception ignored) {
+            return u;
+        }
     }
 
     private void paintDesktopBtn() {
@@ -695,7 +1011,7 @@ public class FloatWindow {
                 ? UiKit.pillBg(ctx, UiKit.BLUE)
                 : UiKit.pillBg(ctx, Theme.chipOff(ctx)));
         desktopBtn.setTextColor(desktopOn ? 0xFFFFFFFF : INK);
-        UiKit.setIcon(desktopBtn, ctx, "globe",
+        UiKit.setIcon(desktopBtn, ctx, "monitor",
                 desktopOn ? 0xFFFFFFFF : INK, 11);
     }
 
@@ -732,9 +1048,100 @@ public class FloatWindow {
         SharedPreferences p = ctx.getSharedPreferences(
                 TOOLS_PREFS, Context.MODE_PRIVATE);
         String last = p.getString("auto_cookie_last", "");
-        if (c.equals(last)) return; // unchanged — nothing new to save
-        p.edit().putString("cookie_Facebook " + uid, c)
-                .putString("auto_cookie_last", c).apply();
+        boolean cookiesChanged = !c.equals(last);
+        if (cookiesChanged) {
+            p.edit().putString("cookie_Facebook " + uid, c)
+                    .putString("auto_cookie_last", c).apply();
+            // 6.1.23 (6): ALSO save the session as a file in
+            // Downloads (one file per account) — silent, background.
+            SessionFile.exportSessionAsync(ctx,
+                    p.getString("name_Facebook " + uid, ""), uid, c);
+        }
+        // 6.1.17: save the account NAME with the session (his order
+        // ~09:57 CAT) — capture it when the cookies changed, or when
+        // no name is stored yet for this uid (backfill for sessions
+        // saved before this feature, which only showed a bare number).
+        String savedName = p.getString("name_Facebook " + uid, "");
+        if (cookiesChanged || savedName.length() == 0) {
+            captureFbAccountName(uid);
+        }
+    }
+
+    /** 6.1.17: read the logged-in account's display name from the
+     *  Facebook page (profile picture alt / profile link text) and
+     *  store it under "name_Facebook <uid>", so Facebook Tools shows
+     *  the NAME instead of a bare number. Runs on the UI thread;
+     *  never blocks the cookie save — the cookies are stored first
+     *  and the name follows when the page answers. */
+    private void captureFbAccountName(final String uid) {
+        if (webView == null) return;
+        final String js = "(function(){try{"
+                + "var name='';"
+                + "var a=document.querySelector('a[href*=\"profile.php\"] img');"
+                + "if(a&&a.alt)name=a.alt.trim();"
+                + "if(!name){var as=document.querySelectorAll('a[href*=\"profile.php\"]');"
+                + "for(var i=0;i<as.length;i++){var t=(as[i].textContent||'').trim();"
+                + "if(t&&t.length<60){name=t;break;}}}"
+                + "return name;}catch(e){return '';}})();";
+        try {
+            webView.evaluateJavascript(js,
+                    new android.webkit.ValueCallback<String>() {
+                @Override public void onReceiveValue(String value) {
+                    String n = unquoteJs(value);
+                    if (n == null) n = "";
+                    n = n.trim();
+                    if (n.length() == 0 || n.length() > 60) return;
+                    try {
+                        ctx.getSharedPreferences(TOOLS_PREFS,
+                                Context.MODE_PRIVATE)
+                                .edit().putString("name_Facebook " + uid, n)
+                                .apply();
+                        // 6.1.23 (6): re-export the session file now
+                        // the account name is known, so the file name
+                        // identifies the account (one file per UID).
+                        SharedPreferences sp =
+                                ctx.getSharedPreferences(TOOLS_PREFS,
+                                        Context.MODE_PRIVATE);
+                        String cc = sp.getString(
+                                "cookie_Facebook " + uid, "");
+                        if (cc.length() > 0) {
+                            SessionFile.exportSessionAsync(ctx, n, uid, cc);
+                        }
+                    } catch (Exception ignored) {}
+                }
+            });
+        } catch (Exception ignored) {}
+    }
+
+    /** Unquote a JS string as returned by evaluateJavascript (a
+     *  JSON-encoded string, quotes included). */
+    private String unquoteJs(String value) {
+        if (value == null || "null".equals(value)) return "";
+        if (value.length() >= 2 && value.startsWith("\"")
+                && value.endsWith("\"")) {
+            String s = value.substring(1, value.length() - 1);
+            StringBuilder out = new StringBuilder();
+            for (int i = 0; i < s.length(); i++) {
+                char c = s.charAt(i);
+                if (c == '\\' && i + 1 < s.length()) {
+                    char n = s.charAt(++i);
+                    if (n == 'n') out.append('\n');
+                    else if (n == 'r') out.append('\r');
+                    else if (n == 't') out.append('\t');
+                    else if (n == 'u' && i + 4 < s.length()) {
+                        try {
+                            out.append((char) Integer.parseInt(
+                                    s.substring(i + 1, i + 5), 16));
+                            i += 4;
+                        } catch (Exception ignored) {
+                            out.append('u');
+                        }
+                    } else out.append(n);
+                } else out.append(c);
+            }
+            return out.toString();
+        }
+        return value;
     }
 
     /** 6.1.4: when Facebook asks for a 2FA code (checkpoint / two
