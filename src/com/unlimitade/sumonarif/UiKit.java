@@ -144,8 +144,13 @@ public final class UiKit {
         // color" — every such icon gets its own REAL color instead
         // of a monochrome glyph. Pure white (blue/selected buttons)
         // and explicit colors (e.g. red delete) pass through.
+        // 6.1.24: also map the old float-window ink 0xFF111827, so a
+        // hardcoded near-black ink can never silently produce a
+        // monochrome icon again (that exact bug hid the float
+        // tools-row colors until the emulator screenshot caught it).
         int c = color;
-        if (color == INK || color == Theme.DARK_INK) {
+        if (color == INK || color == Theme.DARK_INK
+                || color == 0xFF111827) {
             c = Icons.realColor(kind);
         }
         Drawable d = Icons.drawable(ctx, kind, c, sizeDp);
