@@ -474,8 +474,20 @@ public class FloatWindow {
         // 6.1.17: the tools row drags the window too — the header is
         // crowded with buttons, so the gaps between the tool buttons
         // are a second place to grab it.
-        toolsRow.setOnTouchListener(dragListener());
-        root.addView(toolsRow);
+        // 6.1.23 FIX: the row is NOT a ScrollView, so the 6th button
+        // (TOTP) was pushed off the right edge by the new Back button
+        // and could never be reached — no swipe could reveal it.
+        // The row now lives in a HorizontalScrollView (like the
+        // in-app Facebook toolbar) so every button is reachable by
+        // swiping. The drag-to-move listener stays on the HEADER
+        // only: a drag listener on the row itself would fight the
+        // ScrollView for the same horizontal gesture.
+        android.widget.HorizontalScrollView toolsScroll =
+                new android.widget.HorizontalScrollView(ctx);
+        toolsScroll.setHorizontalScrollBarEnabled(false);
+        toolsScroll.setFillViewport(true);
+        toolsScroll.addView(toolsRow);
+        root.addView(toolsScroll);
 
         // ---- Loading indicator: visible while the page loads, so the
         // window is never a silent white box. ----
