@@ -34,6 +34,13 @@ public final class UiKit {
     public static final int BTN_PAD_V = 4;
     public static final int ICON_DP = 14;
 
+    /** 6.1.23 — medium icon size for the reorganized 2-column
+     *  grids (FloatApps / EmailServices / Tools): real brand icons,
+     *  bigger than the 14dp button glyphs, not big — his "حجم متوسط". */
+    public static final int GRID_ICON_DP = 24;
+    /** 6.1.23 — grid button height so every cell in a row is equal. */
+    public static final int GRID_BTN_MIN_H_DP = 44;
+
     public static final int BLUE = 0xFF1A2448; // navy primary (launcher icon)
     public static final int BLUE_DARK = 0xFF1D4ED8;
     public static final int INK = 0xFF0F172A;
@@ -133,7 +140,15 @@ public final class UiKit {
 
     public static void setIcon(Button b, Context ctx, String kind,
                                int color, int sizeDp) {
-        Drawable d = Icons.drawable(ctx, kind, color, sizeDp);
+        // 6.1.22: a caller passing the theme INK means "default icon
+        // color" — every such icon gets its own REAL color instead
+        // of a monochrome glyph. Pure white (blue/selected buttons)
+        // and explicit colors (e.g. red delete) pass through.
+        int c = color;
+        if (color == INK || color == Theme.DARK_INK) {
+            c = Icons.realColor(kind);
+        }
+        Drawable d = Icons.drawable(ctx, kind, c, sizeDp);
         b.setCompoundDrawables(d, null, null, null);
         b.setCompoundDrawablePadding(dp(ctx, 4));
     }
@@ -167,6 +182,48 @@ public final class UiKit {
         Button b = pillButton(ctx, text, bg, fg);
         setBrandIcon(b, ctx, brandName);
         return b;
+    }
+
+    /** 6.1.23 — brand button for the tidy 2-column grids: medium
+     *  real brand icon + label, flat (no card), equal height. */
+    public static Button gridBrandButton(Context ctx, String text,
+                                         String brandName) {
+        Button b = pillButton(ctx, text, 0, Theme.ink(ctx));
+        setBrandIcon(b, ctx, brandName, GRID_ICON_DP);
+        b.setMinHeight(dp(ctx, GRID_BTN_MIN_H_DP));
+        return b;
+    }
+
+    /** 6.1.23 — grid button with a drawn (non-brand) icon at medium size. */
+    public static Button gridIconButton(Context ctx, String text,
+                                        String kind, int iconColor) {
+        Button b = pillButton(ctx, text, 0, Theme.ink(ctx));
+        setIcon(b, ctx, kind, iconColor, GRID_ICON_DP);
+        b.setMinHeight(dp(ctx, GRID_BTN_MIN_H_DP));
+        return b;
+    }
+
+    /** 6.1.23 — section title with generous top padding, so the
+     *  floating Facebook bubble can never cover it. */
+    public static TextView sectionTitle(Context ctx, String text) {
+        TextView t = new TextView(ctx);
+        t.setText(text);
+        t.setTextSize(SECTION_SP);
+        t.setTextColor(Theme.ink(ctx));
+        t.setTypeface(null, android.graphics.Typeface.BOLD);
+        t.setPadding(0, dp(ctx, 20), 0, dp(ctx, 6));
+        return t;
+    }
+
+    /** 6.1.23 — a row inside a 2-column grid: 8dp gap above the row. */
+    public static LinearLayout gridRow(Context ctx) {
+        LinearLayout r = row(ctx);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(ctx, 8);
+        r.setLayoutParams(lp);
+        return r;
     }
 
     public static TextView title(Context ctx, String text) {
