@@ -347,7 +347,7 @@ public class MainActivity extends Activity {
                                 FbToolsActivity.class));
                     }
                 }));
-        addSwipeCell(toolsRow, fbToolBtn(Lang.t("cookies"), "eye",
+        addSwipeCell(toolsRow, fbToolBtn(Lang.t("cookies"), "cookie",
                 new View.OnClickListener() {
                     @Override public void onClick(View v) { readMainFbCookies(); }
                 }));
