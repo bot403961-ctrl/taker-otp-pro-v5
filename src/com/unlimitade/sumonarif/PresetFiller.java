@@ -59,15 +59,28 @@ public final class PresetFiller {
         }
         SharedPreferences p = ctx.getSharedPreferences(
                 PREFS, Context.MODE_PRIVATE);
-        final String name = p.getString("preset_name", "").trim();
-        final String pass = p.getString("preset_password", "");
-        final String gender = p.getString("preset_gender", "").trim();
-        final String country = p.getString("preset_country", "").trim();
+        final String name0 = p.getString("preset_name", "").trim();
+        final String pass0 = p.getString("preset_password", "");
+        final String gender0 = p.getString("preset_gender", "").trim();
+        final String country0 = p.getString("preset_country", "").trim();
+        String name = name0;
+        String pass = pass0;
+        String gender = gender0;
+        String country = country0;
         if (name.length() == 0 && pass.length() == 0
                 && gender.length() == 0 && country.length() == 0) {
-            UiKit.toastLong(ctx, Lang.t("No saved preset — save your name "
-                    + "and password in Signup Presets first"));
-            return;
+            // 6.1.22: no Presets window any more — preparing signup
+            // data is the AGENT's job. Let the Agent prepare a preset
+            // now, then carry on and fill it (don't return).
+            AgentPreset.ensurePreset(ctx, null);
+            name = p.getString("preset_name", "").trim();
+            pass = p.getString("preset_password", "");
+            gender = p.getString("preset_gender", "").trim();
+            country = p.getString("preset_country", "").trim();
+            if (name.length() == 0 && pass.length() == 0) {
+                UiKit.toastLong(ctx, Lang.t("Could not prepare signup data — try again"));
+                return;
+            }
         }
         String first = name;
         String last = "";
