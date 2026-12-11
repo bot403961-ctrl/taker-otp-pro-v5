@@ -40,6 +40,15 @@
 #     selects it (app stays alive, chip + GET NUMBER still there),
 #     and a screenshot of the tab with the ranges row is captured
 #     (screen-main-ranges.png) for the user to see.
+#  10. 6.1.24 NEW — COLORED REAL icons everywhere (his order
+#     2026-12-11: "اي حاجة اي اقونه ملونه وحقيقيه"): no gray/slate
+#     icon left — back/gear/menu/grid/copy/lock/console each have a
+#     vivid signature color, and the cookies button uses a REAL
+#     filled cookie icon (brown body, darker chips). Icon COLOR
+#     cannot be asserted from a uiautomator dump, so the
+#     screenshots are the proof: screen-float.png (float tools row:
+#     Fill, Back, cookies, ID, PC, TOTP) and screen-main.png
+#     (in-app Facebook toolbar).
 #  Screenshots of EVERY window are captured in this run: Facebook
 #  tab (screen-main.png + screen-main-ranges.png), Tools
 #  (screen-tools.png), Floating Apps (screen-floatapps.png), Email
