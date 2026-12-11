@@ -160,7 +160,11 @@ public class FloatWindow {
         boolean dark = Theme.darkEnabled(ctx);
         WHITE = dark ? Theme.DARK_CARD : 0xFFFFFFFF;
         HEADER_BG = dark ? Theme.DARK_BG : 0xFFF8FAFC;
-        INK = dark ? Theme.DARK_INK : 0xFF111827;
+        INK = dark ? Theme.DARK_INK : Theme.LIGHT_INK;
+        // 6.1.24: LIGHT_INK (0xFF0F172A) == UiKit.INK — the old value
+        // 0xFF111827 looked identical as text but did NOT match
+        // UiKit.setIcon's INK check, so every float icon was drawn
+        // in raw near-black instead of its real color.
         MUTED = dark ? Theme.DARK_GRAY : 0xFF6B7280;
         FAINT = dark ? 0xFF64748B : 0xFF9CA3AF;
         BORDER = dark ? Theme.DARK_LINE : 0xFFE5E7EB;
