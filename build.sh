@@ -1,5 +1,5 @@
 #!/bin/bash
-# TAKER OTP Pro 6.1.2 — clean from-scratch build (javac + d8 + aapt2 + zipalign).
+# TAKER OTP Pro 6.1.23 — clean from-scratch build (javac + d8 + aapt2 + zipalign).
 # NO Gradle, NO signing here (parent signs; keystore password is parent-only).
 #
 # The takersms API key reaches the build ONLY via env var TAKER_API_KEY_OBF
@@ -21,7 +21,7 @@ JAVA="$HOME/workspace/apk-build/jdk17/bin"
 export PATH="$JAVA:$PATH"
 ANDROID_JAR="$SDK/platforms/android-34/android.jar"
 OUT="$PWD/build"
-APK_OUT="$HOME/workspace/apk-build/pg-otp/pg-otp-6.1.4-aligned.apk"
+APK_OUT="$HOME/workspace/apk-build/pg-otp/pg-otp-6.1.23-aligned.apk"
 
 if [ -z "$TAKER_API_KEY_OBF" ]; then
   echo "ERROR: TAKER_API_KEY_OBF env var is empty — refusing to build without a key." >&2
